@@ -74,6 +74,7 @@ const Authorisation = lazy(() => import("./pages/settings/Authorisation"));
 const ForgatePassword = lazy(() => import("./pages/ForgatePassword"));
 const NonPoBills = lazy(() => import("./pages/NonPoBills"));
 const GstUpload = lazy(() => import("./pages/GstUpload"));
+const MissedMilestones = lazy(() => import("./pages/MissedMilestones"));
 
 // Checklist
 const ClaimAgainstPBGSubmissionView = lazy(() => import("./pages/checklists/ClaimAgainstPBGSubmissionView"));
@@ -134,6 +135,8 @@ function Layout() {
           <Route path="/po" element={<POs />} />
           <Route path="/non-po" element={<NonPoBills />} />
           <Route path="/gst-upload" element={<GstUpload />} />
+          <Route path="/notifications" element={<MissedMilestones />} />
+          <Route path="/missed-milestones" element={<MissedMilestones />} />
           <Route path="/wdc" element={<WBS />} />
           <Route path="/po/:id" element={<PODetails />} />
           <Route path="/poarchive/:id" element={<POArchived />} />

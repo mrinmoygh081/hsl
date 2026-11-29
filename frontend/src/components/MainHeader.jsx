@@ -28,6 +28,7 @@ import {
   FaCalendarAlt,
   FaFileInvoice,
   FaFileExcel,
+  FaBell,
 } from "react-icons/fa";
 import { MdDashboard } from "react-icons/md";
 import { checkPasswordStrength, validatePassword } from "../utils/registrationUtils";
@@ -46,6 +47,40 @@ const MainHeader = ({ title }) => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState({ score: 0, message: "", color: "text-secondary" });
   const [settingOpen, setSettingOpen] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchNotifications = async () => {
+      if (!token) return;
+      try {
+        const res = await apiCallBack("GET", "missed-milestone/notifications", null, token);
+        if (!isMounted) return;
+        if (res?.success || res?.status) {
+          const count =
+            res?.details?.unread_count !== undefined
+              ? Number(res.details.unread_count)
+              : res?.unread_count !== undefined
+              ? Number(res.unread_count)
+              : Array.isArray(res?.details?.notifications)
+              ? res.details.notifications.filter((n) => !n.is_read).length
+              : Array.isArray(res?.data)
+              ? res.data.length
+              : 0;
+          setNotificationCount(count || 0);
+        }
+      } catch (err) {
+        console.error("Error fetching missed milestone notifications:", err);
+      }
+    };
+
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 60000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [token]);
   console.log(user, "user name");
 
   const logOutFun = async () => {
@@ -348,6 +383,22 @@ const MainHeader = ({ title }) => {
             <Link to="/non-po" className="mh-nav-item mh-nav-item--nonpo">
               <FaFileInvoice className="mh-nav-icon" />
               <span>NON PO</span>
+            </Link>
+
+            {/* NOTIFICATION (Bell Icon) */}
+            <Link
+              to="/notifications"
+              className="mh-nav-item mh-nav-item--notification"
+              title="Missed Milestone Notifications"
+            >
+              <div style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                <FaBell style={{ fontSize: "16px" }} className={`mh-nav-icon ${notificationCount > 0 ? "mh-bell-active" : ""}`} />
+                {notificationCount > 0 && (
+                  <span className="mh-notification-badge">
+                    {notificationCount > 99 ? "99+" : notificationCount}
+                  </span>
+                )}
+              </div>
             </Link>
 
             {/* GST UPLOAD (Visible only to Finance) */}
