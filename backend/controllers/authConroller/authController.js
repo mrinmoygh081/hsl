@@ -856,33 +856,47 @@ const verifyLoginOtp = async (req, res) => {
   }
 };
 
+
 async function loggedInUserDetails(client, vendor_code) {
-  const userDeatilsQuery = `
-  SELECT 
-		t1.vendor_code, 
-		t1.user_type, 
-		t1.username, 
-		t1.department_id, 
-		t1.internal_role_id, 
-		t2.name AS department_name, 
-		t3.name AS role,
-		t4.cname as officer_name,
-		t5.name as vendor_name
-FROM auth AS t1 
-  LEFT JOIN depertment_master AS t2 ON (t1.department_id = t2.id)
-  LEFT JOIN internal_role_master AS t3 ON (t1.internal_role_id = t3.id)
-  LEFT JOIN pa0002 AS t4 ON (t1.vendor_code :: integer = t4.pernr)
-  LEFT JOIN lfa1 AS t5 ON (t1.vendor_code = t5.lifnr)
- WHERE t1.vendor_code = $1`;
 
-  const userDeatilsData = await poolQuery({
-    client,
-    query: userDeatilsQuery,
-    values: [vendor_code],
-  });
+    const userDetailsQuery = `
+        SELECT
+            t1.vendor_code,
+            t1.user_type,
+            t1.username,
+            t1.department_id,
+            t1.internal_role_id,
+            t2.name AS department_name,
+            t3.name AS role,
+            t4.cname AS officer_name,
+            t5.name AS vendor_name
 
-  return userDeatilsData[0] || null;
+        FROM auth AS t1
+
+        LEFT JOIN depertment_master AS t2
+            ON t1.department_id = t2.id
+
+        LEFT JOIN internal_role_master AS t3
+            ON t1.internal_role_id = t3.id
+
+        LEFT JOIN pa0002 AS t4
+            ON t1.vendor_code = t4.pernr
+
+        LEFT JOIN lfa1 AS t5
+            ON t1.vendor_code = t5.lifnr
+
+        WHERE t1.vendor_code = $1
+    `;
+
+    const userDetailsData = await poolQuery({
+        client,
+        query: userDetailsQuery,
+        values: [vendor_code]
+    });
+
+    return userDetailsData[0] || null;
 }
+
 
 const sendOtp2 = async (req, res) => {
   let client;
