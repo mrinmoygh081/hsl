@@ -80,7 +80,7 @@ const sendOtp = async (req, res) => {
     req.session.captcha = null;
 
     if (obj.user_type === USER_TYPE_VENDOR_TEXT && process.env.SERVER_ENV == LAN_SERVER) {
-      return resSend(res, false, 200, Message.VENDOR_REGISTER_SERVER_ERR_MSG, "https://obps.grse.in", null);
+      return resSend(res, false, 200, Message.VENDOR_REGISTER_SERVER_ERR_MSG, "", null);
     }
 
     /**
@@ -235,7 +235,6 @@ const forgotPasswordOtp = async (req, res) => {
       html: EMAIL_TEMPLAE(`Your One Time Password(OTP) to Reset Password in OBPS is : ${otp}. Valid for ${validateOtpInSec} seconds, Do not share it with anyone.`),
     };
     try {
-
       if (process.env.SERVER_ENV == LAN_SERVER) {
         await SENDMAIL(mailOptions);
       } else if (process.env.SERVER_ENV == NIC_SERVER) {
@@ -360,14 +359,8 @@ const setPassword = async (req, res) => {
     if (otpVefifyQueryRes && otpVefifyQueryRes.length == 0) {
       return resSend(res, false, 200, `OTP is incorrect!`, null, null);
     }
-    const tableName =
-      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT
-        ? VENDOR_MASTER_LFA1
-        : EMPLAYEE_MASTER_PA0002;
-    const fieldName =
-      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT
-        ? "lifnr"
-        : "pernr";
+    const tableName = otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ? VENDOR_MASTER_LFA1 : EMPLAYEE_MASTER_PA0002;
+    const fieldName = otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ? "lifnr" : "pernr";
     const checkValidUserQuery = `SELECT * FROM ${tableName} where ${fieldName} = $1`;
     const validUser = await poolQuery({
       client,
@@ -393,10 +386,7 @@ const setPassword = async (req, res) => {
     let decreptedPasseword = decryptData(obj.password);
     const encrytedPassword = bcrypt.hashSync(decreptedPasseword, salt);
     const regData = {
-      user_type:
-        otpVefifyQueryRes[0].user_type == USER_TYPE_VENDOR_TEXT
-          ? USER_TYPE_VENDOR
-          : 2,
+      user_type: otpVefifyQueryRes[0].user_type == USER_TYPE_VENDOR_TEXT ? USER_TYPE_VENDOR : 2,
       department_id: otpVefifyQueryRes[0].functional_area,
       internal_role_id: otpVefifyQueryRes[0].role,
       username: username,
@@ -407,11 +397,7 @@ const setPassword = async (req, res) => {
     };
 
     let resMsg;
-    if (
-      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ||
-      otpVefifyQueryRes[0].role == 2 ||
-      obj.status === "UPDATE"
-    ) {
+    if (otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT || otpVefifyQueryRes[0].role == 2 || obj.status === "UPDATE") {
       regData.is_active = 1;
       resMsg = "You are authorised! Please login to get access.";
     } else {
@@ -425,15 +411,10 @@ const setPassword = async (req, res) => {
     const { q, val } = generateQuery(INSERT, AUTH, regData);
     await poolQuery({ client, query: q, values: val });
 
-    if (
-      otpVefifyQueryRes[0].user_type == USER_TYPE_HSL_TEXT &&
-      otpVefifyQueryRes[0].role === ASSIGNER
-    ) {
+    if (otpVefifyQueryRes[0].user_type == USER_TYPE_HSL_TEXT && otpVefifyQueryRes[0].role === ASSIGNER) {
       // SEND MAIL TO NODAL OFFICERS //
 
-      let emails = localData.registrationApprovedAuthority
-        .map((user) => user.email)
-        .join(",");
+      let emails = localData.registrationApprovedAuthority.map((user) => user.email).join(",");
 
       if (emails != "") {
         let mailOptions = {
@@ -448,12 +429,7 @@ const setPassword = async (req, res) => {
         if (process.env.SERVER_ENV == LAN_SERVER) {
           await SENDMAIL(mailOptions);
         } else if (process.env.SERVER_ENV == NIC_SERVER) {
-          const mail_response = await SENDMAILFROMNIC(
-            process.env.MAIL_SEND_MAIL_ID,
-            mailOptions.to,
-            mailOptions.subject,
-            mailOptions.html,
-          );
+          const mail_response = await SENDMAILFROMNIC(process.env.MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
           console.log("mail_response", mailOptions.to, mail_response);
         }
       } else {
@@ -461,16 +437,11 @@ const setPassword = async (req, res) => {
       }
     }
 
-    if (
-      otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT &&
-      otpVefifyQueryRes[0].role === STAFF
-    ) {
+    if (otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT && otpVefifyQueryRes[0].role === STAFF) {
       const empDLQ = {
         dept_id: otpVefifyQueryRes[0].functional_area,
         internal_role_id: otpVefifyQueryRes[0].role,
-        sub_dept_id: otpVefifyQueryRes[0].sub_dept_id
-          ? otpVefifyQueryRes[0].sub_dept_id
-          : 0,
+        sub_dept_id: otpVefifyQueryRes[0].sub_dept_id ? otpVefifyQueryRes[0].sub_dept_id : 0,
         emp_id: obj.user_code,
       };
       // delete existing record on same user code
@@ -516,14 +487,7 @@ const getListPendingEmp = async (req, res) => {
       query: vefifyQuery,
       values: [0],
     });
-    resSend(
-      res,
-      true,
-      200,
-      `user data fetch Succesfully.`,
-      otpVefifyQueryRes,
-      null,
-    );
+    resSend(res, true, 200, `user data fetch Succesfully.`, otpVefifyQueryRes, null);
   } catch (error) {
     console.error("[error] list of pending employee", error);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
@@ -539,19 +503,8 @@ const acceptedPendingEmp = async (req, res) => {
       return resSend(res, false, 200, Message.INVALID_PAYLOAD, null, null);
     }
 
-    if (
-      !localData.registrationApprovedAuthority
-        .map((user) => user.manNo)
-        .includes(tokenData.vendor_code)
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        Message.YOU_ARE_UN_AUTHORIZED,
-        null,
-        null,
-      );
+    if (!localData.registrationApprovedAuthority.map((user) => user.manNo).includes(tokenData.vendor_code)) {
+      return resSend(res, false, 200, Message.YOU_ARE_UN_AUTHORIZED, null, null);
     }
 
     const checkDeptQ = `SELECT department_id FROM ${AUTH} WHERE vendor_code = $1`;
@@ -618,12 +571,7 @@ const updatePassword = async (req, res) => {
       password: encrytedPassword,
     };
 
-    const updateVerified = generateQuery(
-      UPDATE,
-      AUTH,
-      updatePayload,
-      whereCondition,
-    );
+    const updateVerified = generateQuery(UPDATE, AUTH, updatePayload, whereCondition);
     await poolQuery({
       client,
       query: updateVerified["q"],
@@ -668,10 +616,7 @@ const login = async (req, res) => {
     // ✅ UPDATE 1: Captcha Verification (Session based)
     // Check if session has captcha (it might have expired) and if it matches
 
-    if (
-      !req.session.captcha ||
-      req.session.captcha !== captchaValue?.toLowerCase()
-    ) {
+    if (!req.session.captcha || req.session.captcha !== captchaValue?.toLowerCase()) {
       return resSend(res, false, 200, Message.INVALID_CAPTCHA);
     }
 
@@ -682,8 +627,7 @@ const login = async (req, res) => {
 
     // Check Lock Status
     const isAccLocked = await isAccountLocked(client, vendor_code);
-    if (isAccLocked)
-      return resSend(res, false, 200, Message.TOO_MANY_ATTEMPTS_ACCOUNT_LOCKED);
+    if (isAccLocked) return resSend(res, false, 200, Message.TOO_MANY_ATTEMPTS_ACCOUNT_LOCKED);
 
     // Verify User Credentials
     const login_Q = `SELECT vendor_code, user_type, password, is_active FROM auth WHERE vendor_code = $1`;
@@ -693,12 +637,10 @@ const login = async (req, res) => {
       values: [vendor_code],
     });
 
-    if (!users.length)
-      return resSend(res, false, 200, Message.REGISTRATION_MSG);
+    if (!users.length) return resSend(res, false, 200, Message.REGISTRATION_MSG);
     let user = users[0];
 
-    if (user.is_active !== 1)
-      return resSend(res, false, 200, Message.USER_NOT_APPROVED);
+    if (user.is_active !== 1) return resSend(res, false, 200, Message.USER_NOT_APPROVED);
 
     // Password Check
     let decreptedPasseword = decryptData(password);
@@ -706,15 +648,10 @@ const login = async (req, res) => {
     console.log("Decrypted Password:", decreptedPasseword);
     console.log("Password Hash:", user.password.substring(0, 7));
 
-    const match = await bcrypt.compare(
-      decreptedPasseword.toString(),
-      user.password,
-    );
-
+    const match = await bcrypt.compare(decreptedPasseword.toString(), user.password);
     if (!match) {
       // faild count record save . . . . .
-      // eslint-disable-next-line no-unused-vars
-      const isLocked = await handleFailedAttempt(client, vendor_code);
+      await handleFailedAttempt(client, vendor_code);
       return resSend(res, false, 200, Message.INVALID_CREDINTIAL);
     }
 
@@ -725,13 +662,7 @@ const login = async (req, res) => {
     if (!email) return resSend(res, false, 200, "Email not found.");
 
     // 2. Use Common Function (Generate, Save, Send)
-    const otp = await processAndSendOtp(
-      client,
-      vendor_code,
-      user.user_type,
-      email,
-      "LOGIN",
-    );
+    const otp = await processAndSendOtp(client, vendor_code, user.user_type, email, "LOGIN");
 
     // ✅ UPDATE 2: Store User in Temporary Session
     // This allows verify-otp to know WHO is logging in without trusting the client
@@ -742,17 +673,11 @@ const login = async (req, res) => {
     };
 
     // 3. Response
-    resSend(
-      res,
-      true,
-      200,
-      `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`,
-      {
-        vendor_code,
-        user_type: user.user_type,
-        next_step: "otp_verification",
-      },
-    );
+    resSend(res, true, 200, `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`, {
+      vendor_code,
+      user_type: user.user_type,
+      next_step: "otp_verification",
+    });
   } catch (err) {
     console.error("Login error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
@@ -769,16 +694,8 @@ const verifyLoginOtp = async (req, res) => {
 
     // ✅ CHANGE 2: Check Session Security
     // Ensure the user actually passed Step 1 (Password Check)
-    if (
-      !req.session.login_otp ||
-      req.session.login_otp.stage !== SESSION_STAGE_AWAITING_OTP
-    ) {
-      return resSend(
-        res,
-        false,
-        401,
-        "Session expired or invalid flow. Please login again.",
-      );
+    if (!req.session.login_otp || req.session.login_otp.stage !== SESSION_STAGE_AWAITING_OTP) {
+      return resSend(res, false, 401, "Session expired or invalid flow. Please login again.");
     }
 
     // ✅ CHANGE 3: Get Vendor Code from Server Memory (Safe)
@@ -840,14 +757,7 @@ const verifyLoginOtp = async (req, res) => {
     req.session.destroy();
 
     // --- 6. Final Response ---
-    resSend(
-      res,
-      true,
-      200,
-      Message.USER_AUTHENTICATION_SUCCESS,
-      { user },
-      { accessToken, refreshToken },
-    );
+    resSend(res, true, 200, Message.USER_AUTHENTICATION_SUCCESS, { user }, { accessToken, refreshToken });
   } catch (err) {
     console.error("Verify OTP error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);

@@ -82,3 +82,6 @@ exports.PO_BG_TERMS = "po_bg_terms";
 exports.HOLIDAY_CALENDAR = "holiday_calendar";
 exports.BTN_BG_RETENTION = "btn_bg_retention";
 exports.BTN_BG_RETENTION_LINE = "btn_bg_retention_line";
+exports.DISPATCH_QR = "dispatch_qr";
+exports.JRI_INTIMATION = "jri_intimation";
+exports.BTN_DEDUCTION = "btn_deduction";

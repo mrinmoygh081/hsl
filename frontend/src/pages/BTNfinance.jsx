@@ -13,11 +13,15 @@ import SkeletonLoader from "../loader/SkeletonLoader";
 import "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { clrLegend } from "../utils/clrLegend";
-import { formatFilePath, formatFilePathBTN } from "../utils/getDateTimeNow";
+import { formatDate, formatFilePath, formatFilePathBTN } from "../utils/getDateTimeNow";
 import { BsChatRightText } from "react-icons/bs";
 import ReactPaginate from "react-paginate";
 import useDebounce from "../customhooks/useDebounce";
 import { toast } from "react-toastify";
+
+// To-Be 6.16: Finance flags material bill payments as Regular or through the TReDS platform
+const PAYMENT_MODES = ["REGULAR", "TREDS"];
+const DEPT_FINANCE = 15;
 
 const BTNfinance = () => {
   const { id } = useParams();
@@ -38,6 +42,10 @@ const BTNfinance = () => {
   const [assignToSearch, setAssignToSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [selectedVendorType, setSelectedVendorType] = useState("All");
+  const [paymentMode, setPaymentMode] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const isFinance = user?.department_id === DEPT_FINANCE;
 
   const debouncedBtnNum = useDebounce(btnNumSearch, 800);
   const debouncedPoNo = useDebounce(poNoSearch, 800);
@@ -56,6 +64,9 @@ const BTNfinance = () => {
     if (debouncedAssignTo) params.append("assign_to", debouncedAssignTo);
     if (selectedStatus && selectedStatus !== "All") params.append("status", selectedStatus);
     if (selectedVendorType && selectedVendorType !== "All") params.append("vendor_type", selectedVendorType);
+    if (paymentMode !== "All") params.append("payment_mode", paymentMode);
+    if (fromDate) params.append("from_date", fromDate);
+    if (toDate) params.append("to_date", toDate);
 
     const queryString = params.toString();
     return queryString ? `?${queryString}` : "";
@@ -86,11 +97,11 @@ const BTNfinance = () => {
 
   useEffect(() => {
     if (token) createPayment(currentPage, recordsPerPage);
-  }, [token, currentPage, recordsPerPage, debouncedBtnNum, debouncedPoNo, debouncedAssignTo, selectedStatus, selectedVendorType]);
+  }, [token, currentPage, recordsPerPage, debouncedBtnNum, debouncedPoNo, debouncedAssignTo, selectedStatus, selectedVendorType, paymentMode, fromDate, toDate]);
 
   useEffect(() => {
     setCurrentPage(0);
-  }, [debouncedBtnNum, debouncedPoNo, debouncedAssignTo, selectedStatus, selectedVendorType, recordsPerPage]);
+  }, [debouncedBtnNum, debouncedPoNo, debouncedAssignTo, selectedStatus, selectedVendorType, recordsPerPage, paymentMode, fromDate, toDate]);
 
   const handleVendorTypeChange = (e) => {
     setSelectedVendorType(e.target.value);
@@ -302,10 +313,31 @@ const BTNfinance = () => {
     setCurrentPage(event.selected);
   };
 
+  const handlePaymentMode = async (file, mode) => {
+    const res = await apiCallBack("POST", "po/btn/paymentMode", { btn_num: file.btn_num, purchasing_doc_no: file.purchasing_doc_no, payment_mode: mode }, token);
+    if (res?.status) {
+      toast.success(res.message);
+      setPaymentdata((rows) => rows.map((r) => (r.btn_num === file.btn_num ? { ...r, payment_mode: mode, payment_mode_at: Date.now() } : r)));
+    } else {
+      toast.error(res?.message || "Failed to set payment mode");
+    }
+  };
+
   const generateExcel = () => {
     const data = [
-      ["BTN Num", "Vendor Name", "Vendor Code", "PO No", "Invoice No", "Yard No", "Status"],
-      ...filteredData.map((file) => [file.btn_num, file.vendor_name, file.vendor_code, file.purchasing_doc_no, file.invoice_no, file.yard, file.status]),
+      ["BTN Num", "Vendor Name", "Vendor Code", "PO No", "Invoice No", "Yard No", "Status", "Payment Mode", "Flagged On", "Net Claim with GST"],
+      ...filteredData.map((file) => [
+        file.btn_num,
+        file.vendor_name,
+        file.vendor_code,
+        file.purchasing_doc_no,
+        file.invoice_no,
+        file.yard,
+        file.status,
+        file.payment_mode || "",
+        file.payment_mode_at ? formatDate(file.payment_mode_at) : "",
+        file.net_with_gst || "",
+      ]),
     ];
 
     const wb = XLSX.utils.book_new();
@@ -419,8 +451,38 @@ const BTNfinance = () => {
 
               <div className="card_headline">
                 <div>
+                  <div className="search_top">
+                    <label>Payment Mode</label>
+                  </div>
+                  <div className="input_search">
+                    <select className="form-select" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
+                      <option value="All">All</option>
+                      {PAYMENT_MODES.map((m) => (
+                        <option key={m} value={m}>
+                          {m === "TREDS" ? "TReDS" : "Regular"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="card_headline">
+                <div>
+                  <div className="search_top">
+                    <label>Flagged From / To</label>
+                  </div>
+                  <div className="d-flex gap-1">
+                    <input type="date" className="form-control" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                    <input type="date" className="form-control" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="card_headline">
+                <div>
                   <button onClick={generateExcel} className="btn fw-bold btn-primary">
-                    Download BTN
+                    {paymentMode === "TREDS" ? "Download TReDS List" : "Download BTN"}
                   </button>
                 </div>
               </div>
@@ -454,6 +516,7 @@ const BTNfinance = () => {
                     <th className="min-w-150px">Yard No</th>
                     <th className="min-w-150px">Status</th>
                     <th className="min-w-150px">Invoice View Option</th>
+                    <th className="min-w-150px">Payment Mode</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -518,6 +581,20 @@ const BTNfinance = () => {
                             </a>
                           ) : (
                             "NA"
+                          )}
+                        </td>
+                        <td>
+                          {isFinance && file.btn_type === "hybrid-bill-material" ? (
+                            <select className="form-select form-select-sm" value={file.payment_mode || ""} onChange={(e) => e.target.value && handlePaymentMode(file, e.target.value)}>
+                              <option value="">Select</option>
+                              {PAYMENT_MODES.map((m) => (
+                                <option key={m} value={m}>
+                                  {m === "TREDS" ? "TReDS" : "Regular"}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            file.payment_mode || "--"
                           )}
                         </td>
                       </tr>

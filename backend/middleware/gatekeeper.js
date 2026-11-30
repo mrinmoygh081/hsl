@@ -86,4 +86,13 @@ const checkServerAccess = (SERVER_ENVIROMENT) => {
 
 
 
-module.exports = { checkVendorLogin, checkAuthorizeUserLogin, checkServerAccess }
+/**
+ * Vendors work on the NIC portal, HSL officers on the LAN portal. Used where a DO may submit on
+ * behalf of the vendor (bills, BGs): vendor requests must hit NIC, HSL requests must hit LAN.
+ */
+const checkServerAccessByUserType = (req, res, next) => {
+    const portal = req.tokenData?.user_type === USER_TYPE_VENDOR ? NIC_SERVER : LAN_SERVER;
+    return checkServerAccess(portal)(req, res, next);
+};
+
+module.exports = { checkVendorLogin, checkAuthorizeUserLogin, checkServerAccess, checkServerAccessByUserType }

@@ -76,6 +76,9 @@ const lan_to_aws = [
   "holiday_calendar",
   "btn_bg_retention",
   "btn_bg_retention_line",
+  "dispatch_qr",
+  "jri_intimation",
+  "btn_deduction",
 ];
 const aws_to_lan = [
   "actualsubmissiondate",
@@ -128,6 +131,9 @@ const aws_to_lan = [
   "sdbg_extension",
   "btn_bg_retention",
   "btn_bg_retention_line",
+  "dispatch_qr",
+  "jri_intimation",
+  "btn_deduction",
 ];
 const syncTableNames = process.env.SERVER_ENV == NIC_SERVER ? aws_to_lan : lan_to_aws;
 

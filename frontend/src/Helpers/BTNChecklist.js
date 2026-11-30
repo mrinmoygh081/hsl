@@ -42,6 +42,10 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       agree_to_declaration,
       demand_raise_filename,
       associated_po,
+      grn_nos,
+      invoice_entry_mode,
+      gst_no,
+      company_name,
     } = form;
 
     // ===================== VALIDATIONS =====================
@@ -135,6 +139,12 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       demand_raise_filename: "",
       demand_raise_file_path: "",
       demand_raise_file_id: "",
+
+      // To-Be 6.14: bill raised against the selected GRNs; invoice typed or extracted
+      grn_nos: checkTypeArr(grn_nos) ? grn_nos.map((g) => (typeof g === "object" ? g?.grn_no : g)).filter(Boolean) : [],
+      invoice_entry_mode: invoice_entry_mode || "",
+      gst_no: gst_no || "",
+      company_name: company_name || "",
     };
 
     // yard only if value hai
@@ -253,6 +263,8 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
       total_deduction: doForm.total_deduction || 0,
       net_payable_amount: doForm.net_payable_amount || 0,
       remarks: doForm.remarks || "",
+      // To-Be 6.15 statutory deductions
+      deductions: Array.isArray(doForm.deductions) ? doForm.deductions : [],
 
       // Any Other Deduction
       any_other_deduction_amount: doForm.any_other_deduction_amount || 0,

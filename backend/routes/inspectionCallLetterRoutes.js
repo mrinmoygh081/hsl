@@ -21,4 +21,10 @@ router.get(
   inspCallLetterController.List
 );
 
+router.get(
+  "/clearance",
+  verifyAccessToken,
+  inspCallLetterController.dispatchClearance
+);
+
 module.exports = router;

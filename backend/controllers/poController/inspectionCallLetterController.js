@@ -1,7 +1,11 @@
 const { resSend } = require("../../lib/resSend");
 const { query, getQuery } = require("../../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../../lib/utils");
-const { INSERT } = require("../../lib/constant");
+const { INSERT, USER_TYPE_VENDOR, INSP_DESIGN_ACTIONS } = require("../../lib/constant");
+const { DRAWING } = require("../../lib/depertmentMaster");
+const { INSP_DESIGN_RESPONSE } = require("../../lib/event");
+const { notifyPoUsers } = require("../../services/poMail.services");
+const { getLatestDispatchClearance } = require("../../services/dispatch.services");
 const { INSPECTIONCALLLETTER } = require("../../lib/tableName");
 const { inspectionCallLetterPayload } = require("../../services/po.services");
 const { INSP_CALL_LETTER_UPLOAD } = require("../../lib/event");
@@ -24,18 +28,39 @@ const inspectionCallLetter = async (req, res) => {
     }
     const tokenData = { ...req.tokenData };
 
-    const by = tokenData.user_type === 1 ? "VENDOR" : "HSL";
+    const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
+    // To-Be 6.7: vendor uploads inspection documents; the Design Officer comments and gives dispatch clearance
+    const isDesign = !isVendor && Number(tokenData.department_id) === DRAWING;
+    if (!isVendor && !isDesign) {
+      return resSend(res, false, 200, "Only the vendor or the Design department can act on inspection documents.", null, null);
+    }
+
+    const by = isVendor ? "VENDOR" : "HSL";
+
+    if (!req.body?.purchasing_doc_no) {
+      return resSend(res, false, 400, "Please send valid payload", null, null);
+    }
+    // Rows always belong to the PO vendor (vendor_code is NOT NULL); created_by_id keeps the Design officer
+    const vendorCode = isVendor
+      ? tokenData.vendor_code
+      : (await getQuery({ query: `SELECT lifnr FROM ekko WHERE ebeln = $1`, values: [req.body.purchasing_doc_no] }))[0]?.lifnr;
+    if (!vendorCode) {
+      return resSend(res, false, 200, "PO not found.", null, null);
+    }
 
     const payload = {
       ...req.body,
-      vendor_code: tokenData.vendor_code,
+      vendor_code: vendorCode,
       created_at: getEpochTime(),
       created_by_id: tokenData.vendor_code,
       updated_by: by,
       ...fileData,
     };
-    if (!payload.purchasing_doc_no) {
-      return resSend(res, false, 400, "Please send valid payload", null, null);
+    if (isDesign && (!INSP_DESIGN_ACTIONS.includes(payload.action_type) || !String(payload.remarks || "").trim())) {
+      return resSend(res, false, 200, "Please choose a Design action and enter remarks.", null, null);
+    }
+    if (isVendor && INSP_DESIGN_ACTIONS.includes(payload.action_type)) {
+      return resSend(res, false, 200, "This action is reserved for the Design department.", null, null);
     }
 
     let insertObj = inspectionCallLetterPayload(payload);
@@ -44,7 +69,11 @@ const inspectionCallLetter = async (req, res) => {
     const response = await query({ query: q, values: val });
 
     if (response.rowCount) {
-      handleEmail(insertObj);
+      if (isDesign) {
+        notifyPoUsers(INSP_DESIGN_RESPONSE, insertObj.purchasing_doc_no, insertObj);
+      } else {
+        handleEmail(insertObj);
+      }
 
       resSend(res, true, 200, "Ispection call letter inserted successfully !", response, null);
     } else {
@@ -80,6 +109,18 @@ const List = async (req, res) => {
   }
 };
 
+/** Latest dispatch clearance of the PO (To-Be 6.7). GET /po/inspectionCallLetter/clearance?poNo= */
+const dispatchClearance = async (req, res) => {
+  try {
+    if (!req.query.poNo) return resSend(res, false, 400, "Please send poNo", null, "");
+    const clearance = await getLatestDispatchClearance(req.query.poNo);
+    resSend(res, true, 200, clearance ? clearance.action_type : "Dispatch clearance not given yet", clearance, "");
+  } catch (err) {
+    console.error("dispatchClearance", err);
+    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, "");
+  }
+};
+
 async function handleEmail(data) {
   // Maill trigger to QA, user dept and dealing officer upon uploading of each inspection call letters.
 
@@ -98,4 +139,4 @@ async function handleEmail(data) {
   }
 }
 
-module.exports = { inspectionCallLetter, List };
+module.exports = { inspectionCallLetter, List, dispatchClearance };

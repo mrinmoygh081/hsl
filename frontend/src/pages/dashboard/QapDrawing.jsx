@@ -18,7 +18,8 @@ import { formatDate } from "../../utils/getDateTimeNow";
 import ReactPaginate from "react-paginate";
 import useDebounce from "../../customhooks/useDebounce";
 
-const QapDrawing = () => {
+// Shared dashboard for latest-record document lists: Drawing (default) and ILMS (/dashboard/ilms).
+const QapDrawing = ({ docType = "drawing", label = "Drawing" }) => {
   const { id } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -38,7 +39,7 @@ const QapDrawing = () => {
     setLoading(true);
     try {
       const vendorTypeParam = selectedVendorType !== "All" ? `&vendor_type=${selectedVendorType}` : "";
-      const pageQuery = `/drawing?pageNo=${page + 1}&pageSize=${pageSize}&search=${encodeURIComponent(debouncedSearchQuery)}&status=${encodeURIComponent(selectedStatus)}${vendorTypeParam}`;
+      const pageQuery = `/${docType}?pageNo=${page + 1}&pageSize=${pageSize}&search=${encodeURIComponent(debouncedSearchQuery)}&status=${encodeURIComponent(selectedStatus)}${vendorTypeParam}`;
 
       const response = await apiCallBack("GET", `stat${pageQuery}`, null, token);
       if (response?.status) {
@@ -94,7 +95,7 @@ const QapDrawing = () => {
       // poType
     };
     dispatch(poHandler(po));
-    navigate(`/drawing/${poNumber}`);
+    navigate(`/${docType}/${poNumber}`);
   };
 
   const filteredData = paymentdata.filter((file) => {
@@ -141,7 +142,7 @@ const QapDrawing = () => {
     <div className="d-flex flex-column flex-row-fluid">
       <div className="page d-flex flex-row flex-column-fluid">
         <div className="d-flex flex-column flex-row-fluid">
-          <MainHeader title="Drawing Dashboard" id={id} />
+          <MainHeader title={`${label} Dashboard`} id={id} />
           <div className="card">
             <div className="searchfun">
               <div className="card_headline">
@@ -160,7 +161,7 @@ const QapDrawing = () => {
               <div className="card_headline">
                 <div>
                   <button onClick={generateExcel} className="btn fw-bold btn-primary">
-                    Download Drawing
+                    Download {label}
                   </button>
                 </div>
               </div>
@@ -210,7 +211,7 @@ const QapDrawing = () => {
               </div>
             </div>
             <div className="d-flex align-items-center justify-content-between m-2">
-              <span className="fw-bold">Number of Drawing: {totalRecords || filteredData.length}</span>
+              <span className="fw-bold">Number of {label}: {totalRecords || filteredData.length}</span>
               <select className="form-select" style={{ width: "100px" }} value={recordsPerPage} onChange={handleRecordsPerPageChange}>
                 <option value="10">10</option>
                 <option value="20">20</option>
@@ -225,11 +226,11 @@ const QapDrawing = () => {
                   <tr className="row-count">
                     <td colSpan={11} style={{ textAlign: "left" }}>
                       {" "}
-                      Number of Drawing {totalRecords || filteredData.length} {filteredData.length === 1 ? "" : ""}
+                      Number of {label} {totalRecords || filteredData.length} {filteredData.length === 1 ? "" : ""}
                     </td>
                   </tr>
                   <tr className="border-0">
-                    <th className="min-w-150px">Drawing NO.</th>
+                    <th className="min-w-150px">{label} NO.</th>
                     <th className="min-w-150px">PO Number</th>
                     <th className="min-w-150px">Material Description</th>
                     <th className="min-w-150px">Vendor Name</th>

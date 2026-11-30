@@ -11,6 +11,7 @@ import { FiSearch } from "react-icons/fi";
 import SkeletonLoader from "../../loader/SkeletonLoader";
 import { formatDate } from "../../utils/getDateTimeNow";
 import { clrLegend } from "../../utils/clrLegend";
+import { MsmeBadge, MsmeFilter, isMsme } from "../../components/Msme";
 
 const TaskList = () => {
   const { id } = useParams();
@@ -21,6 +22,7 @@ const TaskList = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("All");
+  const [selectedVendorType, setSelectedVendorType] = useState("All");
   const [error, setError] = useState(null);
   const [expandedGroups, setExpandedGroups] = useState({});
 
@@ -227,7 +229,8 @@ const TaskList = () => {
         ((file.btn_num || "").toLowerCase().includes(search) ||
           (file.purchasing_doc_no || "").toLowerCase().includes(search) ||
           (file.assign_by || "").toLowerCase().includes(search)) &&
-        (selectedStatus === "All" || file.status === selectedStatus)
+        (selectedStatus === "All" || file.status === selectedStatus) &&
+        (selectedVendorType === "All" || isMsme(file))
       );
     })
     .sort((a, b) => new Date(Number(b.created_at)) - new Date(Number(a.created_at)));
@@ -292,7 +295,7 @@ const TaskList = () => {
                   </div>
                 </div>
               </div>
-              <div className="card_headline">{/* Placeholder for download button or other controls */}</div>
+              <MsmeFilter value={selectedVendorType} onChange={setSelectedVendorType} />
               <div className="card_headline">
                 <div className="search_top">
                   <label htmlFor="statusSelect" className="form-label">
@@ -383,7 +386,10 @@ const TaskList = () => {
                                 </button>
                               </td>
                               <td>{file.doc_type || "Unknown"}</td>
-                              <td>{file.purchasing_doc_no || "N/A"}</td>
+                              <td>
+                                {file.purchasing_doc_no || "N/A"}
+                                <MsmeBadge row={file} />
+                              </td>
                               <td>{formatDate(file.created_at)}</td>
                               <td>{file.assign_by || "N/A"}</td>
                               <td className={`${clrLegend(file?.status)} fw-bold`}>{file.status || "N/A"}</td>
