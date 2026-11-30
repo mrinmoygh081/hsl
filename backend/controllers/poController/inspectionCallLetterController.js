@@ -32,6 +32,7 @@ const inspectionCallLetter = async (req, res) => {
 
     const tokenData = { ...req.tokenData };
 
+
     const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
 
     // Vendor or Design department can act
@@ -141,7 +142,7 @@ const inspectionCallLetter = async (req, res) => {
       created_at: getEpochTime(),
       created_by_id: isVendor
         ? tokenData.vendor_code
-        : tokenData.user_id,
+        : tokenData.sub,
       updated_by: by,
       ...fileData,
     };
