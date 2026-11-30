@@ -693,6 +693,7 @@ const login = async (req, res) => {
       stage: SESSION_STAGE_AWAITING_OTP,
     };
 
+    console.log(`OTP:${otp}`);
     // 3. Response
     resSend(res, true, 200, `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`, {
       vendor_code,
