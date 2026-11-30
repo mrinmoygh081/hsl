@@ -9,6 +9,7 @@ const { resSend } = require("../lib/resSend");
 const { SUBMITTED, ASSIGNED, RETURN_TO_DO, FORWARD_TO_FINANCE, ACCEPTED, STATUS_DELEGATED, NOT_RECOMMEND, STATUS_RECOMMEND, REJECTED, BTN_STATUS_BANK, STATUS_RECEIVED, BTN_STATUS_DRETURN, BTN_STATUS_PROCESS, SUBMITTED_BY_DO, SUBMITTED_BY_CAUTHORITY, SUBMITTED_BY_VENDOR, STATUS_CANCEL_REQUESTED, STATUS_CANCELED } = require("../lib/status");
 const Message = require("../utils/messages");
 const { DRAWING, FINANCE, QAP } = require("../lib/depertmentMaster");
+const { attachVendorType } = require("../utils/msmeUtils");
 
 const taskController = async (req, res) => {
   let client;
@@ -33,6 +34,9 @@ const taskController = async (req, res) => {
     result = result.concat(wdcTaskList);
     result = result.concat(qapTaskList);
     result = result.concat(nonPoBillTaskList);
+
+    // MSME filter (?vendor_type=msme) + vendor_type tag for the MSME badge
+    result = await attachVendorType(client, result, req.query.vendor_type);
 
     resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, result, null);
   } catch (error) {

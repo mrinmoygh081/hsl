@@ -3,8 +3,11 @@
 const { getQuery, poolClient, poolQuery } = require("../config/pgDbConfig");
 const path = require("path");
 const { makeHttpRequest } = require("../config/sapServerConfig");
-const { INSERT, USER_TYPE_VENDOR, UPDATE, MID_SDBG, MID_ILMS, MID_QAP, MID_DRAWING, USER_TYPE_HSL_FINANCE, ACTION_DD, ACTION_IB } = require("../lib/constant");
-const { BTN_RETURN_DO, BTN_FORWORD_FINANCE, BTN_UPLOAD_CHECKLIST, BTN_ASSIGN_TO_STAFF, BTN_REJECT } = require("../lib/event");
+const { INSERT, USER_TYPE_VENDOR, UPDATE, MID_SDBG, MID_ILMS, MID_QAP, MID_DRAWING, USER_TYPE_HSL_FINANCE, ACTION_DD, ACTION_IB, INVOICE_ENTRY_MANUAL, INVOICE_ENTRY_EXTRACT, PAYMENT_MODE_REGULAR, PAYMENT_MODE_TREDS } = require("../lib/constant");
+const { BTN_RETURN_DO, BTN_FORWORD_FINANCE, BTN_UPLOAD_CHECKLIST, BTN_ASSIGN_TO_STAFF, BTN_REJECT, BTN_SUBMITTED_ON_BEHALF } = require("../lib/event");
+const { resolveSubmitter, notifyOnBehalf } = require("../services/onBehalf.services");
+const { getSelectedGrns, listPoGrns } = require("../services/grnSelection.services");
+const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions } = require("../services/btnDeduction.services");
 const { resSend } = require("../lib/resSend");
 const fs = require("fs/promises");
 const {
@@ -46,6 +49,7 @@ const {
 const { getQueryForbtnSaveToSap } = require("../services/sap.btn.services");
 const {
   checkInvoice,
+  findLiveBtnByVendorInvoice,
   getContractualDates,
   setContractualDateIntoPayload,
   getAactualDates,
@@ -230,9 +234,10 @@ const addToBTNList = async (data, status, client) => {
     vendor_code: data?.vendor_code,
     created_at: data?.created_at,
     btn_type: data?.btn_type,
-    assign_by: data?.vendor_code,
+    assign_by: data?.assign_by || data?.vendor_code,
     assign_to: data?.assign_to,
     status: status,
+    ...(data?.remarks ? { remarks: data.remarks } : {}),
   };
   let { q, val } = generateQuery(INSERT, BTN_LIST, payload);
   let res;
@@ -406,16 +411,29 @@ const submitBTN = async (req, res) => {
       gst_retention_percent,
       gst_retention_amt,
       payable_amt,
+      grn_nos,
+      invoice_entry_mode,
     } = req.body;
 
     const tokenData = req.tokenData;
     const declaration1 = "I hereby declare that all the entries are correct";
     const declaration2 = "Whether HSN code, GSTIN, Tax rate is as per PO";
 
-    // 1. INITIAL VALIDATION (Before DB connection even opens)
+    // 1. START MANUAL TRANSACTION
+    client = await poolClient();
+
+    // 2. WHO SUBMITS: the vendor, or the PO's Dealing Officer on the vendor's behalf (LAN)
+    const submitter = await resolveSubmitter(client, tokenData, purchasing_doc_no);
+    if (!submitter.success) {
+      return resSend(res, false, 200, submitter.message, null, null);
+    }
+    // BTN rows are always owned by the PO vendor; created_by_id keeps the actual user
+    const ownerTokenData = { ...tokenData, vendor_code: submitter.vendorCode };
+
+    // 3. INITIAL VALIDATION
     const initialPayload = materialBtnInitialPayload(
       { ...req.body, status: SUBMITTED_BY_VENDOR },
-      tokenData,
+      ownerTokenData,
     );
     if (!initialPayload.success) {
       return resSend(
@@ -428,48 +446,29 @@ const submitBTN = async (req, res) => {
       );
     }
 
-    // 2. START MANUAL TRANSACTION
-    client = await poolClient();
     await client.query("BEGIN");
 
-    // 3. CHECK INVOICE
-    let check_invoice = await checkInvoice(
-      client,
-      invoice_no,
-      purchasing_doc_no,
-    );
-
-    if (
-      checkTypeArr(check_invoice) &&
-      check_invoice.length > 0 &&
-      check_invoice[0].status !== REJECTED
-    ) {
-      await client.query("ROLLBACK"); // <-- Crucial: Rollback before early return!
+    // 4. DUPLICATE CHECK: same vendor + same invoice number on any PO (unless rejected)
+    const liveBtn = await findLiveBtnByVendorInvoice(client, invoice_no, submitter.vendorCode);
+    if (liveBtn) {
+      await client.query("ROLLBACK");
       return resSend(
         res,
         false,
         200,
-        "BTN is already created under the invoice number.",
+        `Invoice number ${invoice_no} is already used in BTN ${liveBtn.btn_num} (PO ${liveBtn.purchasing_doc_no}).`,
         null,
         null,
       );
     }
 
-    let resICGRN = await getGRNICGRNsValue(client, {
-      purchasing_doc_no,
-      invoice_no,
-    });
-    if (!resICGRN) {
-      await client.query("ROLLBACK"); // <-- Crucial: Rollback before early return!
-      return resSend(
-        res,
-        false,
-        200,
-        `Invoice number is not valid!`,
-        null,
-        null,
-      );
+    // 5. SELECTED GRNs (may come from different gate entries); GRN total is calculated here
+    const selectedGrns = await getSelectedGrns(client, purchasing_doc_no, grn_nos);
+    if (!selectedGrns.success) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, selectedGrns.message, null, null);
     }
+    const resICGRN = selectedGrns.data;
 
     if (!invoice_date) {
       await client.query("ROLLBACK"); // <-- Crucial: Rollback before early return!
@@ -520,13 +519,16 @@ const submitBTN = async (req, res) => {
       ...contractualDatesData,
       ...actualDatesData,
       btn_num,
-      vendor_code: tokenData.vendor_code,
+      vendor_code: submitter.vendorCode,
+      invoice_entry_mode: invoice_entry_mode === INVOICE_ENTRY_EXTRACT ? INVOICE_ENTRY_EXTRACT : INVOICE_ENTRY_MANUAL,
       invoice_type,
       invoice_date: inv_date,
       gate_entry_no: resICGRN?.gate_entry_no || "",
       gate_entry_date: resICGRN?.gate_entry_date || "",
-      grn_nos: JSON.stringify(resICGRN.grn_nos),
-      icgrn_nos: JSON.stringify(resICGRN.icgrn_nos),
+      grn_nos: JSON.stringify(
+        resICGRN.grns.map(({ grn_no, grn_date, gate_entry_no, quantity, value }) => ({ grn_no, grn_date, gate_entry_no, quantity, price: value })),
+      ),
+      icgrn_nos: JSON.stringify([]),
       icgrn_total: invoice_value,
       net_claim_amount,
       net_with_gst,
@@ -541,10 +543,10 @@ const submitBTN = async (req, res) => {
       created_at: getEpochTime(),
     };
 
-    const materialBtnFinalPayloadData = materialBtnFinalPayload(
-      payload,
-      tokenData,
-    );
+    const materialBtnFinalPayloadData = {
+      ...materialBtnFinalPayload(payload, tokenData),
+      updated_by: submitter.onBehalf ? "HSL" : "VENDOR",
+    };
     const { q, val } = generateQuery(
       INSERT,
       BTN_MATERIAL,
@@ -554,54 +556,51 @@ const submitBTN = async (req, res) => {
     // 7. EXECUTE DATABASE WRITES
     await poolQuery({ client, query: q, values: val });
 
+    // Lands with the DO for deductions (6.15); never auto-forwarded to Finance
     const btnListTablePayload = {
       ...materialBtnFinalPayloadData,
       assign_to: doDetails[0]?.u_id || null,
       assign_by: tokenData.vendor_code,
+      remarks: submitter.onBehalf ? "Submitted by Dealing Officer on behalf of vendor" : undefined,
     };
     await addToBTNList(btnListTablePayload, SUBMITTED_BY_VENDOR, client);
 
-    await updateInvoiceDate(
-      client,
-      { inv_date: invoice_date },
-      { ...resICGRN, purchasing_doc_no, invoice_no },
-    );
+    // 8. ASSOCIATED POs - commented out with GRN based billing (To-Be 6.14), kept for reference
+    // if (associated_po && associated_po !== "") {
+    //   try {
+    //     const parsedAssociatedPo = JSON.parse(associated_po);
+    //     for (const item of parsedAssociatedPo) {
+    //       if (item && item?.a_po !== "") {
+    //         payload.purchasing_doc_no = item.a_po;
 
-    // 8. HANDLE ASSOCIATED POs (Using sequential loop to prevent connection errors)
-    if (associated_po && associated_po !== "") {
-      try {
-        const parsedAssociatedPo = JSON.parse(associated_po);
-        for (const item of parsedAssociatedPo) {
-          if (item && item?.a_po !== "") {
-            payload.purchasing_doc_no = item.a_po;
-
-            await addToBTNList(
-              { ...payload, assign_to: doDetails[0]?.u_id },
-              SUBMITTED_BY_VENDOR,
-              client,
-            );
-            const associatePoQuery = generateQuery(
-              INSERT,
-              BTN_MATERIAL,
-              payload,
-            );
-            await poolQuery({
-              client,
-              query: associatePoQuery.q,
-              values: associatePoQuery.val,
-            });
-          }
-        }
-      } catch (parseError) {
-        console.error("associated_po parse error", parseError);
-      }
-    }
+    //         await addToBTNList(
+    //           { ...payload, assign_to: doDetails[0]?.u_id },
+    //           SUBMITTED_BY_VENDOR,
+    //           client,
+    //         );
+    //         const associatePoQuery = generateQuery(
+    //           INSERT,
+    //           BTN_MATERIAL,
+    //           payload,
+    //         );
+    //         await poolQuery({
+    //           client,
+    //           query: associatePoQuery.q,
+    //           values: associatePoQuery.val,
+    //         });
+    //       }
+    //     }
+    //   } catch (parseError) {
+    //     console.error("associated_po parse error", parseError);
+    //   }
+    // }
 
     // 9. COMMIT TRANSACTION IF EVERYTHING SUCCEEDED
     await client.query("COMMIT");
 
     // Post-commit actions (emails, responses)
     handelMail(tokenData, { ...payload, status: SUBMITTED });
+    if (submitter.onBehalf) notifyOnBehalf(BTN_SUBMITTED_ON_BEHALF, purchasing_doc_no, payload);
     return resSend(
       res,
       true,
@@ -903,9 +902,17 @@ const submitBTNByDO = async (req, res) => {
       );
     }
 
+    // To-Be 6.15 statutory deductions (material bills)
+    const deductionCheck = validateDeductions(req.body.deductions);
+    if (status !== REJECTED && !deductionCheck.success) {
+      return resSend(res, false, 200, deductionCheck.message, null, null);
+    }
+
     // Initialize base payload
+    // eslint-disable-next-line no-unused-vars
+    const { deductions, ...doBody } = req.body;
     let payload = {
-      ...req.body,
+      ...doBody,
       created_by: tokenData.vendor_code,
       created_at: getEpochTime(),
     };
@@ -993,6 +1000,9 @@ const submitBTNByDO = async (req, res) => {
     console.log(3333333);
 
     await poolQuery({ client, query: btnDoQuery.q, values: btnDoQuery.val });
+
+    /** btn_deduction rows (6.15) */
+    await saveDeductions(client, { btn_num, purchasing_doc_no, created_by: tokenData.vendor_code }, deductionCheck.rows);
 
     /** btn_list table inserted */
     await insertUpdateToBTNList(client, payload, SUBMITTED_BY_DO);
@@ -2009,6 +2019,90 @@ const processInvoiceWithPenalty = async (req, res) => {
 //     }
 //   }
 // };
+/**
+ * PO figures for the DO deduction screen (To-Be 6.15). GET /po/btn/deductionDefaults?poNo=
+ */
+const getBtnDeductionDefaults = async (req, res) => {
+  let client;
+  try {
+    if (!req.query.poNo) return resSend(res, false, 200, "Please send poNo", null, null);
+    client = await poolClient();
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await getDeductionDefaults(client, req.query.poNo), null);
+  } catch (error) {
+    console.error("[ERROR] getBtnDeductionDefaults", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
+/**
+ * Finance flags a material bill's payment as REGULAR or through the TReDS platform (To-Be 6.16).
+ * POST /po/btn/paymentMode { btn_num, purchasing_doc_no, payment_mode }
+ */
+const setBtnPaymentMode = async (req, res) => {
+  let client;
+  try {
+    const tokenData = req.tokenData;
+    const { btn_num, purchasing_doc_no, payment_mode } = req.body;
+    if (Number(tokenData.department_id) !== USER_TYPE_HSL_FINANCE) return resSend(res, false, 200, Message.YOU_ARE_UN_AUTHORIZED, null, null);
+    if (!btn_num || !purchasing_doc_no) return resSend(res, false, 200, "Please send btn_num and purchasing_doc_no", null, null);
+    if (![PAYMENT_MODE_REGULAR, PAYMENT_MODE_TREDS].includes(payment_mode)) return resSend(res, false, 200, "Payment mode must be REGULAR or TREDS.", null, null);
+
+    client = await poolClient();
+    const { q, val } = generateQuery(
+      UPDATE,
+      BTN_MATERIAL,
+      { payment_mode, payment_mode_by: tokenData.vendor_code, payment_mode_at: getEpochTime() },
+      { btn_num, purchasing_doc_no },
+    );
+    const result = await client.query(q, val);
+    if (!result.rowCount) return resSend(res, false, 200, "Material bill not found.", null, null);
+    return resSend(res, true, 200, `Payment mode set to ${payment_mode}.`, null, null);
+  } catch (error) {
+    console.error("[ERROR] setBtnPaymentMode", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
+/** Deductions saved by the DO for a BTN (To-Be 6.15). GET /po/btn/deductions?poNo=&btn_num= */
+const getBtnDeductions = async (req, res) => {
+  let client;
+  try {
+    const { poNo, btn_num } = req.query;
+    if (!poNo || !btn_num) return resSend(res, false, 200, "Please send poNo and btn_num", null, null);
+    client = await poolClient();
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await getDeductions(client, btn_num, poNo), null);
+  } catch (error) {
+    console.error("[ERROR] getBtnDeductions", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
+/**
+ * GRNs of a PO for bill submission (To-Be 6.14). Already billed GRNs carry billed_btn.
+ * GET /po/btn/grns?poNo=
+ */
+const getPoGrns = async (req, res) => {
+  let client;
+  try {
+    const { poNo } = req.query;
+    if (!poNo) return resSend(res, false, 200, "Please send poNo", null, null);
+    client = await poolClient();
+    const grns = await listPoGrns(client, poNo);
+    return resSend(res, true, 200, grns.length ? "GRN list fetched." : "No GRN found for this PO.", grns, null);
+  } catch (error) {
+    console.error("[ERROR] getPoGrns", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
 const getGrnIcgrnByInvoice = async (req, res) => {
   let client;
   try {
@@ -2756,6 +2850,10 @@ const checkInvoceFile = async (req, res) => {
 };
 
 module.exports = {
+  setBtnPaymentMode,
+  getBtnDeductionDefaults,
+  getBtnDeductions,
+  getPoGrns,
   fetchBTNList,
   getBTNData,
   submitBTN,

@@ -1,7 +1,7 @@
 const { poolQuery } = require("../config/pgDbConfig");
 const { BTN_HYBRID_BILL_MATERIAL, C_SDBG_DATE, C_DRAWING_DATE, C_QAP_DATE, C_ILMS_DATE, A_SDBG_DATE, A_QAP_DATE, A_ILMS_DATE, MID_SDBG, MID_DRAWING, MID_QAP, MID_ILMS, UPDATE } = require("../lib/constant");
 const { successAndErrorObjectBulider } = require("../lib/resSend");
-const { SUBMITTED_BY_VENDOR } = require("../lib/status");
+const { SUBMITTED_BY_VENDOR, REJECTED } = require("../lib/status");
 const { BTN_SERVICE_HYBRID } = require("../lib/tableName");
 const { generateQuery } = require("../lib/utils");
 const { validatePayload } = require("../utils/validationCheck");
@@ -34,6 +34,27 @@ const checkInvoice = async (client, invoice_no, purchasing_doc_no) => {
     return result;
 
 }
+
+/**
+ * Duplicate check (To-Be 6.14): the same vendor may not submit the same invoice number twice,
+ * on any PO, unless the earlier BTN was rejected.
+ * @returns {Promise<object|null>} the live BTN using this invoice number, or null
+ */
+const findLiveBtnByVendorInvoice = async (client, invoice_no, vendor_code) => {
+    const rows = await poolQuery({
+        client,
+        query: `SELECT b.btn_num, b.purchasing_doc_no, latest.status
+                  FROM btn b
+                  LEFT JOIN LATERAL (
+                    SELECT bl.status FROM btn_list bl
+                     WHERE bl.btn_num = b.btn_num AND bl.purchasing_doc_no = b.purchasing_doc_no
+                     ORDER BY bl.created_at DESC, bl.id DESC LIMIT 1
+                  ) latest ON TRUE
+                 WHERE UPPER(TRIM(b.invoice_no)) = UPPER(TRIM($1)) AND b.vendor_code = $2`,
+        values: [invoice_no, vendor_code],
+    });
+    return rows.find((r) => r.status !== REJECTED) || null;
+};
 
 const materialBtnInitialPayload = (payload, tokenData) => {
 
@@ -180,6 +201,7 @@ const materialBtnFinalPayload = (payload, tokenData) => {
       gst_retention_percent: payload.gst_retention_percent,
       gst_retention_amt: payload.gst_retention_amt,
       payable_amt: payload.payable_amt,
+      invoice_entry_mode: payload.invoice_entry_mode,
     };
 
     return pl;
@@ -335,6 +357,7 @@ async function updateMaterialBtn(client, btn_num, btnPayload) {
 
 module.exports = {
     checkInvoice,
+    findLiveBtnByVendorInvoice,
     materialBtnInitialPayload,
     materialBtnFinalPayload,
     getContractualDates,

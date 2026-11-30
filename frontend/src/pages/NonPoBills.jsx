@@ -7,6 +7,7 @@ import MainHeader from "../components/MainHeader";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { apiCallBack } from "../utils/fetchAPIs";
+import { MsmeBadge, MsmeFilter, isMsme } from "../components/Msme";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import { clrLegend } from "../utils/clrLegend";
 import { groupedByRefNo } from "../utils/groupedByReq";
@@ -24,6 +25,7 @@ const NonPoBills = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("All");
+  const [selectedVendorType, setSelectedVendorType] = useState("All");
 
   // Finance Dept check - Submit Bill button is visible to everyone (including DO) except Finance Dept
   const isFinanceDept =
@@ -117,6 +119,10 @@ const NonPoBills = () => {
       filtered = filtered.filter((b) => (b?.status || "").toUpperCase() === selectedStatusFilter.toUpperCase());
     }
 
+    if (selectedVendorType !== "All") {
+      filtered = filtered.filter((b) => isMsme(b));
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.trim().toLowerCase();
       filtered = filtered.filter((b) => {
@@ -137,7 +143,7 @@ const NonPoBills = () => {
     } else {
       setGroupedBills({});
     }
-  }, [billList, searchQuery, selectedStatusFilter]);
+  }, [billList, searchQuery, selectedStatusFilter, selectedVendorType]);
 
   // ----------------------------------------------------
   // Vendor Supporting Documents Upload
@@ -443,6 +449,8 @@ const NonPoBills = () => {
               </div>
             )}
 
+            {!isVendor && <MsmeFilter value={selectedVendorType} onChange={setSelectedVendorType} />}
+
             {/* Status Filter Dropdown */}
             <div className="card_headline">
               <div className="d-flex align-items-end gap-2">
@@ -513,6 +521,7 @@ const NonPoBills = () => {
                             <span className="badge bg-primary px-3 py-1 fs-6 me-3">{refNo}</span>
                             <span className="me-3">
                               <b>Vendor: </b> {latest?.vendor_code || "-"}
+                              <MsmeBadge row={latest} />
                             </span>
                             {latest?.submitted_by && (
                               <span className="me-3 text-muted">

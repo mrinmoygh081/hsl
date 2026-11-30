@@ -14,6 +14,10 @@ const {
   checkInvoceFile,
   getExtractedData,
   processInvoiceWithPenalty,
+  getPoGrns,
+  getBtnDeductionDefaults,
+  getBtnDeductions,
+  setBtnPaymentMode,
 } = require("../controllers/btnControllers");
 
 const {
@@ -45,6 +49,7 @@ const { verifyAccessToken } = require("../services/jwt.services");
 const {
   checkVendorLogin,
   checkServerAccess,
+  checkServerAccessByUserType,
 } = require("../middleware/gatekeeper");
 const { NIC_SERVER, LAN_SERVER } = require("../lib/constant");
 const { uploadSinglePdf } = require("../lib/fileUpload");
@@ -58,13 +63,23 @@ router.get("/btn_do", verifyAccessToken, fetchBTNByNumForDO);
 
 const upload = btnmw();
 
-// VENDOR SUBMIT BTN
+// VENDOR SUBMIT BTN (vendor on NIC, or the PO's Dealing Officer on behalf of the vendor on LAN)
 router.post(
   "/BillsMaterialHybrid",
   verifyAccessToken,
-  checkServerAccess(NIC_SERVER),
+  checkServerAccessByUserType,
   submitBTN,
 );
+
+// GRNs of the PO to choose for a material bill
+router.get("/grns", verifyAccessToken, getPoGrns);
+
+// DO statutory deductions (To-Be 6.15)
+router.get("/deductionDefaults", verifyAccessToken, getBtnDeductionDefaults);
+router.get("/deductions", verifyAccessToken, getBtnDeductions);
+
+// Finance: Regular / TReDS payment flag (To-Be 6.16)
+router.post("/paymentMode", verifyAccessToken, checkServerAccess(LAN_SERVER), setBtnPaymentMode);
 
 // DO SUBMIT BTN
 router.post("/BillsMaterialHybridByDO", verifyAccessToken, submitBTNByDO);

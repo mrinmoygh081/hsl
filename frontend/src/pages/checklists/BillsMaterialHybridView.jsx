@@ -11,6 +11,7 @@ import { formatDate, formatFilePath } from "../../utils/getDateTimeNow";
 import { initialDOData, initialData } from "../../data/btnData";
 import BTNMaterialVendorInfo from "../../components/BTNMaterialVendorInfo";
 import { FaCaretLeft } from "react-icons/fa";
+import { SavedDeductionRows } from "../../components/StatutoryDeductions";
 
 const BillsMaterialHybridView = () => {
   const navigate = useNavigate();
@@ -393,6 +394,8 @@ const BillsMaterialHybridView = () => {
                                           )}
                                         </td>
                                       </tr>
+
+                                      <SavedDeductionRows poNo={id} btnNum={state} token={token} />
 
                                       {/* Total Deductions */}
                                       <tr>

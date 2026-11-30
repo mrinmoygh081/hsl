@@ -2,44 +2,18 @@ const { qapPayload, setActualSubmissionDate, create_reference_no } = require("..
 const { resSend } = require("../../lib/resSend");
 const { getQuery, poolClient, poolQuery } = require("../../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../../lib/utils");
-const {
-  createQAPSubmissionNotification
-} = require("../../services/notification.services");
-const {
-  INSERT,
-  USER_TYPE_HSL_QAP,
-  QAP_STAFF,
-  USER_TYPE_VENDOR,
-  ASSIGNER,
-  A_QAP_DATE,
-  MID_QAP,
-  USER_TYPE_HSL_DRAWING,
-} = require("../../lib/constant");
+const { createQAPSubmissionNotification } = require("../../services/notification.services");
+const { INSERT, QAP_STAFF, USER_TYPE_VENDOR, ASSIGNER, A_QAP_DATE, MID_QAP, USER_TYPE_HSL_DRAWING } = require("../../lib/constant");
 const { QAP_SUBMISSION, QAP_SAVE } = require("../../lib/tableName");
-const {
-  APPROVED,
-  RE_SUBMITTED,
-  ACCEPTED,
-  REJECTED,
-  SAVED,
-  ASSIGNED,
-  UPDATED,
-  SUBMITTED,
-} = require("../../lib/status");
-const {
-  QAP_UPLOAD_BY_VENDOR,
-  QAP_ASSIGNMENT,
-  QAP_APPROVE_REJECT,
-  QAP_ACCEPT_UPDATE,
-} = require("../../lib/event");
+const { APPROVED, RE_SUBMITTED, ACCEPTED, REJECTED, SAVED, ASSIGNED, UPDATED, SUBMITTED } = require("../../lib/status");
+const { QAP_UPLOAD_BY_VENDOR, QAP_ASSIGNMENT, QAP_APPROVE_REJECT, QAP_ACCEPT_UPDATE } = require("../../lib/event");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const Messages = require("../../utils/messages");
 
 // Departments allowed to keep a QAP draft (same ids as the frontend: 2 = Design, 3 = QAP)
 const QAP_DRAFT_DEPARTMENTS = new Set([USER_TYPE_HSL_DRAWING, 3]);
-const canUseQapDraft = (tokenData) =>
-  tokenData?.user_type !== USER_TYPE_VENDOR && QAP_DRAFT_DEPARTMENTS.has(Number(tokenData?.department_id));
+const canUseQapDraft = (tokenData) => tokenData?.user_type !== USER_TYPE_VENDOR && QAP_DRAFT_DEPARTMENTS.has(Number(tokenData?.department_id));
 
 // Column names of qap_save (lower case), read once from the database.
 let qapSaveColumns;
@@ -67,26 +41,12 @@ const submitQAP = async (req, res) => {
     let fileName = payload.file?.fileName || "";
     let filePath = payload.file?.filePath || "";
 
-    if (
-      tokenData.user_type == USER_TYPE_VENDOR &&
-      payload.status === SUBMITTED &&
-      !payload.assign_to &&
-      (!filePath || !fileName)
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        Messages.FILE_REQUIRED_MSG,
-        Messages.MANDATORY_INPUTS_REQUIRED,
-        null,
-      );
+    if (tokenData.user_type == USER_TYPE_VENDOR && payload.status === SUBMITTED && !payload.assign_to && (!filePath || !fileName)) {
+      return resSend(res, false, 200, Messages.FILE_REQUIRED_MSG, Messages.MANDATORY_INPUTS_REQUIRED, null);
     }
 
     let supporting_doc;
-    supporting_doc = payload.supporting_doc
-      ? JSON.stringify(payload.supporting_doc)
-      : "";
+    supporting_doc = payload.supporting_doc ? JSON.stringify(payload.supporting_doc) : "";
     payload = {
       ...payload,
       fileName,
@@ -94,38 +54,34 @@ const submitQAP = async (req, res) => {
       supporting_doc: supporting_doc,
     };
 
-    payload.updated_by =
-  tokenData.user_type === USER_TYPE_VENDOR ? "VENDOR" : "HSL";
+    payload.updated_by = tokenData.user_type === USER_TYPE_VENDOR ? "VENDOR" : "HSL";
 
-const activity_type = payload.status;
-const purchasing_doc_no = payload.purchasing_doc_no;
+    const activity_type = payload.status;
+    const purchasing_doc_no = payload.purchasing_doc_no;
 
-payload.action_on = getEpochTime();
+    payload.action_on = getEpochTime();
 
-console.log("ACTION FIELDS:", {
-  status: activity_type,
-  action_by: payload.action_by,
-  action_to: payload.action_to,
-});
+    console.log("ACTION FIELDS:", {
+      status: activity_type,
+      action_by: payload.action_by,
+      action_to: payload.action_to,
+    });
 
+    if ([SUBMITTED, RE_SUBMITTED].includes(activity_type)) {
+      // Vendor → Officer
+      payload.action_by = tokenData.vendor_code;
+      payload.action_to = payload.assign_to;
+    } else if ([REJECTED, APPROVED].includes(activity_type)) {
+      // Officer rejects or approves
+      payload.action_by = tokenData.vendor_code;
+      payload.action_to = null;
+    } else if (activity_type === ACCEPTED) {
+      // Officer → Original Vendor
+      payload.action_by = tokenData.vendor_code;
 
-  if ([SUBMITTED, RE_SUBMITTED].includes(activity_type)) {
-    // Vendor → Officer
-    payload.action_by = tokenData.vendor_code;
-    payload.action_to = payload.assign_to;
-
-  } else if ([REJECTED, APPROVED].includes(activity_type)) {
-    // Officer rejects or approves
-    payload.action_by = tokenData.vendor_code;
-    payload.action_to = null;
-
-  } else if (activity_type === ACCEPTED) {
-    // Officer → Original Vendor
-    payload.action_by = tokenData.vendor_code;
-
-    const vendorResult = await poolQuery({
-      client,
-      query: `
+      const vendorResult = await poolQuery({
+        client,
+        query: `
         SELECT action_by
         FROM qap_submission
         WHERE purchasing_doc_no = $1
@@ -134,35 +90,18 @@ console.log("ACTION FIELDS:", {
         ORDER BY id ASC
         LIMIT 1
       `,
-      values: [
-        purchasing_doc_no,
-        payload.reference_no,
-        SUBMITTED,
-      ],
-    });
+        values: [purchasing_doc_no, payload.reference_no, SUBMITTED],
+      });
 
-    payload.action_to = vendorResult[0]?.action_by || null;
+      payload.action_to = vendorResult[0]?.action_by || null;
+    } else {
+      // Other actions
+      payload.action_by = tokenData.vendor_code;
+      payload.action_to = null;
+    }
+    const verifyStatusForStaff = new Set([REJECTED, ACCEPTED, SAVED, APPROVED, UPDATED]);
 
-  } else {
-    // Other actions
-    payload.action_by = tokenData.vendor_code;
-    payload.action_to = null;
-  }
-    const verifyStatusForStaff = new Set([
-      REJECTED,
-      ACCEPTED,
-      SAVED,
-      APPROVED,
-      UPDATED,
-    ]);
-
-    if (
-      !payload.purchasing_doc_no ||
-      !payload.remarks ||
-      payload.remarks.trim() === "" ||
-      !payload.status ||
-      payload.status.trim() === ""
-    ) {
+    if (!payload.purchasing_doc_no || !payload.remarks || payload.remarks.trim() === "" || !payload.status || payload.status.trim() === "") {
       return resSend(res, false, 200, "Remarks is mandotory!", null, null);
     }
 
@@ -170,37 +109,17 @@ console.log("ACTION FIELDS:", {
 
     // Check if already accepted/rejected/approved and if HSL
 
-    if (
-      tokenData?.user_type !== USER_TYPE_VENDOR &&
-      payload.status !== "ASSIGNED"
-    ) {
+    if (tokenData?.user_type !== USER_TYPE_VENDOR && payload.status !== "ASSIGNED") {
       if (!payload.reference_no || payload.reference_no == "") {
-        return resSend(
-          res,
-          false,
-          200,
-          "reference_no is mandotory!",
-          null,
-          null,
-        );
+        return resSend(res, false, 200, "reference_no is mandotory!", null, null);
       }
       let count_val = await checkIsApprovedOrRejected(client, purchasing_doc_no, payload.reference_no);
       if (count_val > 0) {
-        return resSend(
-          res,
-          false,
-          200,
-          `You can't take any action against this reference no.`,
-          null,
-          null,
-        );
+        return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
       }
     }
     ///////// CHECK DEPERTMENT /////////////////
-    if (
-      tokenData.department_id &&
-      tokenData.department_id === USER_TYPE_HSL_DRAWING
-    ) {
+    if (tokenData.department_id && tokenData.department_id === USER_TYPE_HSL_DRAWING) {
       ///////// CHECK ROLE IS ASSIGNER /////////////////
       if (activity_type === ASSIGNED) {
         if (tokenData.internal_role_id === ASSIGNER) {
@@ -247,21 +166,11 @@ console.log("ACTION FIELDS:", {
       if (payload.reference_no || payload.reference_no != "") {
         let count_val = await checkIsApprovedOrRejected(client, purchasing_doc_no, payload.reference_no, true);
         if (count_val > 0) {
-          return resSend(
-            res,
-            false,
-            200,
-            `You can't take any action against this reference no.`,
-            null,
-            null,
-          );
+          return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
         }
       }
 
-      const reference_no =
-        payload.reference_no && payload.reference_no != ""
-          ? payload.reference_no
-          : await create_reference_no("QAP", tokenData.vendor_code);
+      const reference_no = payload.reference_no && payload.reference_no != "" ? payload.reference_no : await create_reference_no("QAP", tokenData.vendor_code);
 
       payload = { ...payload, reference_no };
     }
@@ -300,19 +209,8 @@ console.log("ACTION FIELDS:", {
     }
 
     //////// SET STATUS AND CREATE QAP PAYLOAD /////////
-    if (
-      tokenData.user_type === USER_TYPE_VENDOR &&
-      activity_type != SUBMITTED &&
-      activity_type != RE_SUBMITTED
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        `Vendor can only send status for ${SUBMITTED}/${RE_SUBMITTED}`,
-        null,
-        null,
-      );
+    if (tokenData.user_type === USER_TYPE_VENDOR && activity_type != SUBMITTED && activity_type != RE_SUBMITTED) {
+      return resSend(res, false, 200, `Vendor can only send status for ${SUBMITTED}/${RE_SUBMITTED}`, null, null);
     }
 
     const { q, val } = generateQuery(INSERT, QAP_SUBMISSION, insertObj);
@@ -324,9 +222,8 @@ console.log("ACTION FIELDS:", {
     }
 
     if (response) {
-      
       handelMail(tokenData, payload, QAP_UPLOAD_BY_VENDOR);
-      
+
       resSend(res, true, 200, "Inserted successfully", response, null);
     } else {
       resSend(res, false, 400, "No data inserted", [], null);
@@ -388,24 +285,10 @@ const list = async (req, res) => {
       return resSend(res, true, 200, "No QAP found.", null, null);
     }
 
-    return resSend(
-      res,
-      true,
-      200,
-      "data fetched successfully.",
-      result,
-      null
-    );
+    return resSend(res, true, 200, "data fetched successfully.", result, null);
   } catch (err) {
     console.error("data not fetched", err);
-    return resSend(
-      res,
-      false,
-      500,
-      Messages.SOMTHING_WENT_WRONG,
-      null,
-      null
-    );
+    return resSend(res, false, 500, Messages.SOMTHING_WENT_WRONG, null, null);
   }
 };
 
@@ -504,7 +387,6 @@ async function handelMail(tokenData, payload, event) {
       dataObj = { ...dataObj, vendor_name: emailUserDetails[0].u_name };
       await sendMail(QAP_ACCEPT_UPDATE, dataObj, { users: emailUserDetails }, QAP_ACCEPT_UPDATE);
     }
-
   } catch (error) {
     console.error("handelMail qap", error.toString(), error.stack);
   }
@@ -543,14 +425,7 @@ async function insertQapSave(req, res) {
         payload.file_name = parsed.fileName || null;
         payload.file_path = parsed.filePath || null;
       } else {
-        return resSend(
-          res,
-          false,
-          500,
-          `Failed to save QAP: qap_save has no column for the QAP file. Existing columns: ${[...columns].join(", ")}`,
-          null,
-          null,
-        );
+        return resSend(res, false, 500, `Failed to save QAP: qap_save has no column for the QAP file. Existing columns: ${[...columns].join(", ")}`, null, null);
       }
     }
 

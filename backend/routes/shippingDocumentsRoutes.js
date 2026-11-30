@@ -21,4 +21,10 @@ router.get(
   controllers.List
 );
 
+router.get(
+  "/dashboard",
+  verifyAccessToken,
+  controllers.dashboard
+);
+
 module.exports = router;

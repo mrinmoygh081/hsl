@@ -1,7 +1,5 @@
 const { verifyGSTRecord } = require("./gstVerification.service");
 
-const { verifyGRNAmount } = require("./grnVerification.service");
-const { getGateEntryDetails } = require("../btn.services");
 
 const { calculateInvoice } = require("./invoiceCalculation.service");
 
@@ -29,43 +27,8 @@ const processExtractedInvoice = async (
       };
     }
 
-    // STEP 2: Gate Entry verification
-    const gateEntryResult = await getGateEntryDetails(client, [
-      invoiceData.po_no,
-      invoiceData.invoice_no,
-    ]);
-
-    console.log("Gate Entry Result:", gateEntryResult);
-
-    if (!gateEntryResult || gateEntryResult.success === false) {
-      return {
-        success: false,
-        requiresConfirmation: false,
-        status: "GATE_ENTRY_MISMATCH",
-        message: gateEntryResult?.message || "Gate entry details not found",
-        gateEntryDetails: gateEntryResult,
-      };
-    }
-
-    // STEP 3: GRN verification
-    const grnResult = await verifyGRNAmount(
-      client,
-      invoiceData.po_no,
-      invoiceData.invoice_no,
-      invoiceData.sub_total,
-    );
-
-    console.log("GRN Result:", grnResult);
-
-    if (!grnResult?.matched) {
-      return {
-        success: false,
-        requiresConfirmation: false,
-        status: "GRN_MISMATCH",
-        message: grnResult?.message || "GRN amount mismatch",
-        grnDetails: grnResult,
-      };
-    }
+    // Gate entry / GRN amount checks by invoice number were removed (To-Be 6.14): the vendor or DO
+    // now selects the GRNs explicitly and the GRN total is validated at submission (grnSelection.services).
 
     // STEP 4: Calculate invoice amount
     const penaltyApplicable = !gstResult?.found && continueWithPenalty === true;
@@ -83,10 +46,6 @@ const processExtractedInvoice = async (
       message: "Invoice successfully verified",
 
       gstVerification: gstResult,
-
-      gateEntryVerification: gateEntryResult,
-
-      grnVerification: grnResult,
 
       invoiceDetails: invoiceData,
 

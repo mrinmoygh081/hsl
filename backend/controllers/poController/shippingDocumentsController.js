@@ -9,7 +9,10 @@ const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const { SHIPPING_DOC_UPLOAD, SHIPPING_DOC_REQ_UPLOAD } = require("../../lib/event");
 const { checkIsApprovedRejected } = require("../../services/lastassignee.servces");
-const { SOMTHING_WENT_WRONG } = require("../../utils/messages");
+const { SOMTHING_WENT_WRONG, DATA_FETCH_SUCCESSFULL } = require("../../utils/messages");
+const { isDispatchCleared, DISPATCH_NOT_CLEARED_MSG } = require("../../services/dispatch.services");
+const { LatestRecordQueryBuilder } = require("../../utils/LatestRecordQueryBuilder");
+const { DEFAULT_PAGE_NO, DEFAULT_PAGE_SIZE } = require("../../lib/constant");
 
 const shippingDocuments = async (req, res) => {
   let client;
@@ -27,8 +30,8 @@ const shippingDocuments = async (req, res) => {
 
     let payload = { ...req.body, ...fileData, created_at: getEpochTime() };
 
-    if (tokenData.user_type != USER_TYPE_VENDOR && tokenData.department_id != USER_TYPE_HSL_STORE && tokenData.department_id != USER_TYPE_HSL_RIC) {
-      return resSend(res, true, 200, "please login as Valid user!", null, null);
+    if (tokenData.user_type === USER_TYPE_VENDOR) {
+      return resSend(res, false, 200, "please login as Valid user!", null, null);
     }
 
     if (!payload.purchasing_doc_no) {
@@ -48,6 +51,10 @@ const shippingDocuments = async (req, res) => {
     }
 
     if (tokenData.user_type == USER_TYPE_VENDOR) {
+      // To-Be 6.7/6.9: dispatch documents only after the Design department's dispatch clearance
+      if (!(await isDispatchCleared(payload.purchasing_doc_no))) {
+        return resSend(res, false, 200, DISPATCH_NOT_CLEARED_MSG, null, null);
+      }
       payload.reference_no = create_reference_no("SD", tokenData.vendor_code);
       payload.status = SUBMITTED;
     }
@@ -95,6 +102,66 @@ const List = async (req, res) => {
   }
 };
 
+/**
+ * Dispatch documents across POs, latest status per reference (To-Be 6.9) for Store / RIC to plan
+ * unloading, JRI and GRN. ?vendor_type=msme gives the MSME tab; ?status, ?search, paging.
+ * GET /po/shippingDocuments/dashboard
+ */
+const dashboard = async (req, res) => {
+  let client;
+  try {
+    const q = req.query;
+    const pageNo = Number(q.pageNo) || DEFAULT_PAGE_NO;
+    const pageSize = Number(q.pageSize) || DEFAULT_PAGE_SIZE;
+    const filters = [];
+    if (q.status && q.status !== "All") filters.push({ column: "lr.status", operator: "=", value: q.status });
+    if (q.vendor_type) filters.push({ column: "vendor.vendor_type", operator: "ILIKE", value: q.vendor_type });
+    if (q.search) {
+      filters.push({
+        group: [
+          { column: "lr.purchasing_doc_no", operator: "ILIKE", value: q.search },
+          { column: "lr.reference_no", operator: "ILIKE", value: q.search, condition: "OR" },
+          { column: "vendor.name", operator: "ILIKE", value: q.search, condition: "OR" },
+        ],
+      });
+    }
+    const { dataQuery, countQuery } = LatestRecordQueryBuilder({
+      tableName: SHIPPINGDOCUMENTS,
+      groupByColumn: "reference_no",
+      timestampColumn: "created_at",
+      pageNo,
+      pageSize,
+      selectColumns: [
+        "lr.reference_no",
+        "lr.purchasing_doc_no",
+        "lr.file_type_name",
+        "lr.status",
+        "lr.remarks",
+        "lr.created_at",
+        "ekko.lifnr AS vendor_code",
+        "vendor.name AS vendor_name",
+        "vendor.vendor_type AS vendor_type",
+      ],
+      joins: [
+        { type: "LEFT", table: "ekko ekko", on: "ekko.ebeln = lr.purchasing_doc_no" },
+        { type: "LEFT", table: "lfa1 vendor", on: "vendor.lifnr = ekko.lifnr" },
+      ],
+      filters,
+    });
+    client = await poolClient();
+    const [rows, countRows] = await Promise.all([
+      poolQuery({ client, query: dataQuery.sql, values: dataQuery.params }),
+      poolQuery({ client, query: countQuery.sql, values: countQuery.params }),
+    ]);
+    resSend(res, true, 200, DATA_FETCH_SUCCESSFULL, rows, null, Number(countRows?.[0]?.total || 0), pageNo);
+  } catch (error) {
+    console.error("shipping documents dashboard", error);
+    resSend(res, false, 500, SOMTHING_WENT_WRONG, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
 async function handleEmail(data) {
   // Maill trigger to QA, user dept and dealing officer upon uploading of each inspection call letters
   try {
@@ -123,4 +190,4 @@ async function handleEmail(data) {
   }
 }
 
-module.exports = { shippingDocuments, List };
+module.exports = { shippingDocuments, List, dashboard };
