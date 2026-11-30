@@ -848,7 +848,9 @@ const SDBGSub = () => {
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5">
               <h3 className="card-title align-items-start flex-column">
-                <span className="card-label fw-bold fs-3 mb-1">UPLOAD BG</span>
+                <span className="card-label fw-bold fs-3 mb-1">
+                  UPLOAD BG{user?.user_type !== USER_VENDOR && isDO ? " (on behalf of vendor)" : ""}
+                </span>
               </h3>
               <button
                 className="btn fw-bold btn-danger"

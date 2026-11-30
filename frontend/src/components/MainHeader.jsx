@@ -338,6 +338,22 @@ const MainHeader = ({ title }) => {
               </Link>
             )}
 
+            {/* DISPATCH (To-Be 6.9) */}
+            {showBTN && (
+              <Link to="/dashboard/dispatch" className="mh-nav-item mh-nav-item--drawing">
+                <FaFileAlt className="mh-nav-icon" />
+                <span>DISPATCH</span>
+              </Link>
+            )}
+
+            {/* ILMS */}
+            {showBTN && (
+              <Link to="/dashboard/ilms" className="mh-nav-item mh-nav-item--drawing">
+                <FaCheckCircle className="mh-nav-icon" />
+                <span>ILMS</span>
+              </Link>
+            )}
+
             {/* BG EXTENSION */}
             {user?.user_type === 0 && (
               <Link to="/bg-extension" className="mh-nav-item">

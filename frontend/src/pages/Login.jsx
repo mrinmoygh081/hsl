@@ -355,7 +355,7 @@ export default function Login() {
               {step === 2 && (
                 <>
                   <div className="text-center mb-8">
-                    <div className="alert alert-info d-flex align-items-center">
+                    <div className="alert alert-info d-flex align-items-center justify-content-center">
                       <i className="fas fa-info-circle me-2 fs-4"></i>
                       <div>
                         <strong>OTP Sent!</strong>

@@ -5,6 +5,7 @@ const { getQuery, poolClient, poolQuery } = require("../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../lib/utils");
 
 const Message = require("../utils/messages");
+const { attachVendorType } = require("../utils/msmeUtils");
 const {
     USER_TYPE_VENDOR,
     USER_TYPE_HSL,
@@ -335,13 +336,15 @@ const getNonPoBillList = async (req, res) => {
         `;
 
     const result = await client.query(query, [userCode]);
+    // MSME filter (?vendor_type=msme) + vendor_type tag for the MSME badge
+    const rows = await attachVendorType(client, result.rows, req.query.vendor_type);
 
     return resSend(
       res,
       true,
       200,
       "Non-PO Bill list fetched successfully.",
-      result.rows,
+      rows,
       null,
     );
   } catch (error) {

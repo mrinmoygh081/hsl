@@ -16,7 +16,8 @@ import SkeletonLoader from "../loader/SkeletonLoader";
 import { groupedByShippingdocu } from "../utils/groupedByReq";
 import { clrLegend } from "../utils/clrLegend";
 import { reConfirm } from "../utils/reConfirm";
-import { DEPT_RIC, DEPT_STORE } from "../constants/userConstants";
+import { DEPT_DESIGN, DEPT_RIC, DEPT_STORE, USER_VENDOR } from "../constants/userConstants";
+import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 
 const Shippingdocuments = () => {
   const inputFileRef = useRef(null);
@@ -28,6 +29,9 @@ const Shippingdocuments = () => {
   const { id } = useParams();
 
   const { user, token, userType } = useSelector((state) => state.auth);
+  // To-Be 6.7/6.9: vendor uploads dispatch documents only after Design's dispatch clearance.
+  // The Dealing Officer only views; Store / RIC take action.
+  const { clearance, isCleared } = useDispatchClearance(id, token);
   const [formData, setFormData] = useState({
     dataFile: null,
     remarks: "",
@@ -76,12 +80,7 @@ const Shippingdocuments = () => {
 
   const getData = async () => {
     try {
-      const data = await apiCallBack(
-        "GET",
-        `po/ListOfShippingDocuments?poNo=${id}`,
-        null,
-        token
-      );
+      const data = await apiCallBack("GET", `po/ListOfShippingDocuments?poNo=${id}`, null, token);
       if (data?.status) {
         setData(data?.data);
       }
@@ -111,18 +110,12 @@ const Shippingdocuments = () => {
     const { dataFile, remarks } = formData;
 
     // Field validation for SUBMITTED status
-    if (
-      flag === SUBMITTED &&
-      (!dataFile || selectedFileType.trim() === "" || remarks.trim() === "")
-    ) {
+    if (flag === SUBMITTED && (!dataFile || selectedFileType.trim() === "" || remarks.trim() === "")) {
       return toast.warn("Please fill all the required fields!");
     }
 
     // Field validation for REQUESTED, APPROVED, or REJECTED status
-    if (
-      (flag === REQUESTED || flag === APPROVED || flag === REJECTED) &&
-      remarks.trim() === ""
-    ) {
+    if ((flag === REQUESTED || flag === APPROVED || flag === REJECTED) && remarks.trim() === "") {
       return toast.warn("Remarks are required!");
     }
 
@@ -154,12 +147,7 @@ const Shippingdocuments = () => {
       console.log("Form Data to send:", formDataToSend);
 
       // Make the API call
-      const response = await apiCallBack(
-        "POST",
-        "po/shippingDocuments/sdoc",
-        formDataToSend,
-        token
-      );
+      const response = await apiCallBack("POST", "po/shippingDocuments/sdoc", formDataToSend, token);
 
       // Handle the response
       if (response?.status) {
@@ -198,11 +186,12 @@ const Shippingdocuments = () => {
                 <div className="container">
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
-                      <div className="screen_header">
+                      <div className="screen_header d-flex align-items-center gap-3 flex-wrap">
+                        <DispatchClearanceBadge clearance={clearance} />
                         {user?.user_type === 1 && (
                           <>
                             <button
-                              onClick={() => setIsPopup(true)}
+                              onClick={() => (isCleared ? setIsPopup(true) : toast.warn("Dispatch clearance has not been granted by the Design department yet."))}
                               className="btn fw-bold btn-primary me-3"
                             >
                               ACTION
@@ -224,10 +213,7 @@ const Shippingdocuments = () => {
                                   <th>Action By</th>
                                   <th className="min-w-150px">Remarks</th>
                                   <th className="min-w-150px">Status</th>
-                                  {(user.department_id === DEPT_STORE ||
-                                    user.department_id === DEPT_RIC) && (
-                                    <th>Action</th>
-                                  )}
+                                  {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) && <th>Action</th>}
                                 </tr>
                               </thead>
                               <tbody style={{ maxHeight: "100%" }}>
@@ -242,76 +228,57 @@ const Shippingdocuments = () => {
                                   </>
                                 ) : (
                                   <>
-
-                                    {Object.keys(groupedIlms).map(
-                                      (it, index) => {
-                                        let items = groupedIlms[it];
-                                        let firstItem = items[0];
-                                        return (
-                                          <Fragment key={index}>
-                                            <tr>
-                                              <td colSpan={6}>
-                                                <b>{it}</b>
-                                              </td>
-                                              {(user.department_id === 5 ||
-                                                user.department_id === 16) &&
-                                                firstItem.status ===
-                                                  "SUBMITTED" && (
-                                                  <td>
-                                                    <button
-                                                      onClick={() => {
-                                                        setIsPopup(true);
-                                                        setreferenceNo(
-                                                          firstItem.reference_no
-                                                        );
-                                                      }}
-                                                      className="btn fw-bold btn-primary mx-3"
-                                                    >
-                                                      ACTION
-                                                    </button>
-                                                  </td>
-                                                )}
-                                            </tr>
-                                            {items.map((item, i) => (
-                                              <tr key={i}>
-                                                <td
-                                                  style={{
-                                                    border: "none",
-                                                    background: "none",
-                                                  }}
-                                                >
-                                                  {formatDate(item?.created_at)}
-                                                </td>
+                                    {Object.keys(groupedIlms).map((it, index) => {
+                                      let items = groupedIlms[it];
+                                      let firstItem = items[0];
+                                      return (
+                                        <Fragment key={index}>
+                                          <tr>
+                                            <td colSpan={6}>
+                                              <b>{it}</b>
+                                            </td>
+                                            {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) &&
+                                              firstItem.status === "SUBMITTED" && (
                                                 <td>
-                                                  {item.file_name && (
-                                                    <a
-                                                      href={formatFilePath(
-                                                        item.file_path
-                                                      )}
-                                                      target="_blank"
-                                                      rel="noreferrer"
-                                                    >
-                                                      View File
-                                                    </a>
-                                                  )}
+                                                  <button
+                                                    onClick={() => {
+                                                      setIsPopup(true);
+                                                      setreferenceNo(firstItem.reference_no);
+                                                    }}
+                                                    className="btn fw-bold btn-primary mx-3"
+                                                  >
+                                                    ACTION
+                                                  </button>
                                                 </td>
-                                                <td>{item?.file_type_name}</td>
-                                                <td>{item?.updated_by}</td>
-                                                <td>{item?.remarks}</td>
-                                                <td
-                                                  className={`${clrLegend(
-                                                    item?.status
-                                                  )} bold`}
-                                                >
-                                                  {item.status}
-                                                </td>
-                                                <td></td>
-                                              </tr>
-                                            ))}
-                                          </Fragment>
-                                        );
-                                      }
-                                    )}
+                                              )}
+                                          </tr>
+                                          {items.map((item, i) => (
+                                            <tr key={i}>
+                                              <td
+                                                style={{
+                                                  border: "none",
+                                                  background: "none",
+                                                }}
+                                              >
+                                                {formatDate(item?.created_at)}
+                                              </td>
+                                              <td>
+                                                {item.file_name && (
+                                                  <a href={formatFilePath(item.file_path)} target="_blank" rel="noreferrer">
+                                                    View File
+                                                  </a>
+                                                )}
+                                              </td>
+                                              <td>{item?.file_type_name}</td>
+                                              <td>{item?.updated_by}</td>
+                                              <td>{item?.remarks}</td>
+                                              <td className={`${clrLegend(item?.status)} bold`}>{item.status}</td>
+                                              <td></td>
+                                            </tr>
+                                          ))}
+                                        </Fragment>
+                                      );
+                                    })}
                                   </>
                                 )}
                               </tbody>
@@ -330,30 +297,21 @@ const Shippingdocuments = () => {
       </div>
 
       {/* vendor */}
-      {(user?.user_type === 1 ||
-        user?.department_id === 5 ||
-        user?.department_id === 16) && (
+      {(user?.user_type === USER_VENDOR || user?.department_id === DEPT_STORE || user?.department_id === DEPT_RIC || user?.department_id === DEPT_DESIGN) && (
         <div className={isPopup ? "popup active" : "popup"}>
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5 pb-3">
               <h3 className="card-title align-items-start flex-column">
-                <span className="card-label fw-bold fs-3 mb-1">
-                  Upload Shipping Documents
-                </span>
+                <span className="card-label fw-bold fs-3 mb-1">Upload Shipping Documents</span>
               </h3>
-              <button
-                className="btn fw-bold btn-danger"
-                onClick={() => setIsPopup(false)}
-              >
+              <button className="btn fw-bold btn-danger" onClick={() => setIsPopup(false)}>
                 Close
               </button>
             </div>
             <form>
               <div className="row">
                 <div className="col-12">
-                  {!(
-                    user?.department_id === 5 || user?.department_id === 16
-                  ) && (
+                  {!(user?.department_id === 5 || user?.department_id === 16) && (
                     <div className="mb-3">
                       <select
                         name=""
@@ -405,30 +363,18 @@ const Shippingdocuments = () => {
                       rows="4"
                       className="form-control"
                       value={formData?.remarks}
-                      onChange={(e) =>
-                        setFormData({ ...formData, remarks: e.target.value })
-                      }
+                      onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
                     ></textarea>
                   </div>
                 </div>
                 <div className="col-12">
                   <div className="mb-3 d-flex justify-content-between">
-                    <DynamicButton
-                      label="SUBMIT"
-                      onClick={() => shippingdocumentsBtn("SUBMITTED")}
-                      className="btn fw-bold btn-primary"
-                    />
+                    <DynamicButton label="SUBMIT" onClick={() => shippingdocumentsBtn("SUBMITTED")} className="btn fw-bold btn-primary" />
 
                     <div className="d-flex gap-3">
                       {userType !== 1 && (
                         <button
-                          onClick={() =>
-                            reConfirm(
-                              { file: true },
-                              () => shippingdocumentsBtn("APPROVED"),
-                              "You're approving the ILMS. Please confirm!"
-                            )
-                          }
+                          onClick={() => reConfirm({ file: true }, () => shippingdocumentsBtn("APPROVED"), "You're approving the ILMS. Please confirm!")}
                           className="btn fw-bold btn-success"
                           type="button"
                         >
@@ -438,13 +384,7 @@ const Shippingdocuments = () => {
 
                       {userType !== 1 && (
                         <button
-                          onClick={() =>
-                            reConfirm(
-                              { file: true },
-                              () => shippingdocumentsBtn("REJECTED"),
-                              "The ILMS file is rejected"
-                            )
-                          }
+                          onClick={() => reConfirm({ file: true }, () => shippingdocumentsBtn("REJECTED"), "The ILMS file is rejected")}
                           className="btn fw-bold btn-danger"
                           type="button"
                         >

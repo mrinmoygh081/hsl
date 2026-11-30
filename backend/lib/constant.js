@@ -106,3 +106,51 @@ exports.BG_MODES = ["PHYSICAL", "E-BG", "HYBRID", "DD"];
 exports.BG_EXPIRY_ALERT_WORKING_DAYS = [45, 30, 15];
 // Finance nodal point placeholder on BGs forwarded by the DO, until a Finance Officer is assigned
 exports.FINANCE_NODAL = "FINANCE_NODAL";
+
+// MSME vendors (To-Be: MSME filter / priority). SAP ZZVEND_CAT MICRO, SMALL and MEDIUM are all MSME.
+exports.MSME_VENDOR_TYPE = "msme";
+exports.MSME_VENDOR_CATEGORIES = ["MICRO", "SMALL", "MEDIUM"];
+exports.isMsmeCategory = (cat) => exports.MSME_VENDOR_CATEGORIES.includes(String(cat || "").trim().toUpperCase());
+
+// Material bill invoice entry (To-Be 6.14): typed by hand, or read from the invoice file
+exports.INVOICE_ENTRY_MANUAL = "MANUAL";
+exports.INVOICE_ENTRY_EXTRACT = "EXTRACT";
+
+// To-Be 6.7 Inspection call: Design Officer response on vendor's inspection documents
+exports.INSP_DESIGN_COMMENT = "DESIGN COMMENT / OBSERVATION";
+exports.DISPATCH_CLEARANCE_GRANTED = "DISPATCH CLEARANCE GRANTED";
+exports.DISPATCH_CLEARANCE_NOT_GRANTED = "DISPATCH CLEARANCE NOT GRANTED";
+exports.INSP_DESIGN_ACTIONS = [exports.INSP_DESIGN_COMMENT, exports.DISPATCH_CLEARANCE_GRANTED, exports.DISPATCH_CLEARANCE_NOT_GRANTED];
+
+// To-Be 6.8 QR / Bar code release (vendor requests with dispatch items, DO uploads the QR document)
+exports.QR_STATUS_REQUESTED = "REQUESTED";
+exports.QR_STATUS_RELEASED = "QR_RELEASED";
+exports.QR_STATUS_REJECTED = "REJECTED";
+
+// To-Be 6.10 JRI intimation (Inspection dept = RIC)
+exports.JRI_DOC_REQUEST = "DOCUMENT REQUEST";
+exports.JRI_VENDOR_REPLY = "VENDOR DOCUMENTS";
+exports.JRI_SCHEDULED = "JRI SCHEDULED";
+exports.JRI_COMPLETED = "JRI COMPLETED";
+exports.JRI_RIC_ACTIONS = [exports.JRI_DOC_REQUEST, exports.JRI_SCHEDULED, exports.JRI_COMPLETED];
+
+// To-Be 6.15 statutory deductions on material bills (rates from the To-Be document)
+exports.BTN_DEDUCTION_TYPES = {
+  BG_INTEREST: "BG_INTEREST", // 8.75% p.a. on BG amount for the BG submission delay (checkbox)
+  GST_TDS: "GST_TDS", // 2% of invoice value excl. taxes when PO value > 2.5 lakh
+  IT_TDS: "IT_TDS", // % or amount entered by DO
+  BUILDER_CESS: "BUILDER_CESS", // 1% of invoice value excl. taxes (checkbox)
+  PF_ESI: "PF_ESI", // 30% of invoice value excl. taxes (checkbox)
+  GST_NOT_PAID: "GST_NOT_PAID", // GST amount withheld when vendor has not paid GST (checkbox)
+  TCS: "TCS", // % or amount entered by DO
+  ADVANCE_ADJUSTMENT: "ADVANCE_ADJUSTMENT", // amount by DO/FO
+  OTHER_RECOVERY: "OTHER_RECOVERY", // water, electricity, rent ... with remarks
+};
+exports.BTN_DEDUCTION_RATES = { BG_INTEREST: 8.75, GST_TDS: 2, BUILDER_CESS: 1, PF_ESI: 30 };
+exports.GST_TDS_PO_THRESHOLD = 250000;
+exports.LD_RATE_PER_WEEK = 0.5;
+exports.LD_MATERIAL_GRACE_DAYS = 7;
+
+// To-Be 6.16 payment mode flag set by Finance
+exports.PAYMENT_MODE_REGULAR = "REGULAR";
+exports.PAYMENT_MODE_TREDS = "TREDS";

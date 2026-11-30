@@ -18,7 +18,7 @@ import { convertToEpoch, formatDate, formatFilePath } from "../../utils/getDateT
 import { toast } from "react-toastify";
 import { initialData } from "../../data/btnData";
 import DynamicButton from "../../Helpers/DynamicButton";
-import { D_S_INVOICE, E_INVOICE } from "../../constants/BTNContants";
+import { D_S_INVOICE, E_INVOICE, INVOICE_ENTRY_EXTRACT, INVOICE_ENTRY_MANUAL } from "../../constants/BTNContants";
 import MultiSearchableSelect from "../../components/MultiSearchableSelect";
 import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import { BTN_UPLOAD_WARNING } from "../../Helpers/FileUploadInfoIcon";
@@ -124,6 +124,9 @@ const BillsMaterialHybrid = () => {
     return { ...base, stage: base.stage || "1" };
   });
   const [associated, setAssociated] = useState([]);
+  // To-Be 6.14: bill is raised against GRNs chosen here (may span gate entries)
+  const [poGrns, setPoGrns] = useState([]);
+  const [grnLoading, setGrnLoading] = useState(false);
   const [invoiceFile, setInvoiceFile] = useState(null);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -140,7 +143,11 @@ const BillsMaterialHybrid = () => {
 
   /* ---------------------------- derived values ---------------------------- */
 
-  const isVerified = Boolean(form?.invoice_no && form?.invoice_filename);
+  const entryMode = form?.invoice_entry_mode || INVOICE_ENTRY_MANUAL;
+  const isManual = entryMode === INVOICE_ENTRY_MANUAL;
+  // Manual: file uploaded + invoice no typed. Extraction: invoice read from the file by CHECK.
+  const isVerified = isManual ? Boolean(String(form?.invoice_no || "").trim() && form?.invoice_filename?.file_id) : Boolean(form?.invoice_no && form?.invoice_filename);
+  const selectedGrnNos = checkTypeArr(form?.grn_nos) ? form.grn_nos.map((g) => (typeof g === "object" ? g?.grn_no : g)) : [];
   const grnTotal = num(form?.total_price);
   const hasGrnValue = grnTotal > 0;
   const hasInvoiceValue = num(form?.invoice_value) > 0;
@@ -165,6 +172,45 @@ const BillsMaterialHybrid = () => {
     getData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (!id || !token) return;
+    (async () => {
+      setGrnLoading(true);
+      try {
+        const res = await apiCallBack("GET", `po/btn/grns?poNo=${id}`, null, token);
+        setPoGrns(res?.status && Array.isArray(res.data) ? res.data : []);
+      } catch (error) {
+        console.error("Error fetching GRNs:", error);
+        setPoGrns([]);
+      } finally {
+        setGrnLoading(false);
+      }
+    })();
+  }, [id, token]);
+
+  // Tick / untick a GRN: recompute GRN list, total value and gate entry details
+  const toggleGrn = (grnNo) => {
+    const nextNos = selectedGrnNos.includes(grnNo) ? selectedGrnNos.filter((g) => g !== grnNo) : [...selectedGrnNos, grnNo];
+    const chosen = poGrns.filter((g) => nextNos.includes(g.grn_no));
+    const total = round2(chosen.reduce((sum, g) => sum + num(g.value), 0));
+    const withGe = chosen.find((g) => g.gate_entry_no);
+    setForm((prev) => ({
+      ...prev,
+      grn_nos: chosen.map((g) => ({ grn_no: g.grn_no, price: g.value })),
+      total_price: chosen.length ? total : "",
+      gate_entry_no: [...new Set(chosen.map((g) => g.gate_entry_no).filter(Boolean))].join(", "),
+      gate_entry_date: withGe?.gate_entry_date ? formatDate(withGe.gate_entry_date) : "",
+    }));
+  };
+
+  const handleEntryModeChange = (mode) => {
+    setInvoiceFile(null);
+    setFileInputKey((k) => k + 1);
+    uploadedRef.current = null;
+    resetExtraction();
+    setForm((prev) => ({ ...prev, invoice_entry_mode: mode, invoice_date: "", invoice_value: "" }));
+  };
 
   useEffect(() => {
     (async () => {
@@ -216,13 +262,7 @@ const BillsMaterialHybrid = () => {
       invoice_filename: "",
       company_name: "",
       gst_no: "",
-      gate_entry_no: "",
-      gate_entry_date: "",
-      grn_nos: "",
-      icgrn_nos: "",
-      total_price: "",
       associated_po: [],
-      CAPEX_IND: false,
     }));
     setAssociated([]);
     setPenaltyAccepted(false);
@@ -324,32 +364,7 @@ const BillsMaterialHybrid = () => {
           return false;
         }
 
-        const geList = checkTypeArr(res.gateEntryVerification) ? res.gateEntryVerification : [];
-        const primaryGe = geList[0] || {};
-        const gate_entry_no =
-          geList
-            .map((g) => g.gate_entry_no)
-            .filter(Boolean)
-            .join(", ") ||
-          primaryGe.gate_entry_no ||
-          res.data?.grnData?.data?.gate_entry_no ||
-          "";
-        const gate_entry_date = primaryGe.gate_entry_date
-          ? formatDate(primaryGe.gate_entry_date)
-          : res.data?.grnData?.data?.gate_entry_date
-            ? formatDate(res.data.grnData.data.gate_entry_date)
-            : "";
-
-        const grnRecords = checkTypeArr(res.grnVerification?.grnRecords)
-          ? res.grnVerification.grnRecords
-          : geList.length > 0
-            ? geList.map((g) => ({ grn_no: g.grn_no, price: g.price }))
-            : res.data?.grnData?.data?.grn_nos || [];
-
-        const totalPrice = res.grnVerification?.grnAmount ?? res.grnVerification?.invoiceAmount ?? res.invoiceDetails?.sub_total ?? res.data?.grnData?.data?.total_price ?? "";
-
         const basicValue = res.invoiceDetails?.sub_total ?? res.grnVerification?.invoiceAmount ?? "";
-        const geInvoiceDate = primaryGe.invoice_date || res.data?.grnData?.data?.invoice_date;
 
         const isGstFound = res.gstVerification ? Boolean(res.gstVerification.found) : true;
         const isPenalty = res.gstVerification ? !res.gstVerification.found : false;
@@ -375,13 +390,7 @@ const BillsMaterialHybrid = () => {
           invoice_filename: uploadedFileMetadata,
           company_name: res.invoiceDetails?.company_name || prev.company_name || "",
           gst_no: res.invoiceDetails?.gst_no || prev.gst_no || "",
-          gate_entry_no: gate_entry_no || prev.gate_entry_no,
-          gate_entry_date: gate_entry_date || prev.gate_entry_date,
-          grn_nos: grnRecords && grnRecords.length > 0 ? grnRecords : prev.grn_nos,
-          total_price: totalPrice !== "" ? totalPrice : prev.total_price,
           invoice_value: basicValue !== "" ? basicValue : prev.invoice_value,
-          invoice_date: geInvoiceDate && toDateObj(geInvoiceDate) ? convertToEpoch(toDateObj(geInvoiceDate)) : prev.invoice_date,
-          CAPEX_IND: res.data?.grnData?.data?.CAPEX_IND ?? prev.CAPEX_IND ?? false,
         }));
 
         setPenaltyAccepted(isPenalty);
@@ -406,19 +415,12 @@ const BillsMaterialHybrid = () => {
           }
 
           if (grnData && grnData.status && grnData.data) {
-            const { gate_entry_no, grn_nos, icgrn_nos, gate_entry_date, total_price, invoice_date, CAPEX_IND, associatePoList } = grnData.data;
+            const { associatePoList } = grnData.data;
 
             setForm((prev) => ({
               ...prev,
               invoice_no,
               invoice_filename: uploadedFileMetadata,
-              gate_entry_no,
-              gate_entry_date: formatDate(gate_entry_date),
-              grn_nos,
-              icgrn_nos,
-              total_price,
-              invoice_date: formatDate(invoice_date),
-              CAPEX_IND,
             }));
 
             const options = checkTypeArr(associatePoList) ? associatePoList.map((item) => ({ value: item.purchasing_doc_no, label: item.purchasing_doc_no })) : [];
@@ -526,7 +528,9 @@ const BillsMaterialHybrid = () => {
 
   const validateForm = () => {
     if (!form?.invoice_type) return "Please choose the Invoice Type.";
-    if (!isVerified) return "Please upload the invoice and click CHECK to verify it before submitting.";
+    if (!isVerified)
+      return isManual ? "Please upload the invoice file and enter the Invoice No." : "Please upload the invoice and click CHECK to verify it before submitting.";
+    if (!selectedGrnNos.length) return "Please select at least one GRN.";
     if (!toDateObj(form?.invoice_date)) return "Invoice Date is missing.";
 
     const basic = num(form?.invoice_value);
@@ -567,12 +571,12 @@ const BillsMaterialHybrid = () => {
     if (hasGrnValue && !isGrnMatched) {
       const ok = await confirmDialog(
         "Invoice value does not match GRN value",
-        `Basic value (${num(form?.invoice_value).toFixed(2)}) differs from GRN total (${grnTotal.toFixed(2)}). The bill will not be auto-forwarded. Continue?`,
+        `Basic value (${num(form?.invoice_value).toFixed(2)}) differs from the selected GRN total (${grnTotal.toFixed(2)}). Continue?`,
       );
       if (!ok) return;
     }
 
-    return actionHandlerBTN("BillsMaterialHybrid", token, id, form, setForm, initialData, navigate);
+    return actionHandlerBTN("BillsMaterialHybrid", token, id, { ...form, invoice_entry_mode: entryMode }, setForm, initialData, navigate);
   };
 
   /* -------------------------------- render -------------------------------- */
@@ -598,6 +602,7 @@ const BillsMaterialHybrid = () => {
                               <FaCaretLeft className="fs-20" />
                             </button>{" "}
                             References - PO No:{id}
+                            {isDO && user?.user_type !== USER_VENDOR && <span className="badge bg-info ms-3">Dealing Officer - submitting on behalf of vendor</span>}
                           </h3>
                           <div className="card-body p-3">
                             <div className="tab-content">
@@ -647,6 +652,77 @@ const BillsMaterialHybrid = () => {
                                     </tr>
 
                                     {showInvoiceBlock && (
+                                      <tr>
+                                        <td>Invoice Entry</td>
+                                        <td className="btn_value">
+                                          {[
+                                            [INVOICE_ENTRY_MANUAL, "Manual Entry"],
+                                            [INVOICE_ENTRY_EXTRACT, "Invoice Extraction"],
+                                          ].map(([mode, label]) => (
+                                            <div className="form-check form-check-inline" key={mode}>
+                                              <input
+                                                className="form-check-input"
+                                                type="radio"
+                                                id={`entry_${mode}`}
+                                                name="invoice_entry_mode"
+                                                checked={entryMode === mode}
+                                                disabled={isExtracting}
+                                                onChange={() => handleEntryModeChange(mode)}
+                                              />
+                                              <label className="form-check-label" htmlFor={`entry_${mode}`}>
+                                                {label}
+                                              </label>
+                                            </div>
+                                          ))}
+                                        </td>
+                                      </tr>
+                                    )}
+
+                                    {showInvoiceBlock && isManual && (
+                                      <>
+                                        <tr>
+                                          <td>Invoice File:</td>
+                                          <td className="btn_value">
+                                            <FileUploadWithProgress
+                                              warningText={BTN_UPLOAD_WARNING}
+                                              token={token}
+                                              vendorCode={id}
+                                              uploadedFile={form?.invoice_filename || null}
+                                              onUploadSuccess={(response) => setForm((prev) => ({ ...prev, invoice_filename: buildFileData(response) }))}
+                                              onDelete={() => setForm((prev) => ({ ...prev, invoice_filename: null }))}
+                                            />
+                                          </td>
+                                        </tr>
+                                        <tr>
+                                          <td>Invoice No:</td>
+                                          <td className="btn_value">
+                                            <input
+                                              type="text"
+                                              className="form-control"
+                                              name="invoice_no"
+                                              maxLength={50}
+                                              value={form?.invoice_no ?? ""}
+                                              onChange={(e) => setForm((prev) => ({ ...prev, invoice_no: e.target.value }))}
+                                            />
+                                          </td>
+                                        </tr>
+                                        <tr>
+                                          <td>Invoice Date:</td>
+                                          <td className="btn_value">
+                                            <DatePicker
+                                              selected={toDateObj(form?.invoice_date)}
+                                              onChange={(date) => setForm((prev) => ({ ...prev, invoice_date: date ? convertToEpoch(date) : "" }))}
+                                              dateFormat="dd/MM/yyyy"
+                                              className="form-control"
+                                              placeholderText="Select date"
+                                              maxDate={new Date()}
+                                            />
+                                          </td>
+                                        </tr>
+                                      </>
+                                    )}
+
+                                    {showInvoiceBlock && !isManual && (
                                       <tr>
                                         <td>{form.invoice_type === D_S_INVOICE ? "Digitally Signed Invoice:" : "E-Invoice:"}</td>
                                         <td>
@@ -711,6 +787,7 @@ const BillsMaterialHybrid = () => {
                                       </tr>
                                     )}
 
+                                    {!isManual && (
                                     <tr>
                                       <td>Invoice No:</td>
                                       <td className="btn_value">
@@ -749,6 +826,7 @@ const BillsMaterialHybrid = () => {
                                         )}
                                       </td>
                                     </tr>
+                                    )}
                                     {form?.company_name && (
                                       <tr>
                                         <td>Company Name:</td>
@@ -963,74 +1041,62 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
+                                      <td>Select GRN(s)</td>
+                                      <td className="btn_value">
+                                        {grnLoading ? (
+                                          "Loading GRNs..."
+                                        ) : !poGrns.length ? (
+                                          <span className="text-muted">No GRN found for this PO.</span>
+                                        ) : (
+                                          <table className="table table-sm table-bordered mb-0">
+                                            <thead>
+                                              <tr>
+                                                <th></th>
+                                                <th>GRN No</th>
+                                                <th>GRN Date</th>
+                                                <th>Gate Entry</th>
+                                                <th>Quantity</th>
+                                                <th>Value</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody>
+                                              {poGrns.map((g) => (
+                                                <tr key={g.grn_no} className={g.billed_btn ? "text-muted" : ""}>
+                                                  <td>
+                                                    <input
+                                                      type="checkbox"
+                                                      className="form-check-input"
+                                                      disabled={Boolean(g.billed_btn)}
+                                                      checked={selectedGrnNos.includes(g.grn_no)}
+                                                      onChange={() => toggleGrn(g.grn_no)}
+                                                    />
+                                                  </td>
+                                                  <td>
+                                                    {g.grn_no}
+                                                    {g.billed_btn && <small className="ms-2">(billed in BTN {g.billed_btn})</small>}
+                                                  </td>
+                                                  <td>{naOrDate(g.grn_date)}</td>
+                                                  <td>
+                                                    {g.gate_entry_no || "--"}
+                                                    {g.gate_entry_date ? ` (${formatDate(g.gate_entry_date)})` : ""}
+                                                  </td>
+                                                  <td>{g.quantity}</td>
+                                                  <td>{g.value}</td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    <tr>
                                       <td>Gate Entry Acknowledgement no.</td>
                                       <td className="btn_value">
                                         <b>{form?.gate_entry_no || "--"}</b>
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Gate Entry Date</td>
-                                      <td className="btn_value">
-                                        <b>{form?.gate_entry_date || "--"}</b>
-                                      </td>
-                                    </tr>
-                                    <tr>
-                                      <td>GRN No </td>
-                                      <td className="btn_value">
-                                        <p className="mb-0">
-                                          {checkTypeArr(form?.grn_nos) &&
-                                            [...new Set(form.grn_nos.map((item) => (typeof item === "object" ? item?.grn_no : item) || "--"))].map((uniqueGrn, i) => (
-                                              <span
-                                                key={i}
-                                                className="badge me-2 fw-bold"
-                                                style={{
-                                                  backgroundColor: "#cfe2ff",
-                                                  color: "#084298",
-                                                  border: "1px solid #b6d4fe",
-                                                  fontSize: "13px",
-                                                  padding: "5px 12px",
-                                                  borderRadius: "4px",
-                                                }}
-                                              >
-                                                {uniqueGrn}
-                                              </span>
-                                            ))}
-                                          {typeof form?.grn_nos === "string" && form.grn_nos && (
-                                            <span
-                                              className="badge me-2 fw-bold"
-                                              style={{
-                                                backgroundColor: "#cfe2ff",
-                                                color: "#084298",
-                                                border: "1px solid #b6d4fe",
-                                                fontSize: "13px",
-                                                padding: "5px 12px",
-                                                borderRadius: "4px",
-                                              }}
-                                            >
-                                              {form.grn_nos}
-                                            </span>
-                                          )}
-                                          {!form?.grn_nos && "--"}
-                                        </p>
-                                      </td>
-                                    </tr>
-                                    {/* ICGRN no - abhi ke liye hidden, zarurat par uncomment karo
-<tr>
-                                      <td>ICGRN no </td>
-                                      <td className="btn_value">
-                                        <p>
-                                          {checkTypeArr(form?.icgrn_nos) &&
-                                            [...new Set(form.icgrn_nos.map((item) => item?.grn_no || "--"))].map((uniqueGrn, i) => (
-                                              <b key={i} className="mx-2">
-                                                {uniqueGrn}
-                                              </b>
-                                            ))}
-                                        </p>
-                                      </td>
-                                    </tr>
-*/}
-                                    <tr>
-                                      <td>Total Value (GRN and ICGRN)</td>
+                                      <td>Total Value (selected GRNs)</td>
                                       <td className="btn_value">
                                         <b>{form?.total_price ? form.total_price : "--"}</b>
                                       </td>
@@ -1050,7 +1116,7 @@ const BillsMaterialHybrid = () => {
                                               borderRadius: "4px",
                                             }}
                                           >
-                                            Verify the invoice (CHECK) to compare
+                                            Select GRN(s) to compare
                                           </span>
                                         ) : !hasInvoiceValue ? (
                                           <span

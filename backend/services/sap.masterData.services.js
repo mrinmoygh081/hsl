@@ -1,3 +1,5 @@
+const { isMsmeCategory, MSME_VENDOR_TYPE } = require("../lib/constant");
+
 /*
  * Modify lifnrPayload payload object to insert data
  * @param {Object} payload
@@ -77,7 +79,7 @@ const lfa1Payload = async (payload) => {
     XDELE: obj.XDELE || null,
     ZTREDS_TY: obj.ZTREDS_TY || null,
     ZTREDS_ID: obj.ZTREDS_ID || null,
-    vendor_type: obj.ZZVEND_CAT === "MICRO" ? "msme" : null, //if its micro or macro then 'msme' else nullneed to add
+    vendor_type: isMsmeCategory(obj.ZZVEND_CAT) ? MSME_VENDOR_TYPE : null,
 
     purchasing_org: obj.EKROG || null,
     po_currency: obj.WAERS || null,

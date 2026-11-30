@@ -16,6 +16,7 @@ import { APPROVED, FORWARD_TO_FINANCE, HOLD } from "../constants/BGconstants";
 import { clrLegend } from "../utils/clrLegend";
 import ReactPaginate from "react-paginate";
 import useDebounce from "../customhooks/useDebounce";
+import { MsmeBadge, MsmeFilter, vendorTypeParam } from "../components/Msme";
 
 const BGfinance = () => {
   const { id } = useParams();
@@ -26,6 +27,7 @@ const BGfinance = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("All");
+  const [selectedVendorType, setSelectedVendorType] = useState("All");
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(0);
   const [recordsPerPage, setRecordsPerPage] = useState(10);
@@ -40,7 +42,8 @@ const BGfinance = () => {
           ? `?search=${encodeURIComponent(debouncedSearchQuery)}&status=${encodeURIComponent(selectedStatus)}`
           : `?pageNo=${page + 1}&pageSize=${pageSize}&search=${encodeURIComponent(debouncedSearchQuery)}&status=${encodeURIComponent(selectedStatus)}`;
 
-      const response = await apiCallBack("GET", `stat/bg${query}`, null, token);
+      const vt = vendorTypeParam(selectedVendorType);
+      const response = await apiCallBack("GET", `stat/bg${query}${vt ? `&${vt}` : ""}`, null, token);
       if (response?.status) {
         const rows = Array.isArray(response.data) ? response.data : [];
         const sortedData = rows.sort((a, b) => b.created_at - a.created_at);
@@ -68,7 +71,7 @@ const BGfinance = () => {
 
   useEffect(() => {
     if (token) createPayment(currentPage, recordsPerPage);
-  }, [token, currentPage, recordsPerPage, debouncedSearchQuery, selectedStatus]);
+  }, [token, currentPage, recordsPerPage, debouncedSearchQuery, selectedStatus, selectedVendorType]);
 
   const handleRowClick = (poNumber) => {
     let po = {
@@ -172,6 +175,13 @@ const BGfinance = () => {
                   </div>
                 </div>
               </div>
+              <MsmeFilter
+                value={selectedVendorType}
+                onChange={(v) => {
+                  setSelectedVendorType(v);
+                  setCurrentPage(0);
+                }}
+              />
               <div className="card_headline">
                 <div>
                   <button
@@ -273,7 +283,10 @@ const BGfinance = () => {
                           <td className={`${clrLegend(file?.status)} bold`}>
                             {file.status}
                           </td>
-                          <td>{file.purchasing_doc_no}</td>
+                          <td>
+                            {file.purchasing_doc_no}
+                            <MsmeBadge row={file} />
+                          </td>
                           <td>{file.bg_no}</td>
                           <td>{formatDatee(file.bg_date)}</td>
                           <td>{file.bg_ammount}</td>
