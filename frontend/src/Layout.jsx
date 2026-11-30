@@ -152,6 +152,7 @@ function Layout() {
           <Route path="/display-store-actions/:id" element={<DisplayStoreActions />} />
           <Route path="/manage-vendor-activities/:id" element={<ManageVendorActivities />} />
           <Route path="/invoice-and-payment-process/:id" element={<Checklist />} />
+          <Route path="/dispatch-clearance/:id" element={<Inspectionreleasenote />} />
           <Route path="/inspection-release-note/:id" element={<Inspectionreleasenote />} />
           <Route path="/shipping-documents/:id" element={<Shippingdocuments />} />
           <Route path="/dispatch-qr/:id" element={<DispatchQr />} />

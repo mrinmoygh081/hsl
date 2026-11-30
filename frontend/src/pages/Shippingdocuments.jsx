@@ -187,11 +187,12 @@ const Shippingdocuments = () => {
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
                       <div className="screen_header d-flex align-items-center gap-3 flex-wrap">
-                        <DispatchClearanceBadge clearance={clearance} />
-                        {user?.user_type === 1 && (
+                        {/* Dispatch Clearance (Design) - Commented/Removed */}
+                        {/* <DispatchClearanceBadge clearance={clearance} /> */}
+                        {(user?.user_type === 1 || user?.user_type === USER_VENDOR) && (
                           <>
                             <button
-                              onClick={() => (isCleared ? setIsPopup(true) : toast.warn("Dispatch clearance has not been granted by the Design department yet."))}
+                              onClick={() => setIsPopup(true)}
                               className="btn fw-bold btn-primary me-3"
                             >
                               ACTION
@@ -213,7 +214,7 @@ const Shippingdocuments = () => {
                                   <th>Action By</th>
                                   <th className="min-w-150px">Remarks</th>
                                   <th className="min-w-150px">Status</th>
-                                  {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) && <th>Action</th>}
+                                  {/* {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) && <th>Action</th>} */}
                                 </tr>
                               </thead>
                               <tbody style={{ maxHeight: "100%" }}>
@@ -222,7 +223,7 @@ const Shippingdocuments = () => {
                                     <tr></tr>
                                     <tr>
                                       <td colSpan={10}>
-                                        <SkeletonLoader col={7} row={7} />
+                                        <SkeletonLoader col={6} row={7} />
                                       </td>
                                     </tr>
                                   </>
@@ -237,7 +238,8 @@ const Shippingdocuments = () => {
                                             <td colSpan={6}>
                                               <b>{it}</b>
                                             </td>
-                                            {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) &&
+                                            {/* Action button for other departments commented: other departments view only */}
+                                            {/* {(user.department_id === DEPT_STORE || user.department_id === DEPT_RIC || user.department_id === DEPT_DESIGN) &&
                                               firstItem.status === "SUBMITTED" && (
                                                 <td>
                                                   <button
@@ -250,7 +252,7 @@ const Shippingdocuments = () => {
                                                     ACTION
                                                   </button>
                                                 </td>
-                                              )}
+                                              )} */}
                                           </tr>
                                           {items.map((item, i) => (
                                             <tr key={i}>
@@ -273,7 +275,6 @@ const Shippingdocuments = () => {
                                               <td>{item?.updated_by}</td>
                                               <td>{item?.remarks}</td>
                                               <td className={`${clrLegend(item?.status)} bold`}>{item.status}</td>
-                                              <td></td>
                                             </tr>
                                           ))}
                                         </Fragment>
@@ -297,7 +298,7 @@ const Shippingdocuments = () => {
       </div>
 
       {/* vendor */}
-      {(user?.user_type === USER_VENDOR || user?.department_id === DEPT_STORE || user?.department_id === DEPT_RIC || user?.department_id === DEPT_DESIGN) && (
+      {(user?.user_type === USER_VENDOR || user?.user_type === 1 || userType === 1) && (
         <div className={isPopup ? "popup active" : "popup"}>
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5 pb-3">
@@ -308,30 +309,28 @@ const Shippingdocuments = () => {
                 Close
               </button>
             </div>
-            <form>
+            <form onSubmit={(e) => e.preventDefault()}>
               <div className="row">
                 <div className="col-12">
-                  {!(user?.department_id === 5 || user?.department_id === 16) && (
-                    <div className="mb-3">
-                      <select
-                        name=""
-                        id=""
-                        className="form-select"
-                        onChange={(e) => {
-                          setSelectedFileType(e.target.value);
-                        }}
-                        value={selectedFileType}
-                      >
-                        <option value="">Select...</option>
+                  <div className="mb-3">
+                    <select
+                      name=""
+                      id=""
+                      className="form-select"
+                      onChange={(e) => {
+                        setSelectedFileType(e.target.value);
+                      }}
+                      value={selectedFileType}
+                    >
+                      <option value="">Select...</option>
 
-                        {optionss.map((option, i) => (
-                          <option key={i} value={option.selectedFileTypeName}>
-                            {option.file_type_name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                      {optionss.map((option, i) => (
+                        <option key={i} value={option.file_type_name}>
+                          {option.file_type_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="mb-3">
                     <label className="form-label d-flex align-items-center gap-2">
                       Shipping Documents File
@@ -370,28 +369,6 @@ const Shippingdocuments = () => {
                 <div className="col-12">
                   <div className="mb-3 d-flex justify-content-between">
                     <DynamicButton label="SUBMIT" onClick={() => shippingdocumentsBtn("SUBMITTED")} className="btn fw-bold btn-primary" />
-
-                    <div className="d-flex gap-3">
-                      {userType !== 1 && (
-                        <button
-                          onClick={() => reConfirm({ file: true }, () => shippingdocumentsBtn("APPROVED"), "You're approving the ILMS. Please confirm!")}
-                          className="btn fw-bold btn-success"
-                          type="button"
-                        >
-                          APPROVE
-                        </button>
-                      )}
-
-                      {userType !== 1 && (
-                        <button
-                          onClick={() => reConfirm({ file: true }, () => shippingdocumentsBtn("REJECTED"), "The ILMS file is rejected")}
-                          className="btn fw-bold btn-danger"
-                          type="button"
-                        >
-                          REJECT
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>
