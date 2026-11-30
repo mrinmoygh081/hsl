@@ -1,4 +1,4 @@
-const {  formatDate, formatTime } = require("../lib/utils");
+const { formatDate, formatTime } = require("../lib/utils");
 
 /*
  * Modify zfi_bgm_1_Payload payload object to insert data
@@ -6,7 +6,6 @@ const {  formatDate, formatTime } = require("../lib/utils");
  * @param {string} status
  * @returns Object
  */
-
 
 const msegPayload = async (payload) => {
   if (!payload || !Array.isArray(payload) || !payload.length) {
@@ -264,14 +263,7 @@ const makfPayload = async (payload) => {
     // KNUMV: obj.KNUMV || null,
   }));
 
-
-  
-
-
   return pl;
 };
-
-
-
 
 module.exports = { msegPayload, makfPayload };

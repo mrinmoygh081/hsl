@@ -5,8 +5,8 @@ import { formatDate, formatFilePath, formatFilePathBTN } from "../utils/getDateT
 import { apiCallBack } from "../utils/fetchAPIs";
 import { useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { getGrnIcgrnByInvoice } from "../Helpers/BTNChecklist";
-import { toast } from "react-toastify";
+// import { getGrnIcgrnByInvoice } from "../Helpers/BTNChecklist";
+// import { toast } from "react-toastify";
 import { TailSpin } from "react-loader-spinner";
 
 const BTNMaterialVendorInfo = ({ navigate, id }) => {
@@ -43,34 +43,34 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
     }
   };
 
-  const getGrnIcgrnHandler = async (invoice_no) => {
-    let response = await getGrnIcgrnByInvoice(id, invoice_no, token);
-    if (response?.status) {
-      const { gate_entry_no, grn_nos, icgrn_nos, gate_entry_date, total_price, CAPEX_IND } = response.data;
-      setForm({
-        ...form,
-        gate_entry_no: gate_entry_no,
-        gate_entry_date: formatDate(gate_entry_date),
-        grn_nos: grn_nos,
-        icgrn_nos: icgrn_nos,
-        total_price: total_price,
-        CAPEX_IND,
-      });
-    } else {
-      toast.warn(response.message);
-    }
-  };
+  // const getGrnIcgrnHandler = async (invoice_no) => {
+  //   let response = await getGrnIcgrnByInvoice(id, invoice_no, token);
+  //   if (response?.status) {
+  //     const { gate_entry_no, grn_nos, icgrn_nos, gate_entry_date, total_price, CAPEX_IND } = response.data;
+  //     setForm({
+  //       ...form,
+  //       gate_entry_no: gate_entry_no,
+  //       gate_entry_date: formatDate(gate_entry_date),
+  //       grn_nos: grn_nos,
+  //       icgrn_nos: icgrn_nos,
+  //       total_price: total_price,
+  //       CAPEX_IND,
+  //     });
+  //   } else {
+  //     toast.warn(response.message);
+  //   }
+  // };
 
   useEffect(() => {
     getDataByBTN();
     getBTNData();
   }, []);
 
-  useEffect(() => {
-    if (data?.invoice_no) {
-      getGrnIcgrnHandler(data?.invoice_no);
-    }
-  }, [data?.invoice_no]);
+  // useEffect(() => {
+  //   if (data?.invoice_no) {
+  //     getGrnIcgrnHandler(data?.invoice_no);
+  //   }
+  // }, [data?.invoice_no]);
 
   return (
     <>
@@ -259,17 +259,13 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                   <tr>
                     <td>Gate Entry Acknowledgement no.</td>
                     <td className="btn_value">
-                      <b className="me-3">
-                        {form?.gate_entry_no ? form.gate_entry_no : "NA"}
-                      </b>
+                      <b className="me-3">{form?.gate_entry_no ? form.gate_entry_no : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
                     <td>Gate Entry Date</td>
                     <td className="btn_value">
-                      <b className="me-3">
-                        {form?.gate_entry_date ? form.gate_entry_date : "NA"}
-                      </b>
+                      <b className="me-3">{form?.gate_entry_date ? form.gate_entry_date : "NA"}</b>
                       {data?.get_entry_filename && data?.get_entry_filename !== "" && (
                         <a href={`${process.env.REACT_APP_PDF_URL}btns/${data?.get_entry_filename}`} target="_blank" rel="noreferrer">
                           VIEW
@@ -315,17 +311,13 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                   <tr>
                     <td>Contractual Drawing submission date</td>
                     <td className="btn_value">
-                      <b>
-                        {impDates?.c_drawing_date ? formatDate(impDates.c_drawing_date) : "NA"}
-                      </b>
+                      <b>{impDates?.c_drawing_date ? formatDate(impDates.c_drawing_date) : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
                     <td>Actual Drawing submission date</td>
                     <td className="btn_value">
-                      <b>
-                        {impDates?.a_drawing_date ? formatDate(impDates.a_drawing_date) : "NA"}
-                      </b>
+                      <b>{impDates?.a_drawing_date ? formatDate(impDates.a_drawing_date) : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
@@ -338,31 +330,24 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                   <tr>
                     <td>Actual QAP submission date</td>
                     <td className="btn_value">
-                      <b>
-                        {impDates?.a_qap_date ? formatDate(impDates.a_qap_date) : "NA"}
-                      </b>
+                      <b>{impDates?.a_qap_date ? formatDate(impDates.a_qap_date) : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
                     <td>Contractual ILMS submission date</td>
                     <td className="btn_value">
-                      <b>
-                        {impDates?.c_ilms_date ? formatDate(impDates.c_ilms_date) : "NA"}
-                      </b>
+                      <b>{impDates?.c_ilms_date ? formatDate(impDates.c_ilms_date) : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
                     <td>Actual ILMS submission date</td>
                     <td className="btn_value">
-                      <b>
-                        {impDates?.a_ilms_date ? formatDate(impDates.a_ilms_date) : "NA"}
-                      </b>
+                      <b>{impDates?.a_ilms_date ? formatDate(impDates.a_ilms_date) : "NA"}</b>
                     </td>
                   </tr>
                   <tr>
                     <td>PBG</td>
                     <td className="btn_value">
-
                       {checkTypeArr(impDates?.pbg_filename)
                         ? impDates?.pbg_filename.map((item, i) => {
                             return (

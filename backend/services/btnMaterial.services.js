@@ -2,7 +2,7 @@ const { poolQuery } = require("../config/pgDbConfig");
 const { BTN_HYBRID_BILL_MATERIAL, C_SDBG_DATE, C_DRAWING_DATE, C_QAP_DATE, C_ILMS_DATE, A_SDBG_DATE, A_QAP_DATE, A_ILMS_DATE, MID_SDBG, MID_DRAWING, MID_QAP, MID_ILMS, UPDATE } = require("../lib/constant");
 const { successAndErrorObjectBulider } = require("../lib/resSend");
 const { SUBMITTED_BY_VENDOR, REJECTED } = require("../lib/status");
-const { BTN_SERVICE_HYBRID } = require("../lib/tableName");
+const { BTN_MATERIAL } = require("../lib/tableName");
 const { generateQuery } = require("../lib/utils");
 const { validatePayload } = require("../utils/validationCheck");
 
@@ -202,6 +202,7 @@ const materialBtnFinalPayload = (payload, tokenData) => {
       gst_retention_amt: payload.gst_retention_amt,
       payable_amt: payload.payable_amt,
       invoice_entry_mode: payload.invoice_entry_mode,
+      bill_mode: payload.bill_mode,
     };
 
     return pl;
@@ -217,6 +218,7 @@ const materialBtnForwordToFinacePayload = (payload) => {
       btn_num: payload.btn_num,
       contractual_ld: payload.contractual_ld,
       ld_amount: payload.ld_amount,
+      ld_details: payload.ld_details || null,
       drg_penalty: payload.drg_penalty,
       qap_penalty: payload.qap_penalty,
       ilms_penalty: payload.ilms_penalty,
@@ -350,8 +352,9 @@ const setAactualDateIntoPayload = (a_dates) => {
     return aDatePayload;
 }
 
+/** Update the material bill row (btn). Previously pointed at btn_service_hybrid by mistake, so material status never changed. */
 async function updateMaterialBtn(client, btn_num, btnPayload) {
-    const { q, val } = generateQuery(UPDATE, BTN_SERVICE_HYBRID, btnPayload, { btn_num });
+    const { q, val } = generateQuery(UPDATE, BTN_MATERIAL, btnPayload, { btn_num });
     await poolQuery({ client, query: q, values: val });
 }
 

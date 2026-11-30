@@ -46,6 +46,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       invoice_entry_mode,
       gst_no,
       company_name,
+      bill_mode,
     } = form;
 
     // ===================== VALIDATIONS =====================
@@ -143,6 +144,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       // To-Be 6.14: bill raised against the selected GRNs; invoice typed or extracted
       grn_nos: checkTypeArr(grn_nos) ? grn_nos.map((g) => (typeof g === "object" ? g?.grn_no : g)).filter(Boolean) : [],
       invoice_entry_mode: invoice_entry_mode || "",
+      bill_mode: bill_mode || "",
       gst_no: gst_no || "",
       company_name: company_name || "",
     };
@@ -225,9 +227,8 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
     doForm.purchasing_doc_no = id;
 
     // ===================== VALIDATIONS =====================
-    if (!doForm?.assign_to) return toast.warn("Please choose the finance authority.");
-    if (!doForm?.ld_ge_date) return toast.warn("Please select gate entry date.");
-    if (!doForm?.contractual_ld) return toast.warn("Please select contractual delivery date.");
+    if (!doForm?.is_reforward && !doForm?.assign_to) return toast.warn("Please choose the Finance Nodal Officer.");
+    // LD dates come from SAP (PO line EINDT / GRN document date) and are recalculated by the server
     if (!doForm?.max_ld || doForm?.max_ld === "select") return toast.warn("Please select Max LD.");
     if (!doForm?.max_penalty || doForm?.max_penalty === "select") return toast.warn("Please select Max Penalty.");
     if (!doForm?.o_ret_per) return toast.warn("Please fill retention percentage.");
@@ -263,8 +264,8 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
       total_deduction: doForm.total_deduction || 0,
       net_payable_amount: doForm.net_payable_amount || 0,
       remarks: doForm.remarks || "",
-      // To-Be 6.15 statutory deductions
-      deductions: Array.isArray(doForm.deductions) ? doForm.deductions : [],
+      // GRNs selected by the DO (simple bills)
+      ...(Array.isArray(doForm.grn_nos) ? { grn_nos: doForm.grn_nos } : {}),
 
       // Any Other Deduction
       any_other_deduction_amount: doForm.any_other_deduction_amount || 0,
