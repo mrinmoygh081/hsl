@@ -23,9 +23,17 @@ router.get("/getListPendingEmp", browsingLimiter, verifyAccessToken, authControl
 router.post("/acceptedPendingEmp", actionLimiter, verifyAccessToken, authController.acceptedPendingEmp);
 
 router.post("/logout", authController.logout);
-router.post("/login", loginLimiter, authController.login);
+// router.post("/login", loginLimiter, authController.login);
+router.post("/login",  authController.login);
 router.post("/verify-login-otp", verifyOtpLimiter, authController.verifyLoginOtp);
 
 router.post("/refresh-token", browsingLimiter, authController.refreshToken);
+
+/**---------------------------------------------------------------------------------------
+ * User Active/inactive
+ ---------------------------------------------------------------------------------------*/
+router.get("/getUserlist", verifyAccessToken, authController.getUserList);
+router.post("/updateUserStatus", verifyAccessToken, authController.updateUserStatus);
+
 
 module.exports = router;
