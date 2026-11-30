@@ -103,9 +103,16 @@ const TaskList = () => {
 
     const isMaterialBillAction =
       isDOValue &&
-      ["hybrid-bill-material", "advance-bill", "claim-against-pbg", "bill-incorrect-deductions", "ld-penalty-refund", "other-retentions", "claim-against-jcc", "bg-retention-release"].includes(
-        btnData.btn_type,
-      );
+      [
+        "hybrid-bill-material",
+        "advance-bill",
+        "claim-against-pbg",
+        "bill-incorrect-deductions",
+        "ld-penalty-refund",
+        "other-retentions",
+        "claim-against-jcc",
+        "bg-retention-release",
+      ].includes(btnData.btn_type);
 
     const isServiceBillAction =
       btnData.btn_type === "service-contract-bills" &&
@@ -185,7 +192,7 @@ const TaskList = () => {
       return;
     }
 
-    // ✅ Baaki doc types (wdc, jcc, sdbg, drawing, qap, ilms) ke liye purana behavior same rahega
+    // ✅ Baaki doc types (wdc, jcc, sdbg, drawing, qap, ilms, jri) ke liye purana behavior same rahega
     const pathMap = {
       wdc: "wdc",
       jcc: "wdc", // JCC bhi WDC route pe jayega
@@ -196,6 +203,7 @@ const TaskList = () => {
       icl: "inspection",
       "dispatch clearance": "dispatch-clearance",
       qr: "dispatch-qr",
+      jri: "jri",
       default: "po",
     };
 
@@ -224,6 +232,7 @@ const TaskList = () => {
     ICL: "#fff8e1", // Light amber
     "DISPATCH CLEARANCE": "#e0f7fa", // Light cyan
     QR: "#f1f8e9", // Light lime
+    JRI: "#fff3e0", // Light orange
     Unknown: "#f5f5f5", // Light gray
   };
 
@@ -315,6 +324,8 @@ const TaskList = () => {
                     <option value="HOLD">Hold</option>
                     <option value="SUBMITTED">Submitted</option>
                     <option value="APPROVED">Approved</option>
+                    <option value="JRI SCHEDULED">JRI Scheduled</option>
+                    <option value="VENDOR DOCUMENTS">Vendor Documents</option>
                   </select>
                 </div>
               </div>

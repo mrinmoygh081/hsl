@@ -4,13 +4,37 @@ const {
   STAFF,
   USER_TYPE_HSL_PURCHASE,
   USER_TYPE_HSL_FINANCE,
-  QR_STATUS_REQUESTED
+  QR_STATUS_REQUESTED,
+  USER_TYPE_VENDOR,
+  JRI_SCHEDULED,
+  JRI_DOC_REQUEST,
+  JRI_VENDOR_REPLY,
 } = require("../lib/constant");
 const { resSend } = require("../lib/resSend");
-const { SUBMITTED, ASSIGNED, RETURN_TO_DO, FORWARD_TO_FINANCE, ACCEPTED, STATUS_DELEGATED, NOT_RECOMMEND, STATUS_RECOMMEND, REJECTED, BTN_STATUS_BANK, STATUS_RECEIVED, BTN_STATUS_DRETURN, BTN_STATUS_PROCESS, SUBMITTED_BY_DO, SUBMITTED_BY_CAUTHORITY, SUBMITTED_BY_VENDOR, STATUS_CANCEL_REQUESTED, STATUS_CANCELED } = require("../lib/status");
+const {
+  SUBMITTED,
+  ASSIGNED,
+  RETURN_TO_DO,
+  FORWARD_TO_FINANCE,
+  ACCEPTED,
+  STATUS_DELEGATED,
+  NOT_RECOMMEND,
+  STATUS_RECOMMEND,
+  REJECTED,
+  BTN_STATUS_BANK,
+  STATUS_RECEIVED,
+  BTN_STATUS_DRETURN,
+  BTN_STATUS_PROCESS,
+  SUBMITTED_BY_DO,
+  SUBMITTED_BY_CAUTHORITY,
+  SUBMITTED_BY_VENDOR,
+  STATUS_CANCEL_REQUESTED,
+  STATUS_CANCELED,
+} = require("../lib/status");
 const Message = require("../utils/messages");
-const { DRAWING, FINANCE, QAP } = require("../lib/depertmentMaster");
+const { DRAWING, FINANCE, QAP, RIC, DO, PURCHASE } = require("../lib/depertmentMaster");
 const { attachVendorType } = require("../utils/msmeUtils");
+const { JRI_INTIMATION } = require("../lib/tableName");
 
 const taskController = async (req, res) => {
   let client;
@@ -28,6 +52,7 @@ const taskController = async (req, res) => {
     const qapTaskList = await getQAPTaskData(client, tokenData);
     const nonPoBillTaskList = await getNonPoBillTaskData(client, tokenData);
     const dispatchTaskList = await getDispatchTaskData(client, tokenData);
+    const jriTaskList = await getJriTaskData(client, tokenData);
 
     result = result.concat(btnTaskList);
     result = result.concat(drawingTaskList);
@@ -37,6 +62,7 @@ const taskController = async (req, res) => {
     result = result.concat(qapTaskList);
     result = result.concat(nonPoBillTaskList);
     result = result.concat(dispatchTaskList);
+    result = result.concat(jriTaskList);
 
     // MSME filter (?vendor_type=msme) + vendor_type tag for the MSME badge
     result = await attachVendorType(client, result, req.query.vendor_type);
@@ -92,13 +118,13 @@ const getSdbgTaskData = async (client, tokenData) => {
     let result = await poolQuery({ client, query: baseQuery, values });
 
     if (result.length) {
-      result = result.map((pos) => ({ ...pos, isDO: pos.ernam === tokenData?.vendor_code }))
+      result = result.map((pos) => ({ ...pos, isDO: pos.ernam === tokenData?.vendor_code }));
     }
     return result;
   } catch (error) {
     throw error;
   }
-}
+};
 const getDrawingTaskData = async (client, tokenData) => {
   try {
     let baseQuery = `WITH LastRows AS (
@@ -136,7 +162,7 @@ const getDrawingTaskData = async (client, tokenData) => {
   } catch (error) {
     throw error;
   }
-}
+};
 const getQAPTaskData = async (client, tokenData) => {
   try {
     let baseQuery = `WITH LastRows AS (
@@ -176,7 +202,7 @@ const getQAPTaskData = async (client, tokenData) => {
   } catch (error) {
     throw error;
   }
-}
+};
 const getIlmsTaskData = async (client, tokenData) => {
   try {
     const values = [SUBMITTED, tokenData.vendor_code];
@@ -220,7 +246,6 @@ const getIlmsTaskData = async (client, tokenData) => {
     console.log("DO CODE:", tokenData.vendor_code);
 
     return result;
-
   } catch (error) {
     console.error("getIlmsTaskData ERROR:", error);
     throw error;
@@ -231,16 +256,9 @@ const getWdcTaskData = async (client, tokenData) => {
   try {
     let values = [];
     let paramIndex = 1;
-    let conditionQuery = ' WHERE 1 = 1 ';
+    let conditionQuery = " WHERE 1 = 1 ";
 
-    const statusList = [
-      SUBMITTED,
-      STATUS_DELEGATED,
-      NOT_RECOMMEND,
-      STATUS_RECOMMEND, REJECTED,
-      STATUS_CANCEL_REQUESTED,
-      STATUS_CANCELED
-    ];
+    const statusList = [SUBMITTED, STATUS_DELEGATED, NOT_RECOMMEND, STATUS_RECOMMEND, REJECTED, STATUS_CANCEL_REQUESTED, STATUS_CANCELED];
 
     let baseQuery = `
       WITH LastRows AS (
@@ -269,7 +287,7 @@ const getWdcTaskData = async (client, tokenData) => {
     if (result.length) {
       result = result.map((items) => ({
         ...items,
-        doc_type: items.doc_type ? items.doc_type.toLowerCase() : items.doc_type
+        doc_type: items.doc_type ? items.doc_type.toLowerCase() : items.doc_type,
       }));
     }
     return result;
@@ -293,11 +311,11 @@ const getBtnTaskData = async (client, tokenData) => {
       RETURN_TO_DO, // returned by Finance with observations -> back with the DO
       STATUS_RECOMMEND,
       NOT_RECOMMEND,
-      STATUS_DELEGATED
+      STATUS_DELEGATED,
     ];
     let values = [];
     let paramIndex = 1;
-    let conditionQuery = ' WHERE 1 = 1 ';
+    let conditionQuery = " WHERE 1 = 1 ";
 
     let baseQuery = `WITH LastRows AS (
       SELECT DISTINCT ON (btn_num)
@@ -328,14 +346,13 @@ const getBtnTaskData = async (client, tokenData) => {
     let result = await poolQuery({ client, query: baseQuery, values });
 
     if (result.length) {
-      result = result.map((pos) => ({ ...pos, isDO: pos.ernam === tokenData?.vendor_code }))
+      result = result.map((pos) => ({ ...pos, isDO: pos.ernam === tokenData?.vendor_code }));
     }
     return result;
   } catch (error) {
     throw error;
   }
-
-}
+};
 
 const getNonPoBillTaskData = async (client, tokenData) => {
   try {
@@ -348,19 +365,15 @@ const getNonPoBillTaskData = async (client, tokenData) => {
 
     // Commercial Officer
     if (departmentId === Number(USER_TYPE_HSL_PURCHASE)) {
-
       condition = `
         AND status = 'SUBMITTED'
         AND action_to = $1
       `;
-
     }
     // Finance Officer
     else if (departmentId === Number(USER_TYPE_HSL_FINANCE)) {
-
       // Finance Main Officer
       if (internalRoleId === 1) {
-
         condition = `
           AND (
             (
@@ -374,18 +387,14 @@ const getNonPoBillTaskData = async (client, tokenData) => {
             )
           )
         `;
-
       }
       // Lower Finance Officer
       else {
-
         condition = `
           AND status = 'ASSIGNED_TO_FINANCE'
           AND assigned_to = $1
         `;
-
       }
-
     } else {
       return [];
     }
@@ -424,11 +433,10 @@ const getNonPoBillTaskData = async (client, tokenData) => {
     const result = await poolQuery({
       client,
       query,
-      values
+      values,
     });
 
     return result;
-
   } catch (error) {
     console.error("getNonPoBillTaskData ERROR:", error);
     throw error;
@@ -471,4 +479,66 @@ const getDispatchTaskData = async (client, tokenData) => {
   return poolQuery({ client, query, values: [tokenData.vendor_code, SUBMITTED, QR_STATUS_REQUESTED] });
 };
 
-module.exports = { taskController }
+const getJriTaskData = async (client, tokenData) => {
+  try {
+    let baseQuery = `WITH LastRows AS (
+      SELECT 
+        DISTINCT ON (reference_no) 
+        id,
+        reference_no, 
+        reference_no as doc_no,
+        action_type as status, 
+        created_at,
+        created_by_id as action_by,
+        created_by_id as assign_by,
+        vendor_code,
+        purchasing_doc_no,
+        'jri' as doc_type
+      FROM ${JRI_INTIMATION}
+      ORDER BY reference_no, created_at DESC, id DESC)
+    SELECT LastRows.*, ekko.ernam 
+    FROM LastRows
+    LEFT JOIN ekko ON ekko.ebeln = LastRows.purchasing_doc_no`;
+
+    let conditionQuery = " WHERE 1 = 1 ";
+    let values = [];
+    let paramIndex = 1;
+
+    const isVendor = tokenData.user_type === USER_TYPE_VENDOR || tokenData.user_type === 1;
+    const deptId = Number(tokenData.department_id);
+    const isInspection = !isVendor && deptId === RIC;
+    const isDO = !isVendor && (deptId === DO || deptId === PURCHASE);
+
+    if (isVendor) {
+      // Vendor sees requests where JRI is scheduled / document request waiting for vendor reply
+      conditionQuery += ` AND LastRows.vendor_code = $${paramIndex++} AND LastRows.status IN ($${paramIndex++}, $${paramIndex++})`;
+      values.push(tokenData.vendor_code, JRI_SCHEDULED, JRI_DOC_REQUEST);
+    } else if (isInspection) {
+      // Inspection department sees tasks where Vendor submitted documents (waiting for report/action)
+      conditionQuery += ` AND LastRows.status = $${paramIndex++}`;
+      values.push(JRI_VENDOR_REPLY);
+    } else if (isDO) {
+      // Dealing officer sees tasks for their assigned POs or initiated by them
+      conditionQuery += ` AND (ekko.ernam = $${paramIndex++} OR LastRows.action_by = $${paramIndex++}) AND LastRows.status = $${paramIndex++}`;
+      values.push(tokenData.vendor_code, tokenData.vendor_code, JRI_VENDOR_REPLY);
+    } else {
+      return [];
+    }
+
+    baseQuery += conditionQuery + " ORDER BY created_at DESC";
+
+    let result = await poolQuery({ client, query: baseQuery, values });
+    if (result && result.length) {
+      result = result.map((pos) => ({
+        ...pos,
+        isDO: pos.ernam === tokenData?.vendor_code,
+      }));
+    }
+    return result || [];
+  } catch (error) {
+    console.error("Error in getJriTaskData:", error);
+    return [];
+  }
+};
+
+module.exports = { taskController };
