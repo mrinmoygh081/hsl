@@ -141,7 +141,7 @@ const msegPayload = async (payload) => {
     // VKWRT: obj.VKWRT || null,
     // AKTNR: obj.AKTNR || null,
     // ZEKKN: obj.ZEKKN || null,
-    // VFDAT: formatDate(obj.VFDAT), // date 
+    // VFDAT: formatDate(obj.VFDAT), // date
     // CUOBJ_CH: obj.CUOBJ_CH || null,
     // EXVKW: obj.EXVKW || null,
     PPRCTR: obj.PPRCTR || null,
@@ -219,6 +219,8 @@ const msegPayload = async (payload) => {
     // WRF_CHARSTC1: obj.WRF_CHARSTC1 || null,
     // WRF_CHARSTC2: obj.WRF_CHARSTC2 || null,
     // WRF_CHARSTC3: obj.WRF_CHARSTC3 || null,
+    INV_NO: obj.BKTXT || null,
+    INV_DATE: obj.INV_DATE || null,
   }));
   return pl;
 };
