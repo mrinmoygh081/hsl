@@ -7,12 +7,13 @@ export const clrLegend = (flag) => {
     flag === "APPROVED" ||
     flag === "RECEIVED" ||
     flag === "RELEASED" ||
-    flag === "QR_RELEASED"
+    flag === "QR_RELEASED" ||
+    flag === "JRI COMPLETED"
   ) {
     clr = "green";
-  } else if (flag === "SUBMITTED") {
+  } else if (flag === "SUBMITTED" || flag === "VENDOR DOCUMENTS") {
     clr = "orange";
-  } else if (flag === "ASSIGNED") {
+  } else if (flag === "ASSIGNED" || flag === "JRI SCHEDULED" || flag === "DOCUMENT REQUEST") {
     clr = "blue";
   } else if (flag === "FORWARD_TO_FINANCE") {
     clr = "blue";

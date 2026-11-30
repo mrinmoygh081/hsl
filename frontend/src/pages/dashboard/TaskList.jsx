@@ -185,7 +185,7 @@ const TaskList = () => {
       return;
     }
 
-    // ✅ Baaki doc types (wdc, jcc, sdbg, drawing, qap, ilms) ke liye purana behavior same rahega
+    // ✅ Baaki doc types (wdc, jcc, sdbg, drawing, qap, ilms, jri) ke liye purana behavior same rahega
     const pathMap = {
       wdc: "wdc",
       jcc: "wdc", // JCC bhi WDC route pe jayega
@@ -193,6 +193,7 @@ const TaskList = () => {
       drawing: "drawing",
       qap: "qap",
       ilms: "ilms",
+      jri: "jri",
       default: "po",
     };
 
@@ -218,6 +219,7 @@ const TaskList = () => {
     DRAWING: "#ffebee", // Light red
     QAP: "#e8eaf6", // Light indigo
     ILMS: "#fce4ec", // Light pink
+    JRI: "#fff3e0", // Light orange
     Unknown: "#f5f5f5", // Light gray
   };
 
@@ -309,6 +311,8 @@ const TaskList = () => {
                     <option value="HOLD">Hold</option>
                     <option value="SUBMITTED">Submitted</option>
                     <option value="APPROVED">Approved</option>
+                    <option value="JRI SCHEDULED">JRI Scheduled</option>
+                    <option value="VENDOR DOCUMENTS">Vendor Documents</option>
                   </select>
                 </div>
               </div>
