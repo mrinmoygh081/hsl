@@ -229,7 +229,6 @@ const SDBGSub = () => {
       !formDatainput?.bg_ammount ||
       !formDatainput?.validity_date ||
       !formDatainput?.claim_priod ||
-      !formDatainput?.bg_type ||
       !formDatainput?.bg_mode ||
       !formDatainput?.currency
     ) {
@@ -264,7 +263,7 @@ const SDBGSub = () => {
         yard_no: formDatainput.yard_no || "",
         validity_date: formDatainput.validity_date,
         claim_priod: formDatainput.claim_priod,
-        bg_type: formDatainput.bg_type,
+        bg_type: formDatainput?.bg_type || "",
         bg_mode: formDatainput.bg_mode,
         currency: formDatainput.currency,
         isConfirmedBG: formDatainput.isConfirmedBG ? "true" : "false",
@@ -885,14 +884,16 @@ const SDBGSub = () => {
                     value={selectedActionType}
                   >
                     <option value="">Choose Action Type</option>
-                    <option value={ACTION_SDBG}>{ACTION_SDBG}</option>
-                    <option value={ACTION_IB}>{ACTION_IB}</option>
-                    <option value={ACTION_DD}>{ACTION_DD}</option>
-                    <option value={ACTION_PBG}>{ACTION_PBG}</option>
-                    <option value={ACTION_ABG}>{ACTION_ABG}</option>
-                    <option value={ACTION_MBG}>{ACTION_MBG}</option>
-                    <option value={ACTION_RM}>{ACTION_RM}</option>
-                    <option value={ACTION_O}>{ACTION_O}</option>
+                    <option value="ADVANCE BANK GUARANTEE">ADVANCE BANK GUARANTEE</option>
+                    <option value="E-ADVANCE BANK GUARANTEE">E-ADVANCE BANK GUARANTEE</option>
+                    <option value="ADDITIONAL BANK GUARANTEE">ADDITIONAL BANK GUARANTEE</option>
+                    <option value="E-ADDITIONAL BANK GUARANTEE">E-ADDITIONAL BANK GUARANTEE</option>
+                    <option value="CORPORATE GUARANTEE">CORPORATE GUARANTEE</option>
+                    <option value="INDEMNITY BOND">INDEMNITY BOND</option>
+                    <option value="INSURANCE SURETY BOND">INSURANCE SURETY BOND</option>
+                    <option value="PERFORMANCE BANK GUARANTEE">PERFORMANCE BANK GUARANTEE</option>
+                    <option value="E-PERFORMANCE BANK GUARANTEE">E-PERFORMANCE BANK GUARANTEE</option>
+                    <option value="SECURITY DEPOSIT">SECURITY DEPOSIT</option>
                   </select>
                 </div>
               </div>
@@ -1150,29 +1151,7 @@ const SDBGSub = () => {
                 </div>
               </div>
 
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">BG Type</label>&nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <select
-                    className="form-select"
-                    value={formDatainput?.bg_type || ""}
-                    onChange={(e) =>
-                      setFormDatainput({
-                        ...formDatainput,
-                        bg_type: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="">Choose BG</option>
-                    {BG_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+
 
               {/* Remarks */}
               <div className="col-12">
