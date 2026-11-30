@@ -287,20 +287,20 @@ const MainHeader = ({ title }) => {
           {/* NAV LINKS */}
           <div className="mh-nav">
             {/* MY TASK */}
-            <Link to="/" className="mh-nav-item" onClick={() => dispatch(poRemoveHandler())}>
+            <Link to="/" className="mh-nav-item" onClick={() => dispatch(poRemoveHandler())} title="My Task">
               <FaTasks className="mh-nav-icon" />
               <span>MY TASK</span>
             </Link>
 
             {/* PO LIST */}
-            <Link to="/po" className="mh-nav-item">
+            <Link to="/po" className="mh-nav-item" title="PO List">
               <FaFileAlt className="mh-nav-icon" />
               <span>PO LIST</span>
             </Link>
 
             {/* QAP */}
             {showQAP && (
-              <Link to="/dashboard/qa" className="mh-nav-item mh-nav-item--qap">
+              <Link to="/dashboard/qa" className="mh-nav-item mh-nav-item--qap" title="QAP">
                 <FaCheckCircle className="mh-nav-icon" />
                 <span>QAP</span>
               </Link>
@@ -308,7 +308,7 @@ const MainHeader = ({ title }) => {
 
             {/* BG */}
             {showBGBTN && (
-              <Link to="/dashboard/bg" className="mh-nav-item mh-nav-item--bg">
+              <Link to="/dashboard/bg" className="mh-nav-item mh-nav-item--bg" title="BG">
                 <FaBuilding className="mh-nav-icon" />
                 <span>BG</span>
               </Link>
@@ -316,7 +316,7 @@ const MainHeader = ({ title }) => {
 
             {/* BTN */}
             {showBTN && (
-              <Link to="/dashboard/btn" className="mh-nav-item mh-nav-item--btn">
+              <Link to="/dashboard/btn" className="mh-nav-item mh-nav-item--btn" title="BTN">
                 <FaChartLine className="mh-nav-icon" />
                 <span>BTN</span>
               </Link>
@@ -324,7 +324,7 @@ const MainHeader = ({ title }) => {
 
             {/* WDC */}
             {showBGBTN && (
-              <Link to="/dashboard/wdc" className="mh-nav-item mh-nav-item--wdc">
+              <Link to="/dashboard/wdc" className="mh-nav-item mh-nav-item--wdc" title="WDC">
                 <FaFileContract className="mh-nav-icon" />
                 <span>WDC</span>
               </Link>
@@ -332,7 +332,7 @@ const MainHeader = ({ title }) => {
 
             {/* DRAWING */}
             {showDrawing && (
-              <Link to="/dashboard/drawing" className="mh-nav-item mh-nav-item--drawing">
+              <Link to="/dashboard/drawing" className="mh-nav-item mh-nav-item--drawing" title="Drawing">
                 <FaPaintBrush className="mh-nav-icon" />
                 <span>DRAWING</span>
               </Link>
@@ -340,7 +340,7 @@ const MainHeader = ({ title }) => {
 
             {/* DISPATCH (To-Be 6.9) */}
             {showBTN && (
-              <Link to="/dashboard/dispatch" className="mh-nav-item mh-nav-item--drawing">
+              <Link to="/dashboard/dispatch" className="mh-nav-item mh-nav-item--drawing" title="Dispatch">
                 <FaFileAlt className="mh-nav-icon" />
                 <span>DISPATCH</span>
               </Link>
@@ -348,7 +348,7 @@ const MainHeader = ({ title }) => {
 
             {/* ILMS */}
             {showBTN && (
-              <Link to="/dashboard/ilms" className="mh-nav-item mh-nav-item--drawing">
+              <Link to="/dashboard/ilms" className="mh-nav-item mh-nav-item--drawing" title="ILMS">
                 <FaCheckCircle className="mh-nav-icon" />
                 <span>ILMS</span>
               </Link>
@@ -356,7 +356,7 @@ const MainHeader = ({ title }) => {
 
             {/* BG EXTENSION */}
             {user?.user_type === 0 && (
-              <Link to="/bg-extension" className="mh-nav-item">
+              <Link to="/bg-extension" className="mh-nav-item" title="BG Extension">
                 <FaFileAlt className="mh-nav-icon" />
                 <span>BG EXT</span>
               </Link>
@@ -364,7 +364,7 @@ const MainHeader = ({ title }) => {
 
             {/* HR COMP */}
             {showHR && (
-              <Link to="/contract-cell" className="mh-nav-item mh-nav-item--hr">
+              <Link to="/contract-cell" className="mh-nav-item mh-nav-item--hr" title="HR Compliance">
                 <FaUserTie className="mh-nav-icon" />
                 <span>HR COMP</span>
               </Link>
@@ -372,7 +372,7 @@ const MainHeader = ({ title }) => {
 
             {/* SETTING DROPDOWN */}
             <div className="mh-dropdown" onMouseEnter={() => setSettingOpen(true)} onMouseLeave={() => setSettingOpen(false)}>
-              <button className="mh-nav-item mh-dropdown-trigger">
+              <button className="mh-nav-item mh-dropdown-trigger" title="Settings">
                 <FaCog className={`mh-nav-icon ${settingOpen ? "mh-cog-open" : "mh-cog-spin"}`} />
                 <span>Setting</span>
                 <FaChevronDown className={`mh-chevron ${settingOpen ? "mh-chevron-open" : ""}`} />
@@ -396,7 +396,7 @@ const MainHeader = ({ title }) => {
             </div>
 
             {/* NON PO */}
-            <Link to="/non-po" className="mh-nav-item mh-nav-item--nonpo">
+            <Link to="/non-po" className="mh-nav-item mh-nav-item--nonpo" title="Non PO">
               <FaFileInvoice className="mh-nav-icon" />
               <span>NON PO</span>
             </Link>
@@ -419,7 +419,7 @@ const MainHeader = ({ title }) => {
 
             {/* GST UPLOAD (Visible only to Finance) */}
             {showFinance && (
-              <Link to="/gst-upload" className="mh-nav-item mh-nav-item--gst">
+              <Link to="/gst-upload" className="mh-nav-item mh-nav-item--gst" title="GST Upload">
                 <FaFileExcel className="mh-nav-icon" />
                 <span>GST UPLOAD</span>
               </Link>
@@ -430,7 +430,7 @@ const MainHeader = ({ title }) => {
           <div className="mh-user">
             <div className="mh-user-info">
               <span className="mh-user-label">Username:</span>
-              <span className="mh-user-code">{user?.name}</span>
+              <span className="mh-user-code" title={user?.name}>{user?.name}</span>
             </div>
 
             <button className="mh-logout-btn" onClick={handleLogout} title="Logout">
