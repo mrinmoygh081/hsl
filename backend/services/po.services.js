@@ -164,6 +164,7 @@ const shippingDocumentsPayload = (payload, status) => {
 
   return payloadObj;
 };
+
 const inspectionCallLetterPayload = (payload) => {
   const payloadObj = {
     purchasing_doc_no: payload.purchasing_doc_no,
@@ -171,6 +172,11 @@ const inspectionCallLetterPayload = (payload) => {
     file_path: payload.filePath ? payload.filePath : null,
     action_type: payload.action_type ? payload.action_type : null,
     remarks: payload.remarks ? payload.remarks : null,
+
+    // From Date and To Date
+    from_date: payload.from_date,
+    to_date: payload.to_date,
+
     updated_by: payload.updated_by,
     vendor_code: payload.vendor_code ? payload.vendor_code : null,
     created_at: payload.created_at,
@@ -179,6 +185,7 @@ const inspectionCallLetterPayload = (payload) => {
 
   return payloadObj;
 };
+
 
 const inspectionReleaseNotePayload = (payload) => {
   const payloadObj = {
