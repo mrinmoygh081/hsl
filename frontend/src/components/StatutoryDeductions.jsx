@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { inputOnWheelPrevent } from "../utils/inputOnWheelPrevent";
 import { formatDate } from "../utils/getDateTimeNow";
 
-/* To-Be 6.15 statutory deductions on material bills (DO screen). Renders <tr> rows for the DO table. */
+/* To-Be 6.15 statutory deductions on material bills, entered by Finance (Nodal / Dealing Finance Officer).
+   Renders <tr> rows. `initialRows` = deductions saved earlier (e.g. bill returned to the DO and re-forwarded). */
 
 export const DEDUCTION_LABELS = {
   BG_INTEREST: "BG Interest",
@@ -52,7 +53,7 @@ const PercentOrAmount = ({ value, onChange, base }) => (
   </div>
 );
 
-const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSdbgDate, onChange, onDefaults }) => {
+const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSdbgDate, onChange, onDefaults, initialRows }) => {
   const [defaults, setDefaults] = useState(null);
   const [bgInterest, setBgInterest] = useState({ on: false, bgAmount: "" });
   const [gstTdsOn, setGstTdsOn] = useState(false);
@@ -82,6 +83,36 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poNo, token]);
 
+  // Re-open with the saved deductions (once, after the PO defaults so they do not override them)
+  const hydrated = useRef(false);
+  useEffect(() => {
+    if (hydrated.current || !defaults || !Array.isArray(initialRows)) return;
+    hydrated.current = true;
+    if (!initialRows.length) return;
+    const one = (t) => initialRows.find((d) => d.deduction_type === t);
+    const pctOrAmt = (d) => (d ? (d.rate != null ? { mode: "percent", value: String(num(d.rate)) } : { mode: "amount", value: String(num(d.amount)) }) : { mode: "", value: "" });
+    const bg = one("BG_INTEREST");
+    setBgInterest((prev) => ({ on: Boolean(bg), bgAmount: bg?.base_amount != null ? num(bg.base_amount) : prev.bgAmount }));
+    setGstTdsOn(Boolean(one("GST_TDS")));
+    setItTds(pctOrAmt(one("IT_TDS")));
+    setCessOn(Boolean(one("BUILDER_CESS")));
+    setPfEsiOn(Boolean(one("PF_ESI")));
+    setGstNotPaidOn(Boolean(one("GST_NOT_PAID")));
+    setTcs(pctOrAmt(one("TCS")));
+    const adv = one("ADVANCE_ADJUSTMENT");
+    if (adv) setAdvance({ amount: String(num(adv.amount)), remarks: adv.remarks || "" });
+    setRecoveries(
+      initialRows
+        .filter((d) => d.deduction_type === "OTHER_RECOVERY")
+        .map((d) => {
+          const [type, ...rest] = String(d.remarks || "").split(" - ");
+          return RECOVERY_TYPES.includes(type)
+            ? { type, amount: String(num(d.amount)), remarks: rest.join(" - ") }
+            : { type: "Other", amount: String(num(d.amount)), remarks: d.remarks || "" };
+        }),
+    );
+  }, [defaults, initialRows]);
+
   const rates = useMemo(() => defaults?.rates || { BG_INTEREST: 8.75, GST_TDS: 2, BUILDER_CESS: 1, PF_ESI: 30 }, [defaults]);
   const base = num(netBasic);
   const gstAmount = Math.max(0, num(netWithGst) - base);
@@ -98,7 +129,13 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
     };
     if (bgInterest.on && bgDelayDays > 0) {
       const amount = (num(bgInterest.bgAmount) * rates.BG_INTEREST * bgDelayDays) / 36500;
-      list.push({ deduction_type: "BG_INTEREST", base_amount: num(bgInterest.bgAmount), rate: rates.BG_INTEREST, amount: r2(amount), remarks: `${bgDelayDays} days BG submission delay` });
+      list.push({
+        deduction_type: "BG_INTEREST",
+        base_amount: num(bgInterest.bgAmount),
+        rate: rates.BG_INTEREST,
+        amount: r2(amount),
+        remarks: `${bgDelayDays} days BG submission delay`,
+      });
     }
     if (gstTdsOn) list.push({ deduction_type: "GST_TDS", base_amount: base, rate: rates.GST_TDS, amount: r2((base * rates.GST_TDS) / 100) });
     pctOrAmt("IT_TDS", itTds);
@@ -107,7 +144,9 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
     if (gstNotPaidOn) list.push({ deduction_type: "GST_NOT_PAID", base_amount: base, amount: r2(gstAmount) });
     pctOrAmt("TCS", tcs);
     if (num(advance.amount) > 0) list.push({ deduction_type: "ADVANCE_ADJUSTMENT", amount: r2(advance.amount), remarks: advance.remarks });
-    recoveries.forEach((rc) => num(rc.amount) > 0 && list.push({ deduction_type: "OTHER_RECOVERY", amount: r2(rc.amount), remarks: [rc.type, rc.remarks].filter(Boolean).join(" - ") }));
+    recoveries.forEach(
+      (rc) => num(rc.amount) > 0 && list.push({ deduction_type: "OTHER_RECOVERY", amount: r2(rc.amount), remarks: [rc.type, rc.remarks].filter(Boolean).join(" - ") }),
+    );
     return list.filter((d) => d.amount > 0);
   }, [bgInterest, bgDelayDays, gstTdsOn, itTds, cessOn, pfEsiOn, gstNotPaidOn, tcs, advance, recoveries, base, gstAmount, rates]);
 
@@ -133,7 +172,7 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
           Statutory Deductions (To-Be 6.15)
         </td>
       </tr>
-      <tr>
+      {/* <tr>
         <td>BG Interest ({rates.BG_INTEREST}% p.a.)</td>
         <td className="btn_value">
           <div className="d-flex align-items-center gap-3 flex-wrap">
@@ -155,9 +194,11 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
           </div>
           {bgDelayDays > 0 && !bgInterest.on && <small className="text-warning d-block">BG was submitted late - BG interest may be recovered from future bills or at BG retention release.</small>}
         </td>
-      </tr>
+      </tr> */}
       <tr>
-        <td>GST TDS ({rates.GST_TDS}% if PO value &gt; &#8377; {defaults?.gst_tds_threshold ?? 250000})</td>
+        <td>
+          GST TDS ({rates.GST_TDS}% if PO value &gt; &#8377; {defaults?.gst_tds_threshold ?? 250000})
+        </td>
         <td className="btn_value">
           {check(gstTdsOn, setGstTdsOn, `Applicable (PO value ₹ ${defaults?.po_value ?? "--"})`)}
           <Amt type="GST_TDS" />
@@ -216,7 +257,14 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
               onWheel={inputOnWheelPrevent}
               onChange={(e) => setAdvance((p) => ({ ...p, amount: e.target.value }))}
             />
-            <input type="text" className="form-control" style={{ maxWidth: "280px" }} placeholder="Remarks" value={advance.remarks} onChange={(e) => setAdvance((p) => ({ ...p, remarks: e.target.value }))} />
+            <input
+              type="text"
+              className="form-control"
+              style={{ maxWidth: "280px" }}
+              placeholder="Remarks"
+              value={advance.remarks}
+              onChange={(e) => setAdvance((p) => ({ ...p, remarks: e.target.value }))}
+            />
           </div>
         </td>
       </tr>
@@ -225,7 +273,12 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
         <td className="btn_value">
           {recoveries.map((rc, i) => (
             <div className="d-flex align-items-center gap-2 mb-2 flex-wrap" key={i}>
-              <select className="form-select" style={{ maxWidth: "170px" }} value={rc.type} onChange={(e) => setRecoveries((l) => l.map((x, j) => (j === i ? { ...x, type: e.target.value } : x)))}>
+              <select
+                className="form-select"
+                style={{ maxWidth: "170px" }}
+                value={rc.type}
+                onChange={(e) => setRecoveries((l) => l.map((x, j) => (j === i ? { ...x, type: e.target.value } : x)))}
+              >
                 {RECOVERY_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
@@ -268,7 +321,7 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
   );
 };
 
-/** Read-only rows of the deductions saved by the DO (View screens). */
+/** Read-only rows of the statutory deductions saved by Finance (View screens). */
 export const SavedDeductionRows = ({ poNo, btnNum, token }) => {
   const [list, setList] = useState([]);
   useEffect(() => {

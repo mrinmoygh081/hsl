@@ -18,7 +18,6 @@ export const BG_TYPES = ["SDBG", "PBG", "ADVANCED BG", "MATERIAL BG", "DEMAND DR
 export const BG_MODES = [
   { value: "PHYSICAL", label: "Physical" },
   { value: "E-BG", label: "E-BG" },
-  { value: "HYBRID", label: "Hybrid" },
   { value: "DD", label: "Demand Draft (DD)" },
 ];
 export const BG_CURRENCIES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED"];

@@ -229,7 +229,6 @@ const SDBGSub = () => {
       !formDatainput?.bg_ammount ||
       !formDatainput?.validity_date ||
       !formDatainput?.claim_priod ||
-      !formDatainput?.bg_type ||
       !formDatainput?.bg_mode ||
       !formDatainput?.currency
     ) {
@@ -264,7 +263,7 @@ const SDBGSub = () => {
         yard_no: formDatainput.yard_no || "",
         validity_date: formDatainput.validity_date,
         claim_priod: formDatainput.claim_priod,
-        bg_type: formDatainput.bg_type,
+        bg_type: formDatainput?.bg_type || "",
         bg_mode: formDatainput.bg_mode,
         currency: formDatainput.currency,
         isConfirmedBG: formDatainput.isConfirmedBG ? "true" : "false",
@@ -693,7 +692,7 @@ const SDBGSub = () => {
                                   <th className="min-w-150px">Action On (next)</th>
                                   <th className="min-w-150px">Remarks</th>
                                   <th>Status</th>
-                                  {(isDO || (user?.department_id === DEPT_FI && !checkuser)) && <th className="min-w-150px">Action</th>}
+                                  {(isDO || (user?.department_id === DEPT_FI && !checkuser) || user?.user_type === USER_VENDOR) && <th className="min-w-200px text-center">Action</th>}
                                 </tr>
                               </thead>
                               <tbody style={{ maxHeight: "100%" }}>
@@ -730,11 +729,9 @@ const SDBGSub = () => {
                                                         <span className="ms-3">({assignedOfficer(ite) ? `Assigned to ${assignedOfficer(ite)}` : "Not Assigned!"})</span>
                                                       )}
                                                     </td>
-                                                    <td>
-                                                      {isDO && ite.some((data) => data.status !== "ASSIGNED") && (
-                                                        <span>
-                                                          {console.log("isDO", isDO)}
-                                                          {console.log("ite", ite)}
+                                                    <td className="text-center align-middle" style={{ minWidth: "180px", whiteSpace: "nowrap" }}>
+                                                      <div className="d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                                                        {isDO && ite.some((data) => data.status !== "ASSIGNED") && (
                                                           <button
                                                             onClick={() => {
                                                               setIsEntryPopup(true);
@@ -744,14 +741,11 @@ const SDBGSub = () => {
                                                               });
                                                               SdbgEntryUpdate(item);
                                                             }}
-                                                            className="btn fw-bold btn-primary btn-sm"
+                                                            className="btn btn-sm fw-bold btn-primary px-3 shadow-sm"
                                                           >
                                                             ACTION
                                                           </button>
-                                                        </span>
-                                                      )}
-                                                      {console.log("ite", ite)}
-                                                      {console.log("user", user)}
+                                                        )}
                                                       {/* Finance nodal point: assign the forwarded BG to a Finance Officer */}
                                                       {user?.department_id === DEPT_FI &&
                                                         user?.internal_role_id === ASSIGNER &&
@@ -762,7 +756,7 @@ const SDBGSub = () => {
                                                               setAssign({ ...assign, reference_no: item, assigned_to: assignedOfficer(ite) });
                                                               setIsAssignPopup(true);
                                                             }}
-                                                            className="btn btn-sm fw-bold btn-primary me-3"
+                                                            className="btn btn-sm fw-bold btn-info text-white px-3 shadow-sm"
                                                           >
                                                             ASSIGN
                                                           </button>
@@ -779,7 +773,7 @@ const SDBGSub = () => {
                                                               });
                                                               SdbgEntryUpdate(item);
                                                             }}
-                                                            className="btn btn-sm fw-bold btn-primary me-3"
+                                                            className="btn btn-sm fw-bold btn-primary px-3 shadow-sm"
                                                           >
                                                             {user?.user_type === USER_VENDOR ? "VIEW" : "ACTION"}
                                                           </button>
@@ -795,11 +789,12 @@ const SDBGSub = () => {
                                                             setExtTarget(entry);
                                                             setIsExtPopup(true);
                                                           }}
-                                                          className="btn btn-sm fw-bold btn-info"
+                                                          className="btn btn-sm fw-bold btn-success px-3 shadow-sm"
                                                         >
                                                           REQUEST EXT/RELEASE
                                                         </button>
                                                       )}
+                                                      </div>
                                                     </td>
                                                   </tr>
                                                   {ite &&
@@ -885,14 +880,16 @@ const SDBGSub = () => {
                     value={selectedActionType}
                   >
                     <option value="">Choose Action Type</option>
-                    <option value={ACTION_SDBG}>{ACTION_SDBG}</option>
-                    <option value={ACTION_IB}>{ACTION_IB}</option>
-                    <option value={ACTION_DD}>{ACTION_DD}</option>
-                    <option value={ACTION_PBG}>{ACTION_PBG}</option>
-                    <option value={ACTION_ABG}>{ACTION_ABG}</option>
-                    <option value={ACTION_MBG}>{ACTION_MBG}</option>
-                    <option value={ACTION_RM}>{ACTION_RM}</option>
-                    <option value={ACTION_O}>{ACTION_O}</option>
+                    <option value="ADVANCE BANK GUARANTEE">ADVANCE BANK GUARANTEE</option>
+                    <option value="E-ADVANCE BANK GUARANTEE">E-ADVANCE BANK GUARANTEE</option>
+                    <option value="ADDITIONAL BANK GUARANTEE">ADDITIONAL BANK GUARANTEE</option>
+                    <option value="E-ADDITIONAL BANK GUARANTEE">E-ADDITIONAL BANK GUARANTEE</option>
+                    <option value="CORPORATE GUARANTEE">CORPORATE GUARANTEE</option>
+                    <option value="INDEMNITY BOND">INDEMNITY BOND</option>
+                    <option value="INSURANCE SURETY BOND">INSURANCE SURETY BOND</option>
+                    <option value="PERFORMANCE BANK GUARANTEE">PERFORMANCE BANK GUARANTEE</option>
+                    <option value="E-PERFORMANCE BANK GUARANTEE">E-PERFORMANCE BANK GUARANTEE</option>
+                    <option value="SECURITY DEPOSIT">SECURITY DEPOSIT</option>
                   </select>
                 </div>
               </div>
@@ -1150,29 +1147,7 @@ const SDBGSub = () => {
                 </div>
               </div>
 
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">BG Type</label>&nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <select
-                    className="form-select"
-                    value={formDatainput?.bg_type || ""}
-                    onChange={(e) =>
-                      setFormDatainput({
-                        ...formDatainput,
-                        bg_type: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="">Choose BG</option>
-                    {BG_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+
 
               {/* Remarks */}
               <div className="col-12">
@@ -1488,37 +1463,25 @@ const SDBGSub = () => {
                     />
                   </div>
                 </div>
-                <div className="col-md-6 col-12">
+                <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">Department</label>
+                    <label className="form-label">Remarks</label>
                     &nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
-                    <input type="text" className="form-control" name="department" value={formDatainput?.department || ""} onChange={handleInputChange2} />
-                  </div>
-                </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">BG Type</label>&nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
-                    <select
-                      className="form-select"
-                      name=""
-                      id=""
-                      value={formDatainput?.bg_type}
+                    <textarea
+                      rows="3"
+                      className="form-control"
+                      name="comment"
+                      placeholder="Enter Remarks"
+                      value={formDatainput?.comment ?? formDatainput?.department ?? ""}
                       onChange={(e) =>
                         setFormDatainput({
                           ...formDatainput,
-                          bg_type: e.target.value,
+                          department: e.target.value,
+                          comment: e.target.value,
                         })
                       }
-                    >
-                      <option value="">Choose BG</option>
-                      {BG_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
                 <div className="col-12">
@@ -1733,8 +1696,8 @@ const SDBGSub = () => {
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Department</label>
-                    <p>{formDatainput?.department}</p>
+                    <label className="form-label">Remarks</label>
+                    <p>{formDatainput?.department || formDatainput?.comment}</p>
                   </div>
                 </div>
                 <div className="col-md-6 col-12">

@@ -19,6 +19,12 @@ import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
 import { PAYMENT_STATUS } from "../constants/BTNContants";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 
+// Material bill finance flow: the Nodal Officer assigns a Dealing Finance Officer or processes the bill himself;
+// processing (statutory deductions, submit to SAP / return to DO) happens on the bill page.
+const MATERIAL_BILL = "hybrid-bill-material";
+const NODAL_STATUSES = ["SUBMITTED_BY_DO", "SUBMITTED_BY_CAUTHORITY"];
+const FINANCE_PROCESS_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED"];
+
 const Checklist = () => {
   const { id } = useParams();
   const { isDO } = useSelector((state) => state.selectedPO);
@@ -29,6 +35,7 @@ const Checklist = () => {
   const { pathname, state } = useLocation();
   const [isAssignPopup, setIsAssignPopup] = useState(false);
   const [empOption, setEmpOption] = useState([]);
+  const [financeEmpOption, setFinanceEmpOption] = useState([]);
   const [assign, setAssign] = useState({
     purchasing_doc_no: id,
     assign_to_fi: null,
@@ -51,6 +58,7 @@ const Checklist = () => {
   useEffect(() => {
     const fetchData = async () => {
       await getEmpList();
+      await getFinanceEmpList();
       await getData();
       await createPayment();
       await getSDBGcheckuser();
@@ -100,6 +108,15 @@ const Checklist = () => {
       }
     } catch (error) {
       console.error("Error fetching employee list:", error);
+    }
+  };
+
+  const getFinanceEmpList = async () => {
+    try {
+      const res = await apiCallBack("GET", `po/btn/getFinanceEmpList`, null, token);
+      if (res?.status) setFinanceEmpOption((res.data || []).map((item) => ({ value: item.usercode, label: `${item.empname} (${item.usercode})${item.role ? ` - ${item.role}` : ""}` })));
+    } catch (error) {
+      console.error("Error fetching finance employees:", error);
     }
   };
 
@@ -198,6 +215,7 @@ const Checklist = () => {
 
     // last row ka assign_to === logged in vendor_code bhi match hona chahiye
     const isAssignedToMe = lastItem?.assign_to && user?.vendor_code && String(lastItem.assign_to) === String(user.vendor_code);
+    if (!NODAL_STATUSES.includes(lastItem?.status)) return false;
 
     console.log("=== Assign Button Check ===", {
       btnNum: lastItem?.btn_num,
@@ -208,6 +226,13 @@ const Checklist = () => {
     });
 
     return isAssignedToMe;
+  };
+
+  // Material bill pending with this Finance user (Nodal Officer directly, or the Dealing FO): open it to process
+  const shouldShowFinanceActions = (items) => {
+    if (!items?.length || user?.department_id !== 15) return false;
+    const lastItem = getLastItem(items);
+    return lastItem?.btn_type === MATERIAL_BILL && FINANCE_PROCESS_STATUSES.includes(lastItem?.status) && String(lastItem?.assign_to) === String(user?.vendor_code);
   };
 
   // BTN Number click handler — items array lega ab
@@ -407,6 +432,7 @@ const Checklist = () => {
 
                                     const showActionButton = shouldShowActionButton(items); // existing
                                     const showAssignButton = shouldShowAssignButton(items); // ✅ new
+                                    const showFinanceActions = shouldShowFinanceActions(items);
 
                                     return (
                                       <Fragment key={index}>
@@ -481,6 +507,15 @@ const Checklist = () => {
                                                   className="btn fw-bold btn-sm btn-primary me-3 m-1"
                                                 >
                                                   ASSIGN
+                                                </button>
+                                              )}
+
+                                              {showFinanceActions && (
+                                                <button
+                                                  className="btn fw-bold btn-sm btn-success m-1"
+                                                  onClick={() => navigate(`/checklist/hybrid-bill-material/edit/${id}`, { state: firstItem?.btn_num })}
+                                                >
+                                                  PROCESS
                                                 </button>
                                               )}
 
@@ -604,9 +639,9 @@ const Checklist = () => {
                                   <div className="row" style={{ overflow: "unset" }}>
                                     <div className="col-12">
                                       <div className="mb-3">
-                                        <label htmlFor="empName">Employee Name</label>
+                                        <label htmlFor="empName">{assign?.btn_type === MATERIAL_BILL ? "Dealing Finance Officer" : "Employee Name"}</label>
                                         <HrSearchableSelect
-                                          options={empOption}
+                                          options={assign?.btn_type === MATERIAL_BILL ? financeEmpOption : empOption}
                                           value={assign.assign_to_fi}
                                           onChange={(val) =>
                                             setAssign({
@@ -637,7 +672,7 @@ const Checklist = () => {
                                       </div>
                                     </div>
                                     <div className="col-12">
-                                      <div className="mb-3 d-flex justify-content-between">
+                                      <div className="mb-3">
                                         <DynamicButton label="ASSIGN" onClick={assignSDBGByFinance} className="btn fw-bold btn-primary" />
                                       </div>
                                     </div>

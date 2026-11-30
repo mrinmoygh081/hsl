@@ -73,11 +73,10 @@ export const BGEntry = async (formDatainput, token, flag) => {
     bank_pin_code === "" ||
     bg_no === "" ||
     bg_date === "" ||
-    department === "" ||
+    (!department && !formDatainput?.comment) ||
     bg_recived_date === "" ||
     validity_date === "" ||
     claim_priod === "" ||
-    bg_type === "" ||
     !bg_mode ||
     !currency
   ) {
@@ -90,6 +89,9 @@ export const BGEntry = async (formDatainput, token, flag) => {
   }
   let form = {
     ...formDatainput,
+    bg_type: formDatainput?.bg_type || formDatainput?.action_type || "NA",
+    department: formDatainput?.department || formDatainput?.comment || "",
+    comment: formDatainput?.comment || formDatainput?.department || "",
     bg_date: convertToEpochh(new Date(formDatainput.bg_date * 1000)),
     validity_date: convertToEpochh(new Date(formDatainput.validity_date * 1000)),
     claim_priod: convertToEpochh(new Date(formDatainput.claim_priod * 1000)),
@@ -137,6 +139,7 @@ export const BGEntrySave = async (formDatainput, token) => {
     bg_mode,
     currency,
     department,
+    comment,
   } = formDatainput;
 
   // Construct the form object
@@ -158,15 +161,16 @@ export const BGEntrySave = async (formDatainput, token) => {
     bg_ammount,
     validity_date: convertToEpochh(new Date(validity_date * 1000)),
     claim_priod: convertToEpochh(new Date(claim_priod * 1000)),
-    bg_type,
+    bg_type: bg_type || formDatainput?.action_type || "NA",
     bg_mode,
     currency,
-    department,
+    department: department || formDatainput?.comment || "",
+    comment: formDatainput?.comment || department || "",
     status: "SAVED",
     remarks: "BG has been saved.",
   };
 
-  const d = await postAPI("/po/sdbg/insertSdbgSave", form, token);
+  const d = await postAPI("po/sdbg/insertSdbgSave", form, token);
 
   if (d?.status) {
     toast.success(d?.message);
