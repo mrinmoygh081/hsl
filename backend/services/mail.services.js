@@ -20,7 +20,7 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
 
   // eslint-disable-next-line no-useless-catch
   try {
-
+ console.log(200);
     const client = await poolClient();
     try {
       if (!data || !eventName) {
