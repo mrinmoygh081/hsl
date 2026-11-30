@@ -705,15 +705,43 @@ const assigneeList = async (req, res) => {
   try {
     const tokenData = { ...req.tokenData };
 
-    if (tokenData.department_id != FINANCE || tokenData.internal_role_id != ASSIGNER) {
-      return resSend(res, true, 200, "Please Login as Finance nodal point.", null, null);
+    // Finance Nodal Point validation
+    if (
+      Number(tokenData.department_id) !== Number(FINANCE) ||
+      Number(tokenData.internal_role_id) !== Number(ASSIGNER)
+    ) {
+      return resSend(
+        res,
+        false,
+        403,
+        "Please Login as Finance nodal point.",
+        null,
+        null
+      );
     }
 
-    let result = await getAssigneeList(FINANCE, STAFF);
-    resSend(res, true, 200, "SDBG assigneeList fetch successfully!", result, null);
+    // Fetch Finance STAFF list
+    const result = await getAssigneeList(FINANCE, STAFF);
+
+    return resSend(
+      res,
+      true,
+      200,
+      "SDBG assigneeList fetch successfully!",
+      result || [],
+      null
+    );
+
   } catch (error) {
-    console.error("Error executing the query:", error.message);
-    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
+    console.error("Assignee List Error:", error);
+
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SOMTHING_WENT_WRONG,
+      null
+    );
   }
 };
 

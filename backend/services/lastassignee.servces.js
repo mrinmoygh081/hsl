@@ -19,21 +19,40 @@ const getLastAssignee = async (tableName, poNo, assign) => {
   return result;
 };
 
+
 const getAssigneeList = async (dept_id, internal_role_id) => {
-  const drawingQuery = `SELECT t1.emp_id, t2.* FROM emp_department_list AS t1
-        LEFT JOIN 
-            pa0002 AS t2 
-        ON 
-            t1.emp_id= t2.pernr  :: character varying WHERE
-         t1.dept_id = $1 AND t1.internal_role_id = $2`;
+  const drawingQuery = `
+    SELECT
+      p.pernr AS emp_id,
+      p.cname,
+      p.email,
+      p.phone,
+      p.persg,
+      p.department,
+      a.id AS user_id,
+      a.username,
+      a.name,
+      a.vendor_code,
+      a.user_type,
+      a.department_id,
+      a.internal_role_id
+    FROM pa0002 AS p
+    INNER JOIN auth AS a
+      ON TRIM(a.username) = TRIM(p.pernr::varchar)
+    WHERE a.department_id = $1
+      AND a.internal_role_id = $2
+      AND a.is_active = 1
+    ORDER BY p.cname ASC
+  `;
 
   const result = await getQuery({
     query: drawingQuery,
     values: [dept_id, internal_role_id],
   });
 
-  return result;
+  return result || [];
 };
+
 
 const checkIsAssigned = async (tableName, poNo, userCode, assign) => {
   const check_assign_to_str = `SELECT COUNT(id) AS assign_count FROM ${tableName} WHERE purchasing_doc_no = $1 AND ${assign} = $2 AND last_assigned = $3`;
