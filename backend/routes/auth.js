@@ -32,7 +32,7 @@ router.post("/refresh-token", browsingLimiter, authController.refreshToken);
 /**---------------------------------------------------------------------------------------
  * User Active/inactive
  ---------------------------------------------------------------------------------------*/
-router.get("/getUserlist",  authController.getUserList);
+// router.get("/getUserlist",  authController.getUserList);
 // router.post("/updateUserStatus", verifyAccessToken, authController.updateUserStatus);
 
 
