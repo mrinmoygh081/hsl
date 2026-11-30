@@ -15,3 +15,7 @@ export const JRI_VENDOR_REPLY = "VENDOR DOCUMENTS";
 export const JRI_SCHEDULED = "JRI SCHEDULED";
 export const JRI_COMPLETED = "JRI COMPLETED";
 export const JRI_RIC_ACTIONS = [JRI_DOC_REQUEST, JRI_SCHEDULED, JRI_COMPLETED];
+
+// Dispatch screens (ICL, Dispatch Clearance, Shipping Details, QR, JRI) accept PDF or ZIP uploads
+export const DISPATCH_FILE_ACCEPT = ".pdf,.zip";
+export const DISPATCH_FILE_TYPES = ["PDF", "ZIP"];

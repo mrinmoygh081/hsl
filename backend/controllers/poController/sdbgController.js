@@ -411,6 +411,13 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         ) {
           return resSend(res, false, 200, `INVALID PAYLOAD WHEN ${FORWARD_TO_FINANCE}`, null, null);
         }
+        // Bank PIN code and BG amount are numeric
+        if (!/^[1-9]\d{5}$/.test(String(obj.bank_pin_code).trim())) {
+          return resSend(res, false, 200, "Bank Pincode must be a 6-digit number.", null, null);
+        }
+        if (!/^\d+(\.\d{1,2})?$/.test(String(obj.bg_ammount).trim()) || !(Number(obj.bg_ammount) > 0)) {
+          return resSend(res, false, 200, "BG Amount must be a number greater than 0.", null, null);
+        }
         let sdbgQueryInsert = await insertSdbgEntrySave(SDBG_ENTRY, obj, tokenData);
         if (!sdbgQueryInsert) {
           return resSend(res, false, 201, "Data not insert in sdbg Entry table!!", null, null);

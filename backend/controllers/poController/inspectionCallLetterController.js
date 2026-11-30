@@ -3,7 +3,8 @@ const { query, getQuery } = require("../../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../../lib/utils");
 const { INSERT, USER_TYPE_VENDOR, INSP_DESIGN_ACTIONS } = require("../../lib/constant");
 const { DRAWING } = require("../../lib/depertmentMaster");
-const { INSP_DESIGN_RESPONSE } = require("../../lib/event");
+const { INSP_DESIGN_RESPONSE, DISPATCH_DOC_REPLY } = require("../../lib/event");
+const { isDealingOfficer } = require("../../services/onBehalf.services");
 const { notifyPoUsers } = require("../../services/poMail.services");
 const { getLatestDispatchClearance } = require("../../services/dispatch.services");
 const { INSPECTIONCALLLETTER } = require("../../lib/tableName");
@@ -12,6 +13,8 @@ const { INSP_CALL_LETTER_UPLOAD } = require("../../lib/event");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const Message = require("../../utils/messages");
+
+const INSP_DO_REPLY = "DO OBSERVATION";
 
 // ----------------------------------------------------------------------
 
@@ -35,16 +38,19 @@ const inspectionCallLetter = async (req, res) => {
 
     const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
 
-    // Vendor or Design department can act
+    // Vendor uploads; the PO's Dealing Officer replies (Design department can also respond)
     const isDesign =
       !isVendor && Number(tokenData.department_id) === DRAWING;
+    const isDO =
+      !isVendor && !!req.body?.purchasing_doc_no &&
+      (await isDealingOfficer(null, req.body.purchasing_doc_no, tokenData.vendor_code));
 
-    if (!isVendor && !isDesign) {
+    if (!isVendor && !isDesign && !isDO) {
       return resSend(
         res,
         false,
         200,
-        "Only the vendor or the Design department can act on inspection documents.",
+        "Only the vendor, the Dealing Officer or the Design department can act on inspection documents.",
         null,
         null
       );
@@ -142,21 +148,29 @@ const inspectionCallLetter = async (req, res) => {
       created_at: getEpochTime(),
       created_by_id: isVendor
         ? tokenData.vendor_code
-        : tokenData.sub,
+        : tokenData.sub || tokenData.vendor_code,
       updated_by: by,
       ...fileData,
     };
 
-    // Only Design Officer remarks are mandatory
-    if (isDesign && !String(payload.remarks || "").trim()) {
+    // Officer replies need remarks
+    if (!isVendor && !String(payload.remarks || "").trim()) {
       return resSend(
         res,
         false,
         400,
-        "Remarks are mandatory for Design Officer.",
+        "Remarks are mandatory.",
         null,
         null
       );
+    }
+
+    // A Dealing Officer reply (Design actions stay with the Design department)
+    const isDesignAction = isDesign && INSP_DESIGN_ACTIONS.includes(payload.action_type);
+    if (!isVendor && !isDesignAction && isDO) {
+      payload.action_type = INSP_DO_REPLY;
+      payload.from_date = null;
+      payload.to_date = null;
     }
 
     // Vendor cannot perform Design actions
@@ -177,7 +191,7 @@ const inspectionCallLetter = async (req, res) => {
 
     // Validate Design action only when supplied
     if (
-      isDesign &&
+      isDesign && !isDO &&
       payload.action_type &&
       !INSP_DESIGN_ACTIONS.includes(payload.action_type)
     ) {
@@ -206,7 +220,15 @@ const inspectionCallLetter = async (req, res) => {
     });
 
     if (response.rowCount) {
-      if (isDesign) {
+      if (payload.action_type === INSP_DO_REPLY) {
+        notifyPoUsers(
+          DISPATCH_DOC_REPLY,
+          insertObj.purchasing_doc_no,
+          { ...insertObj, document: "Inspection Call Letter" },
+          "vendor",
+          vendorCode
+        );
+      } else if (isDesign) {
         notifyPoUsers(
           INSP_DESIGN_RESPONSE,
           insertObj.purchasing_doc_no,

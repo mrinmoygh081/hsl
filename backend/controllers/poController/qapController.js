@@ -13,7 +13,16 @@ const Messages = require("../../utils/messages");
 
 // Departments allowed to keep a QAP draft (same ids as the frontend: 2 = Design, 3 = QAP)
 const QAP_DRAFT_DEPARTMENTS = new Set([USER_TYPE_HSL_DRAWING, 3]);
-const canUseQapDraft = (tokenData) => tokenData?.user_type !== USER_TYPE_VENDOR && QAP_DRAFT_DEPARTMENTS.has(Number(tokenData?.department_id));
+/** QAP drafts: Design / QAP officers, and the Dealing Officer of the PO the reference belongs to. */
+const canUseQapDraft = async (tokenData, reference_no) => {
+  if (tokenData?.user_type === USER_TYPE_VENDOR) return false;
+  if (QAP_DRAFT_DEPARTMENTS.has(Number(tokenData?.department_id))) return true;
+  const rows = await getQuery({
+    query: `SELECT 1 FROM qap_submission q JOIN ekko e ON e.ebeln = q.purchasing_doc_no WHERE q.reference_no = $1 AND e.ernam = $2 LIMIT 1`,
+    values: [reference_no, tokenData?.vendor_code],
+  });
+  return rows.length > 0;
+};
 
 // Column names of qap_save (lower case), read once from the database.
 let qapSaveColumns;
@@ -400,7 +409,7 @@ async function insertQapSave(req, res) {
     if (!reference_no) {
       return resSend(res, false, 200, "Please send valid reference_no!.", null, null);
     }
-    if (!canUseQapDraft(tokenData)) {
+    if (!(await canUseQapDraft(tokenData, reference_no))) {
       return resSend(res, false, 200, "Please login as valid user!.", null, null);
     }
 
@@ -443,7 +452,7 @@ async function getQapSave(req, res) {
   try {
     const tokenData = req.tokenData;
 
-    if (!req.query.reference_no || !canUseQapDraft(tokenData)) {
+    if (!req.query.reference_no || !(await canUseQapDraft(tokenData, req.query.reference_no))) {
       return resSend(res, true, 200, "Please send valid payload!.", null, null);
     }
 
@@ -468,7 +477,7 @@ async function deleteQapSave(req, res) {
   try {
     const tokenData = req.tokenData;
 
-    if (!req.query.reference_no || !canUseQapDraft(tokenData)) {
+    if (!req.query.reference_no || !(await canUseQapDraft(tokenData, req.query.reference_no))) {
       return resSend(res, true, 200, "you dont have permination!.", null, null);
     }
 

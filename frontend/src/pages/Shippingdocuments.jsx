@@ -18,6 +18,7 @@ import { clrLegend } from "../utils/clrLegend";
 import { reConfirm } from "../utils/reConfirm";
 import { DEPT_DESIGN, DEPT_RIC, DEPT_STORE, USER_VENDOR } from "../constants/userConstants";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
+import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES } from "../constants/dispatchConstants";
 
 const Shippingdocuments = () => {
   const inputFileRef = useRef(null);
@@ -335,7 +336,7 @@ const Shippingdocuments = () => {
                     <label className="form-label d-flex align-items-center gap-2">
                       Shipping Documents File
                       <span className="mandatorystart">*</span>
-                      <FileUploadInfoIcon />
+                      <FileUploadInfoIcon allowedTypes={DISPATCH_FILE_TYPES} />
                     </label>
                     <input
                       type="file"
@@ -347,7 +348,7 @@ const Shippingdocuments = () => {
                           dataFile: e.target.files[0],
                         })
                       }
-                      accept=".pdf"
+                      accept={DISPATCH_FILE_ACCEPT}
                     />
                   </div>
                 </div>

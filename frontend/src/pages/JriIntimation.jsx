@@ -12,7 +12,7 @@ import DynamicButton from "../Helpers/DynamicButton";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import { DEPT_RIC, USER_VENDOR } from "../constants/userConstants";
-import { JRI_COMPLETED, JRI_DOC_REQUEST, JRI_RIC_ACTIONS, JRI_SCHEDULED, JRI_VENDOR_REPLY } from "../constants/dispatchConstants";
+import { DISPATCH_FILE_ACCEPT, JRI_COMPLETED, JRI_DOC_REQUEST, JRI_RIC_ACTIONS, JRI_SCHEDULED, JRI_VENDOR_REPLY } from "../constants/dispatchConstants";
 
 const toYmd = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "");
 
@@ -212,7 +212,7 @@ const JriIntimation = () => {
                 {form.action_type === JRI_COMPLETED ? "JRI Document" : "Document"}
                 {(form.action_type === JRI_COMPLETED || form.action_type === JRI_VENDOR_REPLY) && <span className="mandatorystart"> *</span>}
               </label>
-              <input type="file" className="form-control" accept=".pdf" ref={fileRef} />
+              <input type="file" className="form-control" accept={DISPATCH_FILE_ACCEPT} ref={fileRef} />
             </div>
             <div className="mb-3">
               <label className="form-label">Remarks</label>

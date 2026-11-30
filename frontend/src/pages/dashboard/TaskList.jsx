@@ -193,6 +193,9 @@ const TaskList = () => {
       drawing: "drawing",
       qap: "qap",
       ilms: "ilms",
+      icl: "inspection",
+      "dispatch clearance": "dispatch-clearance",
+      qr: "dispatch-qr",
       default: "po",
     };
 
@@ -218,6 +221,9 @@ const TaskList = () => {
     DRAWING: "#ffebee", // Light red
     QAP: "#e8eaf6", // Light indigo
     ILMS: "#fce4ec", // Light pink
+    ICL: "#fff8e1", // Light amber
+    "DISPATCH CLEARANCE": "#e0f7fa", // Light cyan
+    QR: "#f1f8e9", // Light lime
     Unknown: "#f5f5f5", // Light gray
   };
 

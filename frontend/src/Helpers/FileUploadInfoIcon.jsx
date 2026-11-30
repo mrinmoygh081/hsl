@@ -12,7 +12,7 @@ export const BTN_UPLOAD_WARNING = (
   </>
 );
 
-const FileUploadInfoIcon = ({ warningText = BTN_UPLOAD_WARNING }) => {
+const FileUploadInfoIcon = ({ warningText = BTN_UPLOAD_WARNING, allowedTypes }) => {
   const [showInfo, setShowInfo] = useState(false);
 
   const handleOpen = (e) => {
@@ -52,7 +52,7 @@ const FileUploadInfoIcon = ({ warningText = BTN_UPLOAD_WARNING }) => {
         </svg>
       </span>
 
-      <FileUploadInfoPopup show={showInfo} onClose={handleClose} warningText={warningText} />
+      <FileUploadInfoPopup show={showInfo} onClose={handleClose} warningText={warningText} allowedTypes={allowedTypes} />
     </>
   );
 };

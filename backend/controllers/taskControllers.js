@@ -3,7 +3,8 @@ const { poolClient, poolQuery } = require("../config/pgDbConfig");
 const {
   STAFF,
   USER_TYPE_HSL_PURCHASE,
-  USER_TYPE_HSL_FINANCE
+  USER_TYPE_HSL_FINANCE,
+  QR_STATUS_REQUESTED
 } = require("../lib/constant");
 const { resSend } = require("../lib/resSend");
 const { SUBMITTED, ASSIGNED, RETURN_TO_DO, FORWARD_TO_FINANCE, ACCEPTED, STATUS_DELEGATED, NOT_RECOMMEND, STATUS_RECOMMEND, REJECTED, BTN_STATUS_BANK, STATUS_RECEIVED, BTN_STATUS_DRETURN, BTN_STATUS_PROCESS, SUBMITTED_BY_DO, SUBMITTED_BY_CAUTHORITY, SUBMITTED_BY_VENDOR, STATUS_CANCEL_REQUESTED, STATUS_CANCELED } = require("../lib/status");
@@ -26,6 +27,7 @@ const taskController = async (req, res) => {
     const wdcTaskList = await getWdcTaskData(client, tokenData);
     const qapTaskList = await getQAPTaskData(client, tokenData);
     const nonPoBillTaskList = await getNonPoBillTaskData(client, tokenData);
+    const dispatchTaskList = await getDispatchTaskData(client, tokenData);
 
     result = result.concat(btnTaskList);
     result = result.concat(drawingTaskList);
@@ -34,6 +36,7 @@ const taskController = async (req, res) => {
     result = result.concat(wdcTaskList);
     result = result.concat(qapTaskList);
     result = result.concat(nonPoBillTaskList);
+    result = result.concat(dispatchTaskList);
 
     // MSME filter (?vendor_type=msme) + vendor_type tag for the MSME badge
     result = await attachVendorType(client, result, req.query.vendor_type);
@@ -430,6 +433,42 @@ const getNonPoBillTaskData = async (client, tokenData) => {
     console.error("getNonPoBillTaskData ERROR:", error);
     throw error;
   }
+};
+
+/**
+ * Dispatch documents waiting for an HSL reply:
+ *   icl                - Inspection Call Letter uploaded by the vendor -> PO's Dealing Officer
+ *   dispatch clearance - Dispatch Clearance uploaded by the vendor   -> Design Officer the vendor selected
+ *   qr                 - QR / Bar code request (status REQUESTED)     -> PO's Dealing Officer
+ * ICL / Dispatch Clearance stay pending while the latest row of the PO is the vendor's.
+ */
+const getDispatchTaskData = async (client, tokenData) => {
+  const query = `
+    WITH icl AS (
+      SELECT DISTINCT ON (purchasing_doc_no) * FROM inspection_call_letter
+       ORDER BY purchasing_doc_no, created_at DESC, id DESC
+    ), dc AS (
+      SELECT DISTINCT ON (purchasing_doc_no) * FROM inspection_release_note
+       ORDER BY purchasing_doc_no, created_at DESC, id DESC
+    ), qr AS (
+      SELECT DISTINCT ON (reference_no) * FROM dispatch_qr
+       ORDER BY reference_no, created_at DESC, id DESC
+    )
+    SELECT icl.action_type AS doc_no, icl.purchasing_doc_no, icl.created_at, $2 AS status,
+           icl.created_by_id AS action_by, 'icl' AS doc_type, true AS "isDO"
+      FROM icl JOIN ekko ON ekko.ebeln = icl.purchasing_doc_no
+     WHERE icl.updated_by = 'VENDOR' AND ekko.ernam = $1
+    UNION ALL
+    SELECT dc.action_type, dc.purchasing_doc_no, dc.created_at, $2,
+           dc.created_by_id, 'dispatch clearance', ekko.ernam = $1
+      FROM dc LEFT JOIN ekko ON ekko.ebeln = dc.purchasing_doc_no
+     WHERE dc.updated_by = 'VENDOR' AND dc.action_to = $1
+    UNION ALL
+    SELECT qr.reference_no, qr.purchasing_doc_no, qr.created_at, qr.status,
+           qr.created_by_id, 'qr', true
+      FROM qr JOIN ekko ON ekko.ebeln = qr.purchasing_doc_no
+     WHERE qr.status = $3 AND ekko.ernam = $1`;
+  return poolQuery({ client, query, values: [tokenData.vendor_code, SUBMITTED, QR_STATUS_REQUESTED] });
 };
 
 module.exports = { taskController }
