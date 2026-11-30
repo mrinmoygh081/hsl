@@ -219,27 +219,62 @@ const inspectionCallLetter = async (req, res) => {
   }
 };
 
+
 const List = async (req, res) => {
   try {
-    if (!req.query.poNo) {
+    const { poNo, from_date, to_date } = req.query;
+
+    if (!poNo) {
       return resSend(res, false, 400, "Please send poNo", null, "");
     }
 
-    const insp_call_query = `SELECT call_ltr.*
-            FROM   inspection_call_letter AS call_ltr
-            WHERE  ( 1 = 1
-                     AND purchasing_doc_no = $1 )`;
+    if (!from_date || !to_date) {
+      return resSend(
+        res,
+        false,
+        400,
+        "Please send from_date and to_date",
+        null,
+        ""
+      );
+    }
+
+    const insp_call_query = `
+      SELECT call_ltr.*
+      FROM inspection_call_letter AS call_ltr
+      WHERE purchasing_doc_no = $1
+        AND from_date >= $2
+        AND to_date <= $3
+      ORDER BY created_at DESC
+    `;
+
     const result = await query({
       query: insp_call_query,
-      values: [req.query.poNo],
+      values: [poNo, from_date, to_date],
     });
 
-    resSend(res, true, 200, "Inspection call letter fetched", result.rows, "");
+    return resSend(
+      res,
+      true,
+      200,
+      "Inspection call letter fetched",
+      result.rows,
+      ""
+    );
+
   } catch (err) {
     console.error("data not fetched", err);
-    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, "");
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SOMTHING_WENT_WRONG,
+      null,
+      ""
+    );
   }
 };
+
 
 /** Latest dispatch clearance of the PO (To-Be 6.7). GET /po/inspectionCallLetter/clearance?poNo= */
 const dispatchClearance = async (req, res) => {
