@@ -16,6 +16,7 @@ const {
   processInvoiceWithPenalty,
   getPoGrns,
   getBtnDeductionDefaults,
+  getBtnLdCalculation,
   getBtnDeductions,
   setBtnPaymentMode,
   financeActionBtn,
@@ -77,6 +78,7 @@ router.get("/grns", verifyAccessToken, getPoGrns);
 
 // DO statutory deductions (To-Be 6.15)
 router.get("/deductionDefaults", verifyAccessToken, getBtnDeductionDefaults);
+router.get("/ldCalculation", verifyAccessToken, getBtnLdCalculation);
 router.get("/deductions", verifyAccessToken, getBtnDeductions);
 
 // Finance Officer: process the bill or return it to the Dealing Officer with observations

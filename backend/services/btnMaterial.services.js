@@ -218,6 +218,7 @@ const materialBtnForwordToFinacePayload = (payload) => {
       btn_num: payload.btn_num,
       contractual_ld: payload.contractual_ld,
       ld_amount: payload.ld_amount,
+      ld_details: payload.ld_details || null,
       drg_penalty: payload.drg_penalty,
       qap_penalty: payload.qap_penalty,
       ilms_penalty: payload.ilms_penalty,

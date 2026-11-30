@@ -19,11 +19,11 @@ import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
 import { PAYMENT_STATUS } from "../constants/BTNContants";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 
-// Material bill finance flow: Nodal Officer assigns a Dealing Finance Officer (or processes himself);
-// the Dealing FO processes the bill or returns it to the DO with observations.
+// Material bill finance flow: the Nodal Officer assigns a Dealing Finance Officer or processes the bill himself;
+// processing (statutory deductions, submit to SAP / return to DO) happens on the bill page.
 const MATERIAL_BILL = "hybrid-bill-material";
 const NODAL_STATUSES = ["SUBMITTED_BY_DO", "SUBMITTED_BY_CAUTHORITY"];
-const FO_STATUS = "RECEIVED";
+const FINANCE_PROCESS_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED"];
 
 const Checklist = () => {
   const { id } = useParams();
@@ -36,8 +36,6 @@ const Checklist = () => {
   const [isAssignPopup, setIsAssignPopup] = useState(false);
   const [empOption, setEmpOption] = useState([]);
   const [financeEmpOption, setFinanceEmpOption] = useState([]);
-  const [financeAction, setFinanceAction] = useState(null); // { btn_num, action }
-  const [financeRemarks, setFinanceRemarks] = useState("");
   const [assign, setAssign] = useState({
     purchasing_doc_no: id,
     assign_to_fi: null,
@@ -119,23 +117,6 @@ const Checklist = () => {
       if (res?.status) setFinanceEmpOption((res.data || []).map((item) => ({ value: item.usercode, label: `${item.empname} (${item.usercode})${item.role ? ` - ${item.role}` : ""}` })));
     } catch (error) {
       console.error("Error fetching finance employees:", error);
-    }
-  };
-
-  const submitFinanceAction = async () => {
-    if (financeAction?.action === "RETURN" && !financeRemarks.trim()) return toast.warn("Please enter the observations.");
-    try {
-      const res = await apiCallBack("POST", "po/btn/financeAction", { btn_num: financeAction.btn_num, purchasing_doc_no: id, action: financeAction.action, remarks: financeRemarks }, token);
-      if (res?.status) {
-        toast.success(res.message);
-        setFinanceAction(null);
-        setFinanceRemarks("");
-        getData();
-      } else {
-        toast.warn(res?.message);
-      }
-    } catch (error) {
-      console.error("Error in finance action:", error);
     }
   };
 
@@ -247,11 +228,11 @@ const Checklist = () => {
     return isAssignedToMe;
   };
 
-  // Dealing Finance Officer (or Nodal processing himself): PROCESS / RETURN on a material bill
+  // Material bill pending with this Finance user (Nodal Officer directly, or the Dealing FO): open it to process
   const shouldShowFinanceActions = (items) => {
     if (!items?.length || user?.department_id !== 15) return false;
     const lastItem = getLastItem(items);
-    return lastItem?.btn_type === MATERIAL_BILL && lastItem?.status === FO_STATUS && String(lastItem?.assign_to) === String(user?.vendor_code);
+    return lastItem?.btn_type === MATERIAL_BILL && FINANCE_PROCESS_STATUSES.includes(lastItem?.status) && String(lastItem?.assign_to) === String(user?.vendor_code);
   };
 
   // BTN Number click handler — items array lega ab
@@ -530,14 +511,12 @@ const Checklist = () => {
                                               )}
 
                                               {showFinanceActions && (
-                                                <>
-                                                  <button className="btn fw-bold btn-sm btn-success m-1" onClick={() => setFinanceAction({ btn_num: firstItem?.btn_num, action: "APPROVE" })}>
-                                                    PROCESS
-                                                  </button>
-                                                  <button className="btn fw-bold btn-sm btn-danger m-1" onClick={() => setFinanceAction({ btn_num: firstItem?.btn_num, action: "RETURN" })}>
-                                                    RETURN TO DO
-                                                  </button>
-                                                </>
+                                                <button
+                                                  className="btn fw-bold btn-sm btn-success m-1"
+                                                  onClick={() => navigate(`/checklist/hybrid-bill-material/edit/${id}`, { state: firstItem?.btn_num })}
+                                                >
+                                                  PROCESS
+                                                </button>
                                               )}
 
                                               {/* ✅ ACTION button — last row assign_to === logged in vendor_code */}
@@ -693,42 +672,12 @@ const Checklist = () => {
                                       </div>
                                     </div>
                                     <div className="col-12">
-                                      <div className="mb-3 d-flex justify-content-between">
+                                      <div className="mb-3">
                                         <DynamicButton label="ASSIGN" onClick={assignSDBGByFinance} className="btn fw-bold btn-primary" />
-                                        {assign?.btn_type === MATERIAL_BILL && (
-                                          <button type="button" className="btn fw-bold btn-light-primary" onClick={() => setAssign({ ...assign, assign_to_fi: user?.vendor_code })}>
-                                            PROCESS MYSELF
-                                          </button>
-                                        )}
                                       </div>
                                     </div>
                                   </div>
                                 </form>
-                              </div>
-                            </div>
-                          )}
-
-                          {financeAction && (
-                            <div className="popup active">
-                              <div className="card card-xxl-stretch mb-5 mb-xxl-8">
-                                <div className="card-header border-0 pt-5">
-                                  <h3 className="card-title align-items-start flex-column">
-                                    <span className="card-label fw-bold fs-3 mb-1">
-                                      {financeAction.action === "RETURN" ? "RETURN TO DEALING OFFICER" : "PROCESS BILL"} - BTN {financeAction.btn_num}
-                                    </span>
-                                  </h3>
-                                  <button className="btn fw-bold btn-danger" onClick={() => setFinanceAction(null)}>
-                                    Close
-                                  </button>
-                                </div>
-                                <div className="mb-3">
-                                  <label className="form-label">
-                                    {financeAction.action === "RETURN" ? "Observations" : "Remarks"}
-                                    {financeAction.action === "RETURN" && <span className="mandatorystart"> *</span>}
-                                  </label>
-                                  <textarea rows="4" className="form-control" value={financeRemarks} onChange={(e) => setFinanceRemarks(e.target.value)} />
-                                </div>
-                                <DynamicButton label="SUBMIT" onClick={submitFinanceAction} className="btn fw-bold btn-primary" />
                               </div>
                             </div>
                           )}

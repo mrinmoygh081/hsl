@@ -192,7 +192,7 @@ const msegPayload = async (payload) => {
     // XMACC: obj.XMACC || null,
     // VGART_MKPF: obj.VGART_MKPF || null,
     BUDAT_MKPF: formatDate(obj.BUDAT_MKPF), // date
-    // CPUDT_MKPF: formatDate(obj.CPUDT_MKPF), // date
+    CPUDT_MKPF: formatDate(obj.CPUDT_MKPF), // date - GRN document date, LD basis of material bills
     CPUTM_MKPF: formatTime(obj.CPUTM_MKPF), // time
     USNAM_MKPF: obj.USNAM_MKPF || null,
     XBLNR_MKPF: obj.XBLNR_MKPF || null,

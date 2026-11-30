@@ -53,3 +53,7 @@ COMMIT;
 -- 2026-11-30: SAP invoice no. on the GRN header (mkpf.bktxt) for the GRN picker. TEST DATA ONLY.
 UPDATE mkpf SET bktxt = 'TST-INV-001' WHERE mblnr = '5100000001' AND mjahr = 2026 AND bktxt IS DISTINCT FROM 'TST-INV-001';
 UPDATE mkpf SET bktxt = 'TST-INV-002' WHERE mblnr IN ('5100000002', '5100000003') AND mjahr = 2026 AND bktxt IS DISTINCT FROM 'TST-INV-002';
+
+-- GRN document date (LD basis) on the test GRN lines. Needs 2026-11-30_ld_calculation.sql (cpudt_mkpf as date).
+UPDATE mseg SET cpudt_mkpf = budat_mkpf
+ WHERE mblnr IN ('5100000001','5100000002','5100000003','5100000004','5100000013','5100000014') AND cpudt_mkpf IS NULL;

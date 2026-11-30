@@ -45,9 +45,13 @@ const GrnSelect = ({ poNo, token, invoiceNo, btnNum, value = [], onChange, isDis
 
   // Pre-select GRNs carrying the same invoice no. (once per invoice no., only when nothing is chosen yet)
   useEffect(() => {
+    console.log("inv", invoiceNo);
+    console.log("grns", grns);
+    console.log("preselectedFor", preselectedFor);
     if (!invoiceNo || !grns.length || preselectedFor.current === invoiceNo) return;
     preselectedFor.current = invoiceNo;
     const matches = grns.filter((g) => g.matches_invoice);
+    console.log("matches", matches);
     if (matches.length && !(value || []).length) onChange(matches);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grns, invoiceNo]);

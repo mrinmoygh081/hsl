@@ -228,8 +228,7 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
 
     // ===================== VALIDATIONS =====================
     if (!doForm?.is_reforward && !doForm?.assign_to) return toast.warn("Please choose the Finance Nodal Officer.");
-    if (!doForm?.ld_ge_date) return toast.warn("Please select gate entry date.");
-    if (!doForm?.contractual_ld) return toast.warn("Please select contractual delivery date.");
+    // LD dates come from SAP (PO line EINDT / GRN document date) and are recalculated by the server
     if (!doForm?.max_ld || doForm?.max_ld === "select") return toast.warn("Please select Max LD.");
     if (!doForm?.max_penalty || doForm?.max_penalty === "select") return toast.warn("Please select Max Penalty.");
     if (!doForm?.o_ret_per) return toast.warn("Please fill retention percentage.");
@@ -265,8 +264,6 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
       total_deduction: doForm.total_deduction || 0,
       net_payable_amount: doForm.net_payable_amount || 0,
       remarks: doForm.remarks || "",
-      // To-Be 6.15 statutory deductions
-      deductions: Array.isArray(doForm.deductions) ? doForm.deductions : [],
       // GRNs selected by the DO (simple bills)
       ...(Array.isArray(doForm.grn_nos) ? { grn_nos: doForm.grn_nos } : {}),
 

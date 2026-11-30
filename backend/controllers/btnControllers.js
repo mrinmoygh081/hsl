@@ -3,12 +3,43 @@
 const { getQuery, poolClient, poolQuery } = require("../config/pgDbConfig");
 const path = require("path");
 const { makeHttpRequest } = require("../config/sapServerConfig");
-const { INSERT, USER_TYPE_VENDOR, UPDATE, MID_SDBG, MID_ILMS, MID_QAP, MID_DRAWING, USER_TYPE_HSL_FINANCE, ACTION_DD, ACTION_IB, INVOICE_ENTRY_MANUAL, INVOICE_ENTRY_EXTRACT, PAYMENT_MODE_REGULAR, PAYMENT_MODE_TREDS, BILL_MODE_SIMPLE, BILL_MODE_ADVANCE, ASSIGNER, FINANCE_ACTION_APPROVE, FINANCE_ACTION_RETURN } = require("../lib/constant");
-const { BTN_RETURN_DO, BTN_FORWORD_FINANCE, BTN_UPLOAD_CHECKLIST, BTN_ASSIGN_TO_STAFF, BTN_REJECT, BTN_SUBMITTED_ON_BEHALF, BTN_FINANCE_APPROVED, BTN_REFORWARDED_FINANCE } = require("../lib/event");
+const {
+  INSERT,
+  USER_TYPE_VENDOR,
+  UPDATE,
+  MID_SDBG,
+  MID_ILMS,
+  MID_QAP,
+  MID_DRAWING,
+  USER_TYPE_HSL_FINANCE,
+  ACTION_DD,
+  ACTION_IB,
+  INVOICE_ENTRY_MANUAL,
+  INVOICE_ENTRY_EXTRACT,
+  PAYMENT_MODE_REGULAR,
+  PAYMENT_MODE_TREDS,
+  BILL_MODE_SIMPLE,
+  BILL_MODE_ADVANCE,
+  ASSIGNER,
+  FINANCE_ACTION_APPROVE,
+  FINANCE_ACTION_RETURN,
+} = require("../lib/constant");
+const {
+  BTN_RETURN_DO,
+  BTN_FORWORD_FINANCE,
+  BTN_UPLOAD_CHECKLIST,
+  BTN_ASSIGN_TO_STAFF,
+  BTN_REJECT,
+  BTN_SUBMITTED_ON_BEHALF,
+  BTN_FINANCE_APPROVED,
+  BTN_REFORWARDED_FINANCE,
+} = require("../lib/event");
 const { resolveSubmitter, notifyOnBehalf, isDealingOfficer } = require("../services/onBehalf.services");
 const { notifyPoUsers } = require("../services/poMail.services");
 const { getSelectedGrns, listPoGrns, toStoredGrns, isGrnValueMatched, parseGrnNos } = require("../services/grnSelection.services");
 const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions } = require("../services/btnDeduction.services");
+const { postBillToZfbc, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
+const { calculateMaterialLd } = require("../services/ldCalculation.services");
 const { resSend } = require("../lib/resSend");
 const fs = require("fs/promises");
 const {
@@ -71,14 +102,7 @@ const { processExtractedInvoice } = require("../services/invoice/invoiceProcessi
 const fetchBTNByNum = async (req, res) => {
   const { id, btn_num } = req.query;
   if (!id || !btn_num) {
-    return resSend(
-      res,
-      false,
-      200,
-      "PO number or BTN number is missing, please refresh and retry!",
-      null,
-      null,
-    );
+    return resSend(res, false, 200, "PO number or BTN number is missing, please refresh and retry!", null, null);
   }
 
   // Gate entry invoice date when the invoice no. is on a gate entry, else the date entered on the bill
@@ -112,14 +136,7 @@ const fetchBTNByNum = async (req, res) => {
 const fetchBTNByNumForDO = async (req, res) => {
   const { btn_num } = req.query;
   if (!btn_num) {
-    return resSend(
-      res,
-      false,
-      200,
-      "BTN number is missing, please refresh and retry!",
-      null,
-      null,
-    );
+    return resSend(res, false, 200, "BTN number is missing, please refresh and retry!", null, null);
   }
 
   let btnDOQ = `SELECT * FROM ${BTN_MATERIAL_DO} WHERE btn_num = $1`;
@@ -217,14 +234,7 @@ const getBTNData = async (req, res) => {
     resSend(res, true, 200, "Succesfully fetched all data!", obj, null);
   } catch (error) {
     console.error(error);
-    resSend(
-      res,
-      false,
-      200,
-      "Something went wrong when fetching the dates!",
-      null,
-      null,
-    );
+    resSend(res, false, 200, "Something went wrong when fetching the dates!", null, null);
   }
 };
 
@@ -290,14 +300,7 @@ const fetchBTNList = async (req, res) => {
   try {
     const { id } = req.query;
     if (!id) {
-      return resSend(
-        res,
-        false,
-        200,
-        "PO number is missing, please refresh and retry!",
-        null,
-        null,
-      );
+      return resSend(res, false, 200, "PO number is missing, please refresh and retry!", null, null);
     }
 
     let btn_list_q = `SELECT 
@@ -351,14 +354,7 @@ const fetchBTNList = async (req, res) => {
       values: [id],
     });
     if (btn_list.length > 0) {
-      return resSend(
-        res,
-        true,
-        200,
-        "BTN list has been fetched succesfully!",
-        btn_list,
-        null,
-      );
+      return resSend(res, true, 200, "BTN list has been fetched succesfully!", btn_list, null);
     } else {
       return resSend(res, true, 200, "No btn found", btn_list, null);
     }
@@ -437,19 +433,9 @@ const submitBTN = async (req, res) => {
     const ownerTokenData = { ...tokenData, vendor_code: submitter.vendorCode };
 
     // 3. INITIAL VALIDATION
-    const initialPayload = materialBtnInitialPayload(
-      { ...req.body, status: SUBMITTED_BY_VENDOR },
-      ownerTokenData,
-    );
+    const initialPayload = materialBtnInitialPayload({ ...req.body, status: SUBMITTED_BY_VENDOR }, ownerTokenData);
     if (!initialPayload.success) {
-      return resSend(
-        res,
-        false,
-        200,
-        Message.INVALID_PAYLOAD,
-        {},
-        initialPayload.errors,
-      );
+      return resSend(res, false, 200, Message.INVALID_PAYLOAD, {}, initialPayload.errors);
     }
 
     await client.query("BEGIN");
@@ -458,14 +444,7 @@ const submitBTN = async (req, res) => {
     const liveBtn = await findLiveBtnByVendorInvoice(client, invoice_no, submitter.vendorCode);
     if (liveBtn) {
       await client.query("ROLLBACK");
-      return resSend(
-        res,
-        false,
-        200,
-        `Invoice number ${invoice_no} is already used in BTN ${liveBtn.btn_num} (PO ${liveBtn.purchasing_doc_no}).`,
-        null,
-        null,
-      );
+      return resSend(res, false, 200, `Invoice number ${invoice_no} is already used in BTN ${liveBtn.btn_num} (PO ${liveBtn.purchasing_doc_no}).`, null, null);
     }
 
     // 5. ADVANCE: selected GRNs (may span gate entries) and GRN total must equal the invoice basic value.
@@ -492,10 +471,7 @@ const submitBTN = async (req, res) => {
     // INVOICE DATE CONVERT TO EPOCH TIME
     const inv_date = new Date(invoice_date).getTime();
     // 4. CALCULATIONS
-    let net_claim_amount =
-      parseFloat(invoice_value) +
-      parseFloat(debit_note) -
-      parseFloat(credit_note);
+    let net_claim_amount = parseFloat(invoice_value) + parseFloat(debit_note) - parseFloat(credit_note);
     net_claim_amount = net_claim_amount.toFixed(4);
 
     const totalGST = parseFloat(cgst) + parseFloat(sgst) + parseFloat(igst);
@@ -560,11 +536,7 @@ const submitBTN = async (req, res) => {
       ...materialBtnFinalPayload(payload, tokenData),
       updated_by: submitter.onBehalf ? "HSL" : "VENDOR",
     };
-    const { q, val } = generateQuery(
-      INSERT,
-      BTN_MATERIAL,
-      materialBtnFinalPayloadData,
-    );
+    const { q, val } = generateQuery(INSERT, BTN_MATERIAL, materialBtnFinalPayloadData);
 
     // 7. EXECUTE DATABASE WRITES
     await poolQuery({ client, query: q, values: val });
@@ -617,14 +589,7 @@ const submitBTN = async (req, res) => {
     // Post-commit actions (emails, responses)
     handelMail(tokenData, { ...payload, status: SUBMITTED });
     if (submitter.onBehalf) notifyOnBehalf(BTN_SUBMITTED_ON_BEHALF, purchasing_doc_no, payload);
-    return resSend(
-      res,
-      true,
-      200,
-      `BTN ${btn_num} is generated and saved successfully!`,
-      null,
-      null,
-    );
+    return resSend(res, true, 200, `BTN ${btn_num} is generated and saved successfully!`, null, null);
   } catch (error) {
     console.error("[ERROR] submitBTN", error);
     if (client) await client.query("ROLLBACK"); // Safety net for unexpected code crashes
@@ -660,20 +625,10 @@ const submitBTN22 = async (req, res) => {
     const declaration2 = "Whether HSN code, GSTIN, Tax rate is as per PO";
 
     // 1. INITIAL VALIDATION (Before DB connection even opens)
-    const initialPayload = materialBtnInitialPayload(
-      { ...req.body, status: SUBMITTED_BY_VENDOR },
-      tokenData,
-    );
+    const initialPayload = materialBtnInitialPayload({ ...req.body, status: SUBMITTED_BY_VENDOR }, tokenData);
     console.log(101, initialPayload); //gst amount details need to be there only
     if (!initialPayload.success) {
-      return resSend(
-        res,
-        false,
-        200,
-        Message.INVALID_PAYLOAD,
-        {},
-        initialPayload.errors,
-      );
+      return resSend(res, false, 200, Message.INVALID_PAYLOAD, {}, initialPayload.errors);
     }
 
     // 2. START MANUAL TRANSACTION
@@ -681,26 +636,11 @@ const submitBTN22 = async (req, res) => {
     await client.query("BEGIN");
 
     // 3. CHECK INVOICE
-    let check_invoice = await checkInvoice(
-      client,
-      invoice_no,
-      purchasing_doc_no,
-    );
+    let check_invoice = await checkInvoice(client, invoice_no, purchasing_doc_no);
 
-    if (
-      checkTypeArr(check_invoice) &&
-      check_invoice.length > 0 &&
-      check_invoice[0].status !== REJECTED
-    ) {
+    if (checkTypeArr(check_invoice) && check_invoice.length > 0 && check_invoice[0].status !== REJECTED) {
       await client.query("ROLLBACK"); // <-- Crucial: Rollback before early return!
-      return resSend(
-        res,
-        false,
-        200,
-        "BTN is already created under the invoice number.",
-        null,
-        null,
-      );
+      return resSend(res, false, 200, "BTN is already created under the invoice number.", null, null);
     }
 
     let resICGRN = await getGRNICGRNsValue(client, {
@@ -709,14 +649,7 @@ const submitBTN22 = async (req, res) => {
     });
     if (!resICGRN) {
       await client.query("ROLLBACK"); // <-- Crucial: Rollback before early return!
-      return resSend(
-        res,
-        false,
-        200,
-        `Invoice number is not valid!`,
-        null,
-        null,
-      );
+      return resSend(res, false, 200, `Invoice number is not valid!`, null, null);
     }
     console.log(112, resICGRN);
     console.log(103, invoice_date);
@@ -728,10 +661,7 @@ const submitBTN22 = async (req, res) => {
     // INVOICE DATE CONVERT TO EPOCH TIME
     const inv_date = new Date(invoice_date).getTime();
     // 4. CALCULATIONS
-    let net_claim_amount =
-      parseFloat(invoice_value) +
-      parseFloat(debit_note) -
-      parseFloat(credit_note);
+    let net_claim_amount = parseFloat(invoice_value) + parseFloat(debit_note) - parseFloat(credit_note);
     net_claim_amount = net_claim_amount.toFixed(4);
 
     const totalGST = parseFloat(cgst) + parseFloat(sgst) + parseFloat(igst);
@@ -798,18 +728,11 @@ const submitBTN22 = async (req, res) => {
       payable_amt,
       created_at: getEpochTime(),
     };
-    const materialBtnFinalPayloadData = materialBtnFinalPayload(
-      payload,
-      tokenData,
-    );
+    const materialBtnFinalPayloadData = materialBtnFinalPayload(payload, tokenData);
 
     console.log(120, payload);
 
-    const { q, val } = generateQuery(
-      INSERT,
-      BTN_MATERIAL,
-      materialBtnFinalPayloadData,
-    );
+    const { q, val } = generateQuery(INSERT, BTN_MATERIAL, materialBtnFinalPayloadData);
 
     // 7. EXECUTE DATABASE WRITES
     await poolQuery({ client, query: q, values: val });
@@ -821,11 +744,7 @@ const submitBTN22 = async (req, res) => {
     };
     await addToBTNList(btnListTablePayload, SUBMITTED_BY_VENDOR, client);
 
-    await updateInvoiceDate(
-      client,
-      { inv_date: invoice_date },
-      { ...resICGRN, purchasing_doc_no, invoice_no },
-    );
+    await updateInvoiceDate(client, { inv_date: invoice_date }, { ...resICGRN, purchasing_doc_no, invoice_no });
 
     // 8. HANDLE ASSOCIATED POs (Using sequential loop to prevent connection errors)
     if (associated_po && associated_po !== "") {
@@ -835,16 +754,8 @@ const submitBTN22 = async (req, res) => {
           if (item && item?.a_po !== "") {
             payload.purchasing_doc_no = item.a_po;
 
-            await addToBTNList(
-              { ...payload, assign_to: doDetails[0]?.u_id },
-              SUBMITTED_BY_VENDOR,
-              client,
-            );
-            const associatePoQuery = generateQuery(
-              INSERT,
-              BTN_MATERIAL,
-              payload,
-            );
+            await addToBTNList({ ...payload, assign_to: doDetails[0]?.u_id }, SUBMITTED_BY_VENDOR, client);
+            const associatePoQuery = generateQuery(INSERT, BTN_MATERIAL, payload);
             await poolQuery({
               client,
               query: associatePoQuery.q,
@@ -862,14 +773,7 @@ const submitBTN22 = async (req, res) => {
 
     // Post-commit actions (emails, responses)
     handelMail(tokenData, { ...payload, status: SUBMITTED });
-    return resSend(
-      res,
-      true,
-      200,
-      `BTN ${btn_num} is generated and saved successfully!`,
-      null,
-      null,
-    );
+    return resSend(res, true, 200, `BTN ${btn_num} is generated and saved successfully!`, null, null);
   } catch (error) {
     console.error("[ERROR] submitBTN", error);
     if (client) await client.query("ROLLBACK"); // Safety net for unexpected code crashes
@@ -883,45 +787,16 @@ const submitBTNByDO = async (req, res) => {
   console.log(4455);
   let client;
   try {
-    const {
-      btn_num,
-      purchasing_doc_no,
-      net_payable_amount,
-      assign_to,
-      status,
-    } = req.body;
+    const { btn_num, purchasing_doc_no, net_payable_amount, assign_to, status } = req.body;
     const tokenData = req.tokenData;
 
     // 1. FAIL-FAST VALIDATIONS
     if (!btn_num || typeof btn_num !== "string") {
-      return resSend(
-        res,
-        false,
-        200,
-        "BTN number is missing!",
-        "No BTN number",
-        null,
-      );
+      return resSend(res, false, 200, "BTN number is missing!", "No BTN number", null);
     }
 
-    if (
-      status !== REJECTED &&
-      (!net_payable_amount || Number(net_payable_amount) <= 0)
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Net payable is missing or invalid.",
-        null,
-        null,
-      );
-    }
-
-    // To-Be 6.15 statutory deductions (material bills)
-    const deductionCheck = validateDeductions(req.body.deductions);
-    if (status !== REJECTED && !deductionCheck.success) {
-      return resSend(res, false, 200, deductionCheck.message, null, null);
+    if (status !== REJECTED && (!net_payable_amount || Number(net_payable_amount) <= 0)) {
+      return resSend(res, false, 200, "Net payable is missing or invalid.", null, null);
     }
 
     // Initialize base payload
@@ -947,14 +822,7 @@ const submitBTNByDO = async (req, res) => {
     console.log(22, btnCurrentStatus);
     if (btnCurrentStatus.isInvalid) {
       await client.query("ROLLBACK"); // Prevent dangling transaction transaction leaks
-      return resSend(
-        res,
-        false,
-        200,
-        `BTN ${btn_num} ${btnCurrentStatus.message}`,
-        btn_num,
-        null,
-      );
+      return resSend(res, false, 200, `BTN ${btn_num} ${btnCurrentStatus.message}`, btn_num, null);
     }
 
     // 4. HANDLE REJECTED STATUS BRANCH
@@ -975,10 +843,7 @@ const submitBTNByDO = async (req, res) => {
     }
 
     // 5. HANDLE SUBMIT/APPROVE FLOW (Non-Rejected)
-    const btnListTableData = await fetchBTNListByPOAndBTNNum(
-      btn_num,
-      purchasing_doc_no,
-    );
+    const btnListTableData = await fetchBTNListByPOAndBTNNum(btn_num, purchasing_doc_no);
     console.log(15, btnListTableData);
     if (!btnListTableData?.status) {
       await client.query("ROLLBACK");
@@ -995,6 +860,7 @@ const submitBTNByDO = async (req, res) => {
         values: [btn_num, purchasing_doc_no],
       })
     )[0];
+    let billGrnNos = btnRow ? parseGrnNos(btnRow.grn_nos) : [];
     if (btnRow && checkTypeArr(req.body.grn_nos)) {
       const selected = await getSelectedGrns(client, purchasing_doc_no, req.body.grn_nos, btn_num);
       if (!selected.success) {
@@ -1005,6 +871,7 @@ const submitBTNByDO = async (req, res) => {
         await client.query("ROLLBACK");
         return resSend(res, false, 200, `Invoice value (${btnRow.invoice_value}) does not match the selected GRN value (${selected.data.total_price}).`, null, null);
       }
+      billGrnNos = selected.data.grns.map((g) => String(g.grn_no));
       await updateMaterialBtn(client, btn_num, {
         grn_nos: toStoredGrns(selected.data.grns),
         gate_entry_no: selected.data.gate_entry_no,
@@ -1013,6 +880,20 @@ const submitBTNByDO = async (req, res) => {
     } else if (btnRow && !parseGrnNos(btnRow.grn_nos).length) {
       await client.query("ROLLBACK");
       return resSend(res, false, 200, "Please select the GRNs against this invoice.", null, null);
+    }
+
+    // 5a-2. LD per GRN line from SAP dates (PO line EINDT vs GRN document date); the DO cannot change the
+    //       contractual date, so LD fields always come from the server calculation.
+    if (btnRow) {
+      const ld = await calculateMaterialLd(client, purchasing_doc_no, billGrnNos, payload.max_ld);
+      if (Math.abs(Number(payload.ld_amount || 0) - ld.total) > 1) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, `LD amount has changed to ${ld.total}. Please refresh the page and check the LD again.`, null, null);
+      }
+      payload.ld_amount = ld.total;
+      payload.contractual_ld = ld.contractual_ld;
+      payload.ld_ge_date = ld.ld_ge_date;
+      payload.ld_details = JSON.stringify(ld.lines);
     }
 
     // 5b. ROUTING: first forward goes to the chosen Finance Nodal Officer; after a return with observations
@@ -1036,7 +917,7 @@ const submitBTNByDO = async (req, res) => {
     payload.net_claim_amount = btnListPayload?.net_claim_amount;
     payload.btn_type = btnListPayload?.btn_type;
     payload.net_payable_amount = net_payable_amount;
-    payload.ld_ge_date = convertToEpoch(new Date(payload.ld_ge_date));
+    payload.ld_ge_date = payload.ld_ge_date ? convertToEpoch(new Date(payload.ld_ge_date)) : null;
     console.log(450, payload);
 
     // SAVE DATA ONE BY ONE BECAUSE OF TRANSITION QUERY
@@ -1047,28 +928,19 @@ const submitBTNByDO = async (req, res) => {
         ...payload,
         assign_by: tokenData.vendor_code,
       });
-      const assignQuery = await generateInsertUpdateQuery(
-        btnAssignPayload,
-        BTN_ASSIGN,
-        ["btn_num", "purchasing_doc_no"],
-      );
+      const assignQuery = await generateInsertUpdateQuery(btnAssignPayload, BTN_ASSIGN, ["btn_num", "purchasing_doc_no"]);
       await poolQuery({ client, query: assignQuery.q, values: assignQuery.val });
     }
     console.log(5555555);
     /** btn_do table inserted */
     const btnDoPayload = materialBtnForwordToFinacePayload({ ...payload });
-    const btnDoQuery = await generateInsertUpdateQuery(
-      btnDoPayload,
-      BTN_MATERIAL_DO,
-      ["btn_num", "purchasing_doc_no"],
-    );
+    const btnDoQuery = await generateInsertUpdateQuery(btnDoPayload, BTN_MATERIAL_DO, ["btn_num", "purchasing_doc_no"]);
 
     console.log(3333333);
 
     await poolQuery({ client, query: btnDoQuery.q, values: btnDoQuery.val });
 
-    /** btn_deduction rows (6.15) */
-    await saveDeductions(client, { btn_num, purchasing_doc_no, created_by: tokenData.vendor_code }, deductionCheck.rows);
+    // Statutory deductions (btn_deduction) are entered by Finance (financeActionBtn), not by the DO.
 
     /** btn_list table inserted */
     await insertUpdateToBTNList(client, payload, nextStatus);
@@ -1103,14 +975,7 @@ const submitBTNByDO = async (req, res) => {
   } catch (error) {
     console.error("[ERROR] submitBTNByDO:", error);
     if (client) await client.query("ROLLBACK");
-    return resSend(
-      res,
-      false,
-      500,
-      Message.SOMTHING_WENT_WRONG,
-      error.message,
-      null,
-    );
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, error.message, null);
   } finally {
     if (client) client.release();
   }
@@ -1202,11 +1067,7 @@ async function btnSaveToSap(btnPayload, tokenData) {
     const postUrl = `${sapBaseUrl}/sap/bc/zobps_out_api`;
     console.log("btnPayload", postUrl, btn_payload);
     const postResponse = await makeHttpRequest(postUrl, "POST", btn_payload);
-    if (
-      postResponse.statusCode &&
-      postResponse.statusCode >= 200 &&
-      postResponse.statusCode <= 226
-    ) {
+    if (postResponse.statusCode && postResponse.statusCode >= 200 && postResponse.statusCode <= 226) {
       status = true;
     }
     console.log("POST Response from the server:", postResponse);
@@ -1278,9 +1139,7 @@ async function btnSubmitByDo(btnPayload, tokenData) {
       RERNAM: btnDetails[0]?.vendor_name, // REG CREATOR NAME --> VENDOR NUMBER
       STCD3: btnDetails[0]?.stcd3, // VENDOR GSTIN NUMBER
       ZVBNO: btnDetails[0]?.invno, // GATE ENTRY INVOCE NUMBER
-      VEN_BILL_DATE: getYyyyMmDd(
-        new Date(btnDetails[0]?.invoice_date).getTime(),
-      ), // GATE ENTRY INVOICE DATE
+      VEN_BILL_DATE: getYyyyMmDd(new Date(btnDetails[0]?.invoice_date).getTime()), // GATE ENTRY INVOICE DATE
       PERNR: tokenData.vendor_code, // DO ID
       ZBTNO: btnPayload.btn_num, //  BTN NUMBER
       ERDAT: btnPayload.btn_num.substring(0, 8), //getYyyyMmDd(getEpochTime()), // VENDOR BILL SUBMIT DATE
@@ -1476,22 +1335,12 @@ const processInvoiceWithPenalty = async (req, res) => {
     };
 
     // STEP 7: Recheck GST record
-    const gstResult = await verifyGSTRecord(
-      client,
-      invoiceData.gst_no,
-      invoiceData.invoice_date,
-    );
+    const gstResult = await verifyGSTRecord(client, invoiceData.gst_no, invoiceData.invoice_date);
 
     console.log("GST Reverification Result:", gstResult);
 
     // STEP 8: Continue invoice verification with penalty
-    const result = await processExtractedInvoice(
-      client,
-      invoiceData,
-      invoiceData.invoice_date,
-      gstResult,
-      true,
-    );
+    const result = await processExtractedInvoice(client, invoiceData, invoiceData.invoice_date, gstResult, true);
 
     console.log("Final Invoice Processing Result:", result);
 
@@ -1503,11 +1352,7 @@ const processInvoiceWithPenalty = async (req, res) => {
             penalty_confirmed = $3
         WHERE temp_inv_id = $1
       `,
-      [
-        temp_inv_id,
-        result.status,
-        result.success && result.amountDetails?.penaltyPercentage === 12,
-      ],
+      [temp_inv_id, result.status, result.success && result.amountDetails?.penaltyPercentage === 12],
     );
 
     // STEP 10: Commit transaction
@@ -1971,6 +1816,34 @@ const getBtnDeductionDefaults = async (req, res) => {
   }
 };
 
+/**
+ * LD of a material bill per GRN line (contractual date = ekpo.eindt, actual = GRN document date).
+ * GET /po/btn/ldCalculation?poNo=&btn_num=&grn_nos=g1,g2&max_ld=
+ *   grn_nos  GRNs being selected by the DO; without it the bill's saved GRNs are used
+ */
+const getBtnLdCalculation = async (req, res) => {
+  let client;
+  try {
+    const { poNo, btn_num, grn_nos, max_ld } = req.query;
+    if (!poNo) return resSend(res, false, 200, "Please send poNo", null, null);
+    client = await poolClient();
+    let grnNos = String(grn_nos || "")
+      .split(",")
+      .map((g) => g.trim())
+      .filter(Boolean);
+    if (!grnNos.length && btn_num) {
+      const row = (await poolQuery({ client, query: `SELECT grn_nos FROM ${BTN_MATERIAL} WHERE btn_num = $1 AND purchasing_doc_no = $2`, values: [btn_num, poNo] }))[0];
+      grnNos = parseGrnNos(row?.grn_nos);
+    }
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await calculateMaterialLd(client, poNo, grnNos, max_ld), null);
+  } catch (error) {
+    console.error("[ERROR] getBtnLdCalculation", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
 /** Latest btn_list row of a BTN */
 async function getLatestBtnListRow(client, btn_num, purchasing_doc_no) {
   const rows = await poolQuery({
@@ -2003,10 +1876,12 @@ async function isFinanceNodalOfficer(client, userCode) {
 }
 
 /**
- * Dealing Finance Officer (or the Nodal Officer processing it himself) acts on a material bill:
- *   APPROVE - bill processed by Finance
+ * Finance acts on a material bill pending with the caller: the Dealing Finance Officer (status RECEIVED) or the
+ * Finance Nodal Officer directly (status SUBMITTED_BY_DO, assigned to him by the DO).
+ *   APPROVE - statutory deductions + remarks saved, final net payable = DO net payable - statutory deductions,
+ *             bill posted to SAP ZFBC (marked SAP pending while the API is not configured)
  *   RETURN  - returned to the Dealing Officer with observations (remarks mandatory)
- * POST /po/btn/financeAction { btn_num, purchasing_doc_no, action, remarks }
+ * POST /po/btn/financeAction { btn_num, purchasing_doc_no, action, remarks, deductions: [{deduction_type, base_amount, rate, amount, remarks}] }
  */
 const financeActionBtn = async (req, res) => {
   let client;
@@ -2016,21 +1891,80 @@ const financeActionBtn = async (req, res) => {
     if (Number(tokenData.department_id) !== USER_TYPE_HSL_FINANCE) return resSend(res, false, 200, Message.YOU_ARE_UN_AUTHORIZED, null, null);
     if (!btn_num || !purchasing_doc_no) return resSend(res, false, 200, "Please send btn_num and purchasing_doc_no", null, null);
     if (![FINANCE_ACTION_APPROVE, FINANCE_ACTION_RETURN].includes(action)) return resSend(res, false, 200, "Action must be APPROVE or RETURN.", null, null);
-    if (action === FINANCE_ACTION_RETURN && !String(remarks || "").trim()) return resSend(res, false, 200, "Please enter the observations.", null, null);
+    if (!String(remarks || "").trim()) {
+      return resSend(res, false, 200, action === FINANCE_ACTION_RETURN ? "Please enter the observations." : "Please enter the remarks.", null, null);
+    }
+    const isReturn = action === FINANCE_ACTION_RETURN;
+    const deductionCheck = isReturn ? null : validateDeductions(req.body.deductions);
+    if (deductionCheck && !deductionCheck.success) return resSend(res, false, 200, deductionCheck.message, null, null);
 
     client = await poolClient();
     await client.query("BEGIN");
     const latest = await getLatestBtnListRow(client, btn_num, purchasing_doc_no);
-    if (latest?.status !== STATUS_RECEIVED || String(latest?.assign_to) !== String(tokenData.vendor_code)) {
+    const isMine = String(latest?.assign_to) === String(tokenData.vendor_code);
+    const pendingWithMe = isMine && (latest?.status === STATUS_RECEIVED || (latest?.status === SUBMITTED_BY_DO && (await isFinanceNodalOfficer(client, tokenData.vendor_code))));
+    if (!pendingWithMe) {
       await client.query("ROLLBACK");
       return resSend(res, false, 200, "This bill is not pending with you.", null, null);
     }
 
-    const isReturn = action === FINANCE_ACTION_RETURN;
-    const doUser = isReturn
-      ? (await poolQuery({ client, query: `SELECT ernam FROM ekko WHERE ebeln = $1`, values: [purchasing_doc_no] }))[0]?.ernam
-      : null;
+    const doUser = isReturn ? (await poolQuery({ client, query: `SELECT ernam FROM ekko WHERE ebeln = $1`, values: [purchasing_doc_no] }))[0]?.ernam : null;
     const status = isReturn ? RETURN_TO_DO : APPROVED;
+    let listRemarks = remarks;
+    let netPayable = latest.net_payable_amount;
+    let sap = null;
+
+    if (!isReturn) {
+      const doRow = (
+        await poolQuery({
+          client,
+          query: `SELECT net_payable_amount FROM ${BTN_MATERIAL_DO} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+          values: [btn_num, purchasing_doc_no],
+        })
+      )[0];
+      if (!doRow) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, "Dealing Officer entries not found for this bill.", null, null);
+      }
+      const finalNet = Math.round((Number(doRow.net_payable_amount) - deductionCheck.total) * 100) / 100;
+      if (!(finalNet > 0)) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, `Net payable after statutory deductions must be more than 0 (${finalNet}).`, null, null);
+      }
+      await saveDeductions(client, { btn_num, purchasing_doc_no, created_by: tokenData.vendor_code }, deductionCheck.rows);
+
+      sap = await postBillToZfbc(client, {
+        btn_num,
+        purchasing_doc_no,
+        deductions: deductionCheck.rows,
+        statutory_deduction: deductionCheck.total,
+        final_net_payable: finalNet,
+        finance_by: tokenData.vendor_code,
+        remarks,
+      });
+      if (!sap.success) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, sap.message, null, null);
+      }
+
+      const { q, val } = generateQuery(
+        UPDATE,
+        BTN_MATERIAL_DO,
+        {
+          statutory_deduction: String(deductionCheck.total),
+          final_net_payable: String(finalNet),
+          finance_remarks: remarks,
+          finance_by: tokenData.vendor_code,
+          finance_at: getEpochTime(),
+          sap_zfbc_status: sap.status,
+          sap_zfbc_response: sap.response || null,
+        },
+        { btn_num, purchasing_doc_no },
+      );
+      await client.query(q, val);
+      netPayable = finalNet;
+      if (sap.status === SAP_ZFBC_PENDING) listRemarks = `${remarks} [SAP ZFBC pending]`;
+    }
 
     await addToBTNListClient(
       client,
@@ -2038,22 +1972,26 @@ const financeActionBtn = async (req, res) => {
         btn_num,
         purchasing_doc_no,
         net_claim_amount: latest.net_claim_amount,
-        net_payable_amount: latest.net_payable_amount,
+        net_payable_amount: netPayable,
         vendor_code: latest.vendor_code,
         btn_type: latest.btn_type,
         created_at: getEpochTime(),
         assign_by: tokenData.vendor_code,
         assign_to: isReturn ? doUser : tokenData.vendor_code,
-        remarks: remarks || null,
+        remarks: listRemarks,
       },
       status,
     );
     await updateMaterialBtn(client, btn_num, { status });
-    // On APPROVE the bill is ready for SAP; BTN replication to SAP (btnSaveToSap) is still disabled in this codebase.
     await client.query("COMMIT");
 
     notifyPoUsers(isReturn ? BTN_RETURN_DO : BTN_FINANCE_APPROVED, purchasing_doc_no, { btn_num, remarks, status }, isReturn ? "do" : "vendor_and_do");
-    return resSend(res, true, 200, isReturn ? "Bill returned to the Dealing Officer." : "Bill processed by Finance.", null, null);
+    const message = isReturn
+      ? "Bill returned to the Dealing Officer."
+      : sap.status === SAP_ZFBC_PENDING
+        ? "Bill processed by Finance. SAP ZFBC posting is pending (API not configured yet)."
+        : "Bill processed by Finance and posted to SAP.";
+    return resSend(res, true, 200, message, null, null);
   } catch (error) {
     console.error("[ERROR] financeActionBtn", error);
     if (client) await client.query("ROLLBACK");
@@ -2146,51 +2084,25 @@ const getGrnIcgrnByInvoice = async (req, res) => {
     let total_quantity = 0;
     let totalUnitPrice = 0;
     if (!purchasing_doc_no || !invoice_no) {
-      return resSend(
-        res,
-        true,
-        200,
-        "Please send a valid payload!",
-        null,
-        null,
-      );
+      return resSend(res, true, 200, "Please send a valid payload!", null, null);
     }
-    let gate_entry_v = await getGateEntryDetails(client, [
-      purchasing_doc_no,
-      invoice_no,
-    ]);
+    let gate_entry_v = await getGateEntryDetails(client, [purchasing_doc_no, invoice_no]);
 
     if (!gate_entry_v.length) {
-      return resSend(
-        res,
-        false,
-        200,
-        "No record found under the invoice number!",
-        { purchasing_doc_no, invoice_no },
-        null,
-      );
+      return resSend(res, false, 200, "No record found under the invoice number!", { purchasing_doc_no, invoice_no }, null);
     }
     const grn_values = gate_entry_v.map((el) => el.grn_no);
 
     // CHECK IF VALUE NEED ONLY FROM GRN
     const grn_value = (await getGrnDetails(client, grn_values)) || [];
     if (!grn_value.length) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Kindly complete the GRN for further processing of the BTN.",
-        grn_value,
-        gate_entry_v,
-      );
+      return resSend(res, false, 200, "Kindly complete the GRN for further processing of the BTN.", grn_value, gate_entry_v);
     }
 
     // FOR GET VALID GE IF SAME GE OF MULTIPLE INV NO
     let geDetails;
     for (const grn of grn_value) {
-      const ge = gate_entry_v.find(
-        (gateentry) => gateentry.grn_no == grn.grn_no,
-      );
+      const ge = gate_entry_v.find((gateentry) => gateentry.grn_no == grn.grn_no);
       if (ge) {
         geDetails = ge;
         break;
@@ -2205,9 +2117,7 @@ const getGrnIcgrnByInvoice = async (req, res) => {
 
     /// get total grn value///
 
-    const onlyGrnItems = grn_value.filter(
-      (el) => el.grn_reqired == null || el.grn_reqired == "",
-    );
+    const onlyGrnItems = grn_value.filter((el) => el.grn_reqired == null || el.grn_reqired == "");
     const icgrnItems = grn_value.filter((el) => el.grn_reqired == "X");
     const icgrnNosArr = icgrnItems.map((igNo) => igNo.grn_no);
     const grnNosArr = grn_value.map((igNo) => igNo.grn_no);
@@ -2216,13 +2126,7 @@ const getGrnIcgrnByInvoice = async (req, res) => {
       EBELN: purchasing_doc_no,
     });
     if (icgrnItems.length && !icgrn_no.length) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Kindly complete the ICGRN for further processing of the BTN.",
-        { grn_value, icgrn_no },
-      );
+      return resSend(res, false, 200, "Kindly complete the ICGRN for further processing of the BTN.", { grn_value, icgrn_no });
     }
 
     if (icgrn_no.length !== icgrnItems.length) {
@@ -2232,10 +2136,7 @@ const getGrnIcgrnByInvoice = async (req, res) => {
       });
     }
 
-    const associatePoList = await getAssociatePoList(client, [
-      purchasing_doc_no,
-      invoice_no,
-    ]);
+    const associatePoList = await getAssociatePoList(client, [purchasing_doc_no, invoice_no]);
 
     if (icgrn_no.length) {
       const totals = calculateTotals(icgrn_no);
@@ -2245,8 +2146,7 @@ const getGrnIcgrnByInvoice = async (req, res) => {
     let CAPEX_IND = false;
     if (onlyGrnItems.length) {
       const totals = calculateTotalGrnValue(onlyGrnItems);
-      CAPEX_IND =
-        totals.totalPrice.toFixed(2) !== totals.totalUnitPrice.toFixed(2);
+      CAPEX_IND = totals.totalPrice.toFixed(2) !== totals.totalUnitPrice.toFixed(2);
       totalUnitPrice = totals.totalUnitPrice.toFixed(2);
       total_price += totals.totalPrice || 0;
       total_quantity += totals.totalQuantity;
@@ -2257,8 +2157,7 @@ const getGrnIcgrnByInvoice = async (req, res) => {
     if (returnedGrns.length) {
       const calcReturnGrnDetails = calculateTotalGrnValue(returnedGrns);
       total_price = total_price - calcReturnGrnDetails.totalReturnPrice;
-      total_quantity =
-        total_quantity - calcReturnGrnDetails.totalReturnQuantity;
+      total_quantity = total_quantity - calcReturnGrnDetails.totalReturnQuantity;
     }
 
     gate_entry_v.total_price = parseFloat(total_price.toFixed(2));
@@ -2296,10 +2195,7 @@ const getGRNICGRNsValue = async (client, data) => {
   if (!purchasing_doc_no || !invoice_no) {
     return null;
   }
-  let gate_entry_v = await getGateEntryDetails(client, [
-    purchasing_doc_no,
-    invoice_no,
-  ]);
+  let gate_entry_v = await getGateEntryDetails(client, [purchasing_doc_no, invoice_no]);
 
   console.log(66, gate_entry_v);
   if (!gate_entry_v.length) {
@@ -2316,9 +2212,7 @@ const getGRNICGRNsValue = async (client, data) => {
 
   /// get total grn value///
 
-  const onlyGrnItems = grn_value.filter(
-    (el) => el.grn_reqired == null || el.grn_reqired == "",
-  );
+  const onlyGrnItems = grn_value.filter((el) => el.grn_reqired == null || el.grn_reqired == "");
   // const icgrnItems = grn_value.filter((el) => el.grn_reqired == "X");
 
   // const icgrnNosArr = icgrnItems.map((igNo) => igNo.grn_no);
@@ -2333,10 +2227,7 @@ const getGRNICGRNsValue = async (client, data) => {
   //   return null;
   // }
 
-  const associatePoList = await getAssociatePoList(client, [
-    purchasing_doc_no,
-    invoice_no,
-  ]);
+  const associatePoList = await getAssociatePoList(client, [purchasing_doc_no, invoice_no]);
 
   // if (icgrn_no.length) {
   //   const totals = calculateTotals(icgrn_no);
@@ -2381,55 +2272,31 @@ async function handelMail(tokenData, payload, event) {
     let emailUserDetails;
     let dataObj = payload;
 
-    if (
-      tokenData.user_type == USER_TYPE_VENDOR &&
-      payload.status == SUBMITTED
-    ) {
+    if (tokenData.user_type == USER_TYPE_VENDOR && payload.status == SUBMITTED) {
       emailUserDetailsQuery = getUserDetailsQuery("vendor_and_do", "$1");
 
       emailUserDetails = await getQuery({
         query: emailUserDetailsQuery,
         values: [payload.purchasing_doc_no],
       });
-      await sendMail(
-        BTN_UPLOAD_CHECKLIST,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_UPLOAD_CHECKLIST,
-      );
+      await sendMail(BTN_UPLOAD_CHECKLIST, dataObj, { users: emailUserDetails }, BTN_UPLOAD_CHECKLIST);
     }
 
-    if (
-      tokenData.user_type != USER_TYPE_VENDOR &&
-      payload.status == FORWARD_TO_FINANCE
-    ) {
+    if (tokenData.user_type != USER_TYPE_VENDOR && payload.status == FORWARD_TO_FINANCE) {
       emailUserDetailsQuery = getUserDetailsQuery("venode_by_po");
       emailUserDetails = await getQuery({
         query: emailUserDetailsQuery,
         values: [payload.purchasing_doc_no],
       });
-      await sendMail(
-        BTN_FORWORD_FINANCE,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_FORWORD_FINANCE,
-      );
+      await sendMail(BTN_FORWORD_FINANCE, dataObj, { users: emailUserDetails }, BTN_FORWORD_FINANCE);
     }
-    if (
-      tokenData.user_type != USER_TYPE_VENDOR &&
-      payload.status == STATUS_RECEIVED
-    ) {
+    if (tokenData.user_type != USER_TYPE_VENDOR && payload.status == STATUS_RECEIVED) {
       emailUserDetailsQuery = getUserDetailsQuery("finance_staff", "$1");
       emailUserDetails = await getQuery({
         query: emailUserDetailsQuery,
         values: [payload.assign_to_fi],
       });
-      await sendMail(
-        BTN_ASSIGN_TO_STAFF,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_ASSIGN_TO_STAFF,
-      );
+      await sendMail(BTN_ASSIGN_TO_STAFF, dataObj, { users: emailUserDetails }, BTN_ASSIGN_TO_STAFF);
     }
 
     let buildQuery = "";
@@ -2442,12 +2309,7 @@ async function handelMail(tokenData, payload, event) {
         values: [payload.btn_num],
       });
       dataObj = { ...dataObj, vendor_name: emailUserDetails[0]?.u_name };
-      await sendMail(
-        BTN_REJECT,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_REJECT,
-      );
+      await sendMail(BTN_REJECT, dataObj, { users: emailUserDetails }, BTN_REJECT);
     }
     if (tokenData.user_type != USER_TYPE_VENDOR && payload.status == ASSIGNED) {
       emailUserDetailsQuery = "SELECT * FROM (";
@@ -2461,17 +2323,9 @@ async function handelMail(tokenData, payload, event) {
         values: [payload.purchasing_doc_no],
       });
       dataObj = { ...dataObj, vendor_name: emailUserDetails[0]?.u_name };
-      await sendMail(
-        BTN_RETURN_DO,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_RETURN_DO,
-      );
+      await sendMail(BTN_RETURN_DO, dataObj, { users: emailUserDetails }, BTN_RETURN_DO);
     }
-    if (
-      tokenData.user_type != USER_TYPE_VENDOR &&
-      payload.status == SUBMIT_BY_DO
-    ) {
+    if (tokenData.user_type != USER_TYPE_VENDOR && payload.status == SUBMIT_BY_DO) {
       emailUserDetailsQuery = "SELECT * FROM (";
       buildQuery += emailUserDetailsQuery;
       buildQuery += getUserDetailsQuery("vendor_by_po", "$1");
@@ -2484,12 +2338,7 @@ async function handelMail(tokenData, payload, event) {
         values: [payload.purchasing_doc_no, parseInt(payload.assign_to)],
       });
       dataObj = { ...dataObj, vendor_name: emailUserDetails[0]?.u_name };
-      await sendMail(
-        BTN_FORWORD_FINANCE,
-        dataObj,
-        { users: emailUserDetails },
-        BTN_FORWORD_FINANCE,
-      );
+      await sendMail(BTN_FORWORD_FINANCE, dataObj, { users: emailUserDetails }, BTN_FORWORD_FINANCE);
     }
   } catch (error) {
     console.error("handelMail btn", error.toString(), error.stack);
@@ -2510,14 +2359,7 @@ const assignToFiStaffHandler = async (req, res) => {
     });
 
     if (btnCurrnetStatus.isInvalid) {
-      return resSend(
-        res,
-        false,
-        200,
-        `BTN ${btn_num} ${btnCurrnetStatus.message}`,
-        btn_num,
-        null,
-      );
+      return resSend(res, false, 200, `BTN ${btn_num} ${btnCurrnetStatus.message}`, btn_num, null);
     }
 
     // Finance Nodal Officer assigns a Dealing Finance Officer, or himself to process the bill
@@ -2527,22 +2369,8 @@ const assignToFiStaffHandler = async (req, res) => {
       return resSend(res, false, 200, "Only the Finance Nodal Officer holding this bill can assign it.", null, null);
     }
 
-    if (
-      !btn_num ||
-      btn_num === "" ||
-      !purchasing_doc_no ||
-      purchasing_doc_no === "" ||
-      !assign_to_fi ||
-      assign_to_fi === ""
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Assign To is the mandatory!",
-        null,
-        null,
-      );
+    if (!btn_num || btn_num === "" || !purchasing_doc_no || purchasing_doc_no === "" || !assign_to_fi || assign_to_fi === "") {
+      return resSend(res, false, 200, "Assign To is the mandatory!", null, null);
     }
 
     const assign_q = `SELECT * FROM ${BTN_ASSIGN} WHERE btn_num = $1 and last_assign = $2`;
@@ -2552,14 +2380,7 @@ const assignToFiStaffHandler = async (req, res) => {
       values: [btn_num, true],
     });
     if (!checkTypeArr(assign_fi_staff_v)) {
-      return resSend(
-        res,
-        false,
-        200,
-        "You're not authorized to perform the action!",
-        null,
-        null,
-      );
+      return resSend(res, false, 200, "You're not authorized to perform the action!", null, null);
     }
 
     const whereCon = {
@@ -2581,23 +2402,11 @@ const assignToFiStaffHandler = async (req, res) => {
     let btn_list = await poolQuery({
       client,
       query: btn_list_q,
-      values: [
-        btn_num,
-        purchasing_doc_no,
-        SUBMITTED_BY_DO,
-        SUBMITTED_BY_CAUTHORITY,
-      ],
+      values: [btn_num, purchasing_doc_no, SUBMITTED_BY_DO, SUBMITTED_BY_CAUTHORITY],
     });
 
     if (btn_list.length < 0) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Vendor have to submit BTN first.",
-        btn_list,
-        null,
-      );
+      return resSend(res, false, 200, "Vendor have to submit BTN first.", btn_list, null);
     }
 
     let data = {
@@ -2631,7 +2440,7 @@ const assignToFiStaffHandler = async (req, res) => {
 
       //     return resSend(res, false, 200, `SAP not connected.`, null, null);
       //   } else if (sendSap == true) {
-      //     await client.query("COMMIT");
+      await client.query("COMMIT");
       //   }
       // } catch (error) {
       //   console.error("[ERROR] btnSaveToSap", error.message);
@@ -2658,11 +2467,7 @@ const assignToFiStaffHandler = async (req, res) => {
  */
 
 function checkActualDates(c_dates, a_dates) {
-  const arr = new Set([
-    parseInt(MID_DRAWING),
-    parseInt(MID_QAP),
-    parseInt(MID_ILMS),
-  ]);
+  const arr = new Set([parseInt(MID_DRAWING), parseInt(MID_QAP), parseInt(MID_ILMS)]);
   const c_dates_filter = c_dates.filter((el) => arr.has(parseInt(el.MID)));
   const a_dates_filter = a_dates.filter((el) => arr.has(parseInt(el.MID)));
   const mtextObj = {
@@ -2672,9 +2477,7 @@ function checkActualDates(c_dates, a_dates) {
     [MID_ILMS]: "ILMS",
   };
   for (const item of c_dates_filter) {
-    const i = a_dates_filter.findIndex(
-      (el) => parseInt(el.MID) == parseInt(item.MID),
-    );
+    const i = a_dates_filter.findIndex((el) => parseInt(el.MID) == parseInt(item.MID));
     if (i < 0) {
       return {
         success: false,
@@ -2750,15 +2553,7 @@ async function btnCurrentDetailsCheck(client, data) {
     valueArr.push(data.btn_num);
   }
 
-  const checkStatus = new Set([
-    STATUS_RECEIVED,
-    REJECTED,
-    BTN_STATUS_BANK,
-    BTN_STATUS_HOLD_TEXT,
-    BTN_STATUS_PROCESS,
-    SUBMIT_BY_DO,
-    BTN_STATUS_PAYMENT_DONE_TEXT,
-  ]);
+  const checkStatus = new Set([STATUS_RECEIVED, REJECTED, APPROVED, BTN_STATUS_BANK, BTN_STATUS_HOLD_TEXT, BTN_STATUS_PROCESS, SUBMIT_BY_DO, BTN_STATUS_PAYMENT_DONE_TEXT]);
 
   if (data.status === STATUS_RECEIVED) {
     checkStatus.add(BTN_STATUS_DRETURN);
@@ -2892,6 +2687,7 @@ const checkInvoceFile = async (req, res) => {
 };
 
 module.exports = {
+  getBtnLdCalculation,
   financeActionBtn,
   setBtnPaymentMode,
   getBtnDeductionDefaults,
