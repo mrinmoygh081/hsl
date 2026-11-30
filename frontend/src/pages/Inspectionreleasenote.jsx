@@ -12,7 +12,10 @@ import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
-import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
+import Select from "react-select";
+import { USER_VENDOR } from "../constants/userConstants";
+import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES } from "../constants/dispatchConstants";
+import usePoIsDO from "../hooks/usePoIsDO";
 
 const VENDOR_ACTIONS = [
   "TEST REPORTS",
@@ -28,17 +31,19 @@ const Inspectionreleasenote = () => {
   const { id } = useParams();
 
   const { user, token } = useSelector((state) => state.auth);
-  const { isDO: isDOFromStore } = useSelector((state) => state.selectedPO || {});
-  const [poIsDO, setPoIsDO] = useState(false);
 
   const isVendor = Number(user?.user_type) === USER_VENDOR;
-  const isDesign = !isVendor && Number(user?.department_id) === DEPT_DESIGN;
-  const isDO = !isVendor && (Boolean(isDOFromStore) || Boolean(poIsDO));
-  const isOfficer = isDesign || isDO;
-  const canAct = isVendor || isOfficer;
+  const isDO = usePoIsDO(id);
+  // Design Officer the vendor selected on the latest submission (list is newest first)
+  const selectedOfficer = checkTypeArr(data) ? data.find((r) => r.updated_by === "VENDOR" && r.action_to)?.action_to : null;
+  const isSelectedOfficer = !isVendor && !!selectedOfficer && selectedOfficer === user?.vendor_code;
+  // Vendor uploads; the selected Design Officer and the Dealing Officer reply
+  const canAct = isVendor || isDO || isSelectedOfficer;
 
+  const [designOfficers, setDesignOfficers] = useState([]);
   const [formData, setFormData] = useState({
     actionType: "",
+    designOfficer: null,
     dataFile: null,
     remarks: "",
   });
@@ -47,15 +52,9 @@ const Inspectionreleasenote = () => {
   const getData = async () => {
     setIsLoading(true);
     try {
-      const [dataRes, poRes] = await Promise.all([
-        apiCallBack("GET", `po/inspectionReleaseNote/list?poNo=${id}`, null, token),
-        apiCallBack("GET", `po/details?id=${id}`, null, token),
-      ]);
+      const dataRes = await apiCallBack("GET", `po/inspectionReleaseNote/list?poNo=${id}`, null, token);
       if (dataRes?.status) {
         setData(dataRes?.data);
-      }
-      if (poRes?.status && poRes?.data?.[0]?.isDO !== undefined) {
-        setPoIsDO(Boolean(poRes.data[0].isDO));
       }
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -68,12 +67,26 @@ const Inspectionreleasenote = () => {
     getData();
   }, [id, token]);
 
+  useEffect(() => {
+    if (!isVendor || !token) return;
+    apiCallBack("GET", "po/inspectionReleaseNote/designOfficers", null, token)
+      .then((res) => {
+        if (res?.status) {
+          setDesignOfficers(res.data.map((o) => ({ value: o.emp_id, label: `${o.emp_name || ""} (${o.emp_id})` })));
+        }
+      })
+      .catch((error) => console.error("Error fetching design officers:", error));
+  }, [isVendor, token]);
+
   const actionHandler = async () => {
-    const { dataFile, remarks, actionType } = formData;
+    const { dataFile, remarks, actionType, designOfficer } = formData;
 
     if (isVendor) {
       if (!actionType) {
         return toast.warn("Please choose Action Type.");
+      }
+      if (!designOfficer) {
+        return toast.warn("Please select the Design Officer.");
       }
       if (!dataFile) {
         return toast.warn("Please select a file to upload.");
@@ -85,19 +98,15 @@ const Inspectionreleasenote = () => {
     }
 
     try {
-      const finalActionType = isVendor
-        ? actionType
-        : isDesign
-        ? "DESIGN OBSERVATION"
-        : isDO
-        ? "DO OBSERVATION"
-        : "REPLY";
-
+      // For officers the server sets the reply type (Design / DO observation)
       const formDataToSend = new FormData();
       formDataToSend.append("purchasing_doc_no", id);
       if (dataFile) formDataToSend.append("file", dataFile);
       formDataToSend.append("remarks", remarks);
-      formDataToSend.append("action_type", finalActionType);
+      if (isVendor) {
+        formDataToSend.append("action_type", actionType);
+        formDataToSend.append("action_to", designOfficer.value);
+      }
 
       const response = await apiCallBack(
         "POST",
@@ -111,6 +120,7 @@ const Inspectionreleasenote = () => {
         setIsPopup(false);
         setFormData({
           actionType: "",
+          designOfficer: null,
           dataFile: null,
           remarks: "",
         });
@@ -158,6 +168,7 @@ const Inspectionreleasenote = () => {
                                   <th>File Info</th>
                                   <th>Action By</th>
                                   <th>Action Type</th>
+                                  <th>Design Officer</th>
                                   <th className="min-w-150px">Remarks</th>
                                 </tr>
                               </thead>
@@ -199,6 +210,11 @@ const Inspectionreleasenote = () => {
                                               {item.created_by_id})
                                             </td>
                                             <td>{item.action_type}</td>
+                                            <td>
+                                              {item.action_to
+                                                ? `${item.action_to_name || ""} (${item.action_to})`
+                                                : "--"}
+                                            </td>
                                             <td>{item.remarks}</td>
                                           </tr>
                                         );
@@ -268,13 +284,34 @@ const Inspectionreleasenote = () => {
                   </div>
                 )}
 
+                {/* Design Officer (HSL Design department) who will reply - Vendor only */}
+                {isVendor && (
+                  <div className="col-12">
+                    <div className="mb-3">
+                      <label className="form-label">
+                        Design Officer &nbsp;
+                        <span className="mandatorystart">*</span>
+                      </label>
+                      <Select
+                        classNamePrefix="select"
+                        isClearable
+                        isSearchable
+                        placeholder="Select Design Officer"
+                        options={designOfficers}
+                        value={formData.designOfficer}
+                        onChange={(opt) => setFormData({ ...formData, designOfficer: opt })}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* File Info - Mandatory for Vendor, Optional for Officer */}
                 <div className="col-12">
                   <div className="mb-3">
                     <label className="form-label d-flex align-items-center gap-2">
                       File Info
                       {isVendor && <span className="mandatorystart">*</span>}
-                      <FileUploadInfoIcon />
+                      <FileUploadInfoIcon allowedTypes={DISPATCH_FILE_TYPES} />
                     </label>
                     <input
                       ref={inputFileRef}
@@ -286,7 +323,7 @@ const Inspectionreleasenote = () => {
                           dataFile: e.target.files[0],
                         })
                       }
-                      accept=".pdf"
+                      accept={DISPATCH_FILE_ACCEPT}
                     />
                   </div>
                 </div>

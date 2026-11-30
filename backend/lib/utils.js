@@ -223,6 +223,26 @@ function formatTime(inputTime) {
 }
 
 /**
+ * Audit timestamps (created_at / last_changed_at) for the insert helpers below, only for the
+ * columns the table really has: the e-mail queue, wdc_line, zbtsm_st and zfi_pymt_advce_final have
+ * none, and adding them there made every insert fail. Columns are read once per table.
+ */
+const tableColumnsCache = new Map();
+async function auditColumns(tableName, fields) {
+  const key = String(tableName).toLowerCase();
+  if (!tableColumnsCache.has(key)) {
+    const res = await query({
+      query: `SELECT column_name FROM information_schema.columns WHERE table_name = $1`,
+      values: [key],
+    });
+    tableColumnsCache.set(key, new Set(res.rows.map((r) => r.column_name)));
+  }
+  const columns = tableColumnsCache.get(key);
+  const now = getEpochTime();
+  return Object.fromEntries(fields.filter((f) => columns.has(f)).map((f) => [f, now]));
+}
+
+/**
  * GENERATE QUERY FOR MULTIPLE DATA
  * SPECIALLY USE FOR SAP DATA
  * @param {*} array
@@ -238,20 +258,9 @@ async function generateQueryForMultipleData(array, tableName, multiplePKs) {
     );
   }
 
-  const columnArr = Object.keys({
-    ...array[0],
-    sync: false,
-    created_at: getEpochTime(),
-    last_changed_at: getEpochTime(),
-  });
-  let valuesArray = array.map((item) =>
-    Object.values({
-      ...item,
-      sync: false,
-      created_at: getEpochTime(),
-      last_changed_at: getEpochTime(),
-    }),
-  );
+  const audit = await auditColumns(tableName, ["created_at", "last_changed_at"]);
+  const columnArr = Object.keys({ ...array[0], sync: false, ...audit });
+  let valuesArray = array.map((item) => Object.values({ ...item, sync: false, ...audit }));
   const allValues = valuesArray.flat();
 
   const column = valuesArray
@@ -307,8 +316,7 @@ async function generateInsertUpdateQuery(
   const obj = {
     ...paylaodObject,
     sync: false,
-    created_at: getEpochTime(),
-    last_changed_at: getEpochTime(),
+    ...(await auditColumns(tableName, ["created_at", "last_changed_at"])),
   };
   const columnArr = Object.keys(obj);
   let valuesArray = Object.values(obj);

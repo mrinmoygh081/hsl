@@ -3,7 +3,7 @@
  * A vendor always submits for itself. An HSL user may submit only when it is the PO's Dealing
  * Officer (ekko.ernam); the record is then owned by the PO vendor (ekko.lifnr).
  */
-const { poolQuery } = require("../config/pgDbConfig");
+const { poolQuery, getQuery } = require("../config/pgDbConfig");
 const { USER_TYPE_VENDOR } = require("../lib/constant");
 const { notifyPoUsers } = require("./poMail.services");
 
@@ -33,7 +33,8 @@ const notifyOnBehalf = (eventName, purchasing_doc_no, data) => notifyPoUsers(eve
 
 /** True when the HSL user is the PO's Dealing Officer (ekko.ernam). */
 async function isDealingOfficer(client, purchasing_doc_no, userId) {
-  const rows = await poolQuery({ client, query: `SELECT 1 FROM ekko WHERE ebeln = $1 AND ernam = $2`, values: [purchasing_doc_no, userId] });
+  const q = { query: `SELECT 1 FROM ekko WHERE ebeln = $1 AND ernam = $2`, values: [purchasing_doc_no, userId] };
+  const rows = client ? await poolQuery({ client, ...q }) : await getQuery(q);
   return rows.length > 0;
 }
 

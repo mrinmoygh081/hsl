@@ -64,3 +64,5 @@ exports.JRI_INTIMATION = "JRI_INTIMATION";
 // Bill flow: Finance processed the bill / DO re-forwarded a rectified bill to the Finance Officer
 exports.BTN_FINANCE_APPROVED = "BTN_FINANCE_APPROVED";
 exports.BTN_REFORWARDED_FINANCE = "BTN_REFORWARDED_FINANCE";
+// Officer (DO / Design) replied to the vendor on Inspection Call Letter / Dispatch Clearance
+exports.DISPATCH_DOC_REPLY = "DISPATCH_DOC_REPLY";

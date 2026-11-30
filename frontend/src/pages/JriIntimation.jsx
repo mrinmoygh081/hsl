@@ -12,12 +12,7 @@ import DynamicButton from "../Helpers/DynamicButton";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import { DEPT_RIC, USER_VENDOR } from "../constants/userConstants";
-import {
-  JRI_COMPLETED,
-  JRI_DOC_REQUEST,
-  JRI_SCHEDULED,
-  JRI_VENDOR_REPLY,
-} from "../constants/dispatchConstants";
+import { JRI_COMPLETED, JRI_DOC_REQUEST, JRI_SCHEDULED, JRI_VENDOR_REPLY } from "../constants/dispatchConstants";
 import { doHandler } from "../redux/slices/poSlice";
 import { groupedByRefNo } from "../utils/groupedByReq";
 
@@ -82,17 +77,9 @@ const JriIntimation = () => {
   // Vendor: user_type = 1 / USER_VENDOR
   // Inspection Dept: department_id = 16 / DEPT_RIC
   // DO: isDO from store / po details / department_id = 17
-  const isVendor =
-    Number(user?.user_type) === USER_VENDOR || user?.user_type === 1 || user?.user_type === "1";
-  const isInspection =
-    !isVendor &&
-    (Number(user?.department_id) === 16 ||
-      Number(user?.department_id) === DEPT_RIC ||
-      user?.department_id === 16 ||
-      user?.department_id === "16");
-  const isDO =
-    !isVendor &&
-    (Boolean(isDOFromStore) || Boolean(poIsDO) || Number(user?.department_id) === 17);
+  const isVendor = Number(user?.user_type) === USER_VENDOR || user?.user_type === 1 || user?.user_type === "1";
+  const isInspection = !isVendor && (Number(user?.department_id) === 16 || Number(user?.department_id) === DEPT_RIC || user?.department_id === 16 || user?.department_id === "16");
+  const isDO = !isVendor && (Boolean(isDOFromStore) || Boolean(poIsDO) || Number(user?.department_id) === 17);
   const isStaff = isInspection || isDO; // Inspection Dept OR DO
 
   const [rows, setRows] = useState([]);
@@ -119,10 +106,7 @@ const JriIntimation = () => {
   const getData = async () => {
     setIsLoading(true);
     try {
-      const [listRes, poRes] = await Promise.all([
-        apiCallBack("GET", `po/jri/list?poNo=${id}`, null, token),
-        apiCallBack("GET", `po/details?id=${id}`, null, token),
-      ]);
+      const [listRes, poRes] = await Promise.all([apiCallBack("GET", `po/jri/list?poNo=${id}`, null, token), apiCallBack("GET", `po/details?id=${id}`, null, token)]);
       setRows(listRes?.status && Array.isArray(listRes.data) ? listRes.data : []);
       if (poRes?.status && poRes?.data?.[0]?.isDO !== undefined) {
         const isDOVal = Boolean(poRes.data[0].isDO);
@@ -145,10 +129,7 @@ const JriIntimation = () => {
   const groupedData = useMemo(() => groupedByRefNo(rows), [rows]);
 
   // Open threads (latest action not JRI COMPLETED)
-  const latestByRef = rows.reduce(
-    (acc, r) => (acc[r.reference_no] ? acc : { ...acc, [r.reference_no]: r }),
-    {}
-  );
+  const latestByRef = rows.reduce((acc, r) => (acc[r.reference_no] ? acc : { ...acc, [r.reference_no]: r }), {});
   const openRefs = Object.values(latestByRef)
     .filter((r) => r.action_type !== JRI_COMPLETED)
     .map((r) => r.reference_no);
@@ -348,17 +329,11 @@ const JriIntimation = () => {
                                       {items.map((r, itemIdx) => (
                                         <tr key={r.id || itemIdx}>
                                           <td>{formatDate(r.created_at)}</td>
-                                          <td className="fw-bold">
-                                            {getActionLabel(r.action_type)}
-                                          </td>
+                                          <td className="fw-bold">{getActionLabel(r.action_type)}</td>
                                           <td>{r.jri_date ? formatDate(r.jri_date) : "--"}</td>
                                           <td>
                                             {r.file_path ? (
-                                              <a
-                                                href={formatFilePath(r.file_path)}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                              >
+                                              <a href={formatFilePath(r.file_path)} target="_blank" rel="noreferrer">
                                                 View File
                                               </a>
                                             ) : (
@@ -367,11 +342,7 @@ const JriIntimation = () => {
                                           </td>
                                           <td>
                                             {r.supporting_file_path ? (
-                                              <a
-                                                href={formatFilePath(r.supporting_file_path)}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                              >
+                                              <a href={formatFilePath(r.supporting_file_path)} target="_blank" rel="noreferrer">
                                                 View File
                                               </a>
                                             ) : (
@@ -409,9 +380,7 @@ const JriIntimation = () => {
           <div className="card card-xxl-stretch mb-5 mb-xxl-8" style={{ border: "none" }}>
             <div className="card-header border-0 pt-5 pb-3">
               <h3 className="card-title align-items-start flex-column">
-                <span className="card-label fw-bold fs-3 mb-1">
-                  JRI - Take Action (Inspection / DO)
-                </span>
+                <span className="card-label fw-bold fs-3 mb-1">JRI - Take Action (Inspection / DO)</span>
               </h3>
               <button className="btn fw-bold btn-danger" onClick={() => setIsOpen(false)}>
                 Close
@@ -440,15 +409,8 @@ const JriIntimation = () => {
                 {/* File: Report / Document (ZIP, PDF, JPG, JPEG allowed) */}
                 <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">
-                      File (PDF, JPEG, or ZIP)
-                    </label>
-                    <input
-                      type="file"
-                      className="form-control"
-                      accept=".pdf,.zip,.jpg,.jpeg,.png"
-                      ref={fileRef}
-                    />
+                    <label className="form-label">File (PDF, JPEG, or ZIP)</label>
+                    <input type="file" className="form-control" accept=".pdf,.zip,.jpg,.jpeg,.png" ref={fileRef} />
                   </div>
                 </div>
 
@@ -456,21 +418,14 @@ const JriIntimation = () => {
                 <div className="col-12">
                   <div className="mb-3">
                     <label className="form-label">Supporting Document (PDF, JPEG, or ZIP)</label>
-                    <input
-                      type="file"
-                      className="form-control"
-                      accept=".pdf,.zip,.jpg,.jpeg,.png"
-                      ref={supportingFileRef}
-                    />
+                    <input type="file" className="form-control" accept=".pdf,.zip,.jpg,.jpeg,.png" ref={supportingFileRef} />
                   </div>
                 </div>
 
                 {/* Remarks */}
                 <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">
-                      Remarks (Balance / Missing Documents Details)
-                    </label>
+                    <label className="form-label">Remarks (Balance / Missing Documents Details)</label>
                     <textarea
                       rows="3"
                       maxLength={500}
@@ -479,9 +434,7 @@ const JriIntimation = () => {
                       value={form.remarks}
                       onChange={(e) => setForm({ ...form, remarks: e.target.value })}
                     />
-                    <div className="text-end text-muted fs-8 mt-1">
-                      {form.remarks?.length || 0}/500
-                    </div>
+                    <div className="text-end text-muted fs-8 mt-1">{form.remarks?.length || 0}/500</div>
                   </div>
                 </div>
 
@@ -503,9 +456,7 @@ const JriIntimation = () => {
           <div className="card card-xxl-stretch mb-5 mb-xxl-8" style={{ border: "none" }}>
             <div className="card-header border-0 pt-5 pb-3">
               <h3 className="card-title align-items-start flex-column">
-                <span className="card-label fw-bold fs-3 mb-1">
-                  JRI - Submit Documents (Vendor)
-                </span>
+                <span className="card-label fw-bold fs-3 mb-1">JRI - Submit Documents (Vendor)</span>
               </h3>
               <button className="btn fw-bold btn-danger" onClick={() => setIsVendorOpen(false)}>
                 Close
@@ -518,13 +469,7 @@ const JriIntimation = () => {
                 <div className="col-12">
                   <div className="mb-3">
                     <label className="form-label">Reference No</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={vendorForm.reference_no}
-                      disabled
-                      readOnly
-                    />
+                    <input type="text" className="form-control" value={vendorForm.reference_no} disabled readOnly />
                   </div>
                 </div>
 
@@ -534,12 +479,7 @@ const JriIntimation = () => {
                     <label className="form-label">
                       File (PDF, JPEG, or ZIP) <span className="mandatorystart">*</span>
                     </label>
-                    <input
-                      type="file"
-                      className="form-control"
-                      accept=".pdf,.zip,.jpg,.jpeg,.png"
-                      ref={vendorFileRef}
-                    />
+                    <input type="file" className="form-control" accept=".pdf,.zip,.jpg,.jpeg,.png" ref={vendorFileRef} />
                   </div>
                 </div>
 
@@ -557,9 +497,7 @@ const JriIntimation = () => {
                       value={vendorForm.remarks}
                       onChange={(e) => setVendorForm({ ...vendorForm, remarks: e.target.value })}
                     />
-                    <div className="text-end text-muted fs-8 mt-1">
-                      {vendorForm.remarks?.length || 0}/500
-                    </div>
+                    <div className="text-end text-muted fs-8 mt-1">{vendorForm.remarks?.length || 0}/500</div>
                   </div>
                 </div>
 

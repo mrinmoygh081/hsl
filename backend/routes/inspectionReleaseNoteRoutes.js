@@ -21,4 +21,7 @@ router.get(
   inspectionReleaseNoteController.list
 );
 
+// Design department officers the vendor can pick for dispatch clearance
+router.get("/designOfficers", verifyAccessToken, inspectionReleaseNoteController.designOfficers);
+
 module.exports = router;

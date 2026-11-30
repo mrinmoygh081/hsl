@@ -12,6 +12,7 @@ const { DRAWING_UPLOAD_TO_CDO, DRAWING_ACKNOWLEDGE_RECEIPT, DRAWING_ASSIGN, DRAW
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const { getLastAssignee, getAssigneeList, checkIsAssigned, getFristRow, checkIsApprovedRejected, checkPoType } = require("../../services/lastassignee.servces");
+const { isDealingOfficer } = require("../../services/onBehalf.services");
 
 // true = no action allowed on this reference.
 // APPROVED / ACKNOWLEDGED closes the reference for everyone. After REJECTED the vendor may upload again,
@@ -471,6 +472,10 @@ const updateDrawingFn = async (req, res) => {
       return resSend(res, false, 400, Message.PLEASE_SEND_VALID_PAYLOAD, null, null);
     }
     client = await poolClient();
+    // Design department officers and the PO's Dealing Officer can reply
+    if (tokenData.department_id != USER_TYPE_HSL_DRAWING && !(await isDealingOfficer(client, payload.purchasing_doc_no, tokenData.vendor_code))) {
+      return resSend(res, false, 200, "Only the Design department or the Dealing Officer can process it.", null, null);
+    }
     await client.query("BEGIN");
     const lastDrawingData = await poolQuery({
       client,

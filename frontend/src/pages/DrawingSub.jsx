@@ -14,6 +14,7 @@ import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { checkTypeArr, inputFileChange, inputTypeChange } from "../utils/smallFun";
 import { ASSIGNER, DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
+import usePoIsDO from "../hooks/usePoIsDO";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import { uploadFileStream } from "../utils/uploadFile";
 
@@ -36,6 +37,8 @@ const DrawingSub = () => {
   const { id } = useParams();
   const { user, token, userType } = useSelector((state) => state.auth);
   const { poType } = useSelector((state) => state.selectedPO);
+  // The PO's Dealing Officer can reply like the assigned Design officer
+  const isDO = usePoIsDO(id);
   const [isAssignPopup, setIsAssignPopup] = useState(false);
   const [referenceNo, setreferenceNo] = useState("");
   const [hasContractualDate, setHasContractualDate] = useState(false);
@@ -261,10 +264,10 @@ const DrawingSub = () => {
       let slug = "";
       if (userType === USER_VENDOR) {
         slug = "po/drawing/submit";
-      } else if (user?.department_id === DEPT_DESIGN) {
+      } else if (canReply) {
         slug = "po/drawing/update";
       } else {
-        return toast.success("Only Design department can process it.");
+        return toast.success("Only the Design department or the Dealing Officer can process it.");
       }
 
       const response = await apiCallBack("POST", slug, formDataToSend, token);
@@ -287,7 +290,9 @@ const DrawingSub = () => {
   };
 
   const isVendor = userType === USER_VENDOR;
-  const showActionCol = (isVendor && (hasContractualDate || isContractualChecking)) || user?.department_id === DEPT_DESIGN;
+  const isDesignOfficer = !isVendor && user?.department_id === DEPT_DESIGN;
+  const canReply = isDesignOfficer || isDO;
+  const showActionCol = (isVendor && (hasContractualDate || isContractualChecking)) || canReply;
 
   // open the action popup for one reference (vendor re-uploads under the same reference)
   const openActionFor = (refNo, items) => {
@@ -413,7 +418,7 @@ const DrawingSub = () => {
                                       const assignedOfficer = items.find((x) => x.assign_to)?.assign_to || currentAssign?.assign_to || latest?.assign_to;
                                       const isAssignedOfficer = !assignedOfficer || String(user?.vendor_code).trim() === String(assignedOfficer).trim();
                                       const canVendorAct = isVendor && hasContractualDate && !isAssignGroup && isAllowedStatus;
-                                      const canOfficerAct = user?.department_id === DEPT_DESIGN && !isAssignGroup && isAllowedStatus && isAssignedOfficer;
+                                      const canOfficerAct = ((isDesignOfficer && isAssignedOfficer) || isDO) && !isAssignGroup && isAllowedStatus;
                                       return (
                                         <Fragment key={index}>
                                           <tr>
@@ -684,7 +689,7 @@ const DrawingSub = () => {
                     {userType === USER_VENDOR ? <DynamicButton label="SUBMIT" onClick={() => updateDrawing("SUBMITTED")} className="btn fw-bold btn-primary" /> : <div></div>}
 
                     <div className="d-flex gap-3">
-                      {userType === 2 && user?.department_id === 2 && (
+                      {canReply && (
                         <>
                           <DynamicButton
                             label="ACCEPT"
