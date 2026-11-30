@@ -29,6 +29,7 @@ const { dispatchQrRoutes, jriRoutes } = require("./dispatchRoutes");
 const materialRoutes = require("./materialRouter");
 const { taskController } = require("../controllers/taskControllers");
 const { getMyNotifications } = require("../controllers/notificationController");
+const { testMail } = require("../controllers/testMail.controller");
 const { browsingLimiter } = require("../config/rateLimiter");
 
 // --------------------- START ROUTES ---------------------------------------------- //
@@ -180,6 +181,15 @@ router.get(
   (req, res) => {
     getMyNotifications(req, res);
   }
+);
+
+/**-------------------------------------------------------------------------------
+ * TEST MAIL
+ -------------------------------------------------------------------------------*/
+router.post(
+  "/test-mail",
+  verifyAccessToken,
+  testMail
 );
 
 /**---------------------------------------------------------------------------------------

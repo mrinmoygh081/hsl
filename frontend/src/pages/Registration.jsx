@@ -312,9 +312,8 @@ export default function Registration() {
         <label className="form-label fs-6 fw-bolder text-dark">User Type</label>
         <select className="form-select form-control-lg form-control-solid" name="user_type" value={regData.user_type} onChange={handleChange}>
           <option value="">Choose User Type</option>
-          {/* ✅ Show Vendor option only when SERVER_ENV = NIC */}
-          {isNICEnv && <option value="vendor">Vendor</option>}
-          {!isNICEnv && <option value="HSL">HSL Employee</option>}
+          <option value="vendor">Vendor</option>
+          <option value="HSL">HSL Employee</option>
         </select>
       </div>
       {regData.user_type !== "" && (
