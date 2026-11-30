@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
@@ -72,9 +72,19 @@ const DispatchQr = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, token]);
 
-  // latest row per reference_no (rows are newest first)
-  const latestByRef = rows.reduce((acc, r) => (acc[r.reference_no] ? acc : { ...acc, [r.reference_no]: r }), {});
-  const groupedData = groupedByRefNo(rows);
+  // Grouped data: handles both pre-grouped backend format { reference_no, history: [...] } and flat row arrays
+  const groupedData = useMemo(() => {
+    if (!rows.length) return {};
+    if (rows[0]?.history && Array.isArray(rows[0].history)) {
+      return rows.reduce((acc, g) => {
+        if (g?.reference_no) {
+          acc[g.reference_no] = Array.isArray(g.history) ? g.history : [];
+        }
+        return acc;
+      }, {});
+    }
+    return groupedByRefNo(rows);
+  }, [rows]);
 
   const submitForm = async (fields, file) => {
     const fd = new FormData();
@@ -120,6 +130,10 @@ const DispatchQr = () => {
     }
 
     const file = qrFileRef.current?.files?.[0];
+    if (statusToSubmit === QR_STATUS_RELEASED && !file) {
+      return toast.warn("Please upload the QR / Bar code document (PDF, JPEG, or ZIP) for release.");
+    }
+
     const fd = new FormData();
     fd.append("purchasing_doc_no", id);
     fd.append("reference_no", actionRef);
@@ -213,8 +227,8 @@ const DispatchQr = () => {
                                           </td>
                                         )}
                                       </tr>
-                                      {items.map((r) => (
-                                        <tr key={r.id}>
+                                      {items.map((r, itemIdx) => (
+                                        <tr key={r.id || itemIdx}>
                                           <td>{formatDate(r.created_at)}</td>
                                           <td>
                                             {parseItems(r.items).map((i) => (
@@ -236,7 +250,7 @@ const DispatchQr = () => {
                                           <td className={`${clrLegend(r.status)} fw-bold`}>{r.status}</td>
                                           <td>{r.remarks || "--"}</td>
                                           <td>
-                                            {r.updated_by} ({r.created_by_id})
+                                            {r.updated_by || "--"} {r.created_by_id ? `(${r.created_by_id})` : ""}
                                           </td>
                                           {isDO && !isVendor && <td></td>}
                                         </tr>
