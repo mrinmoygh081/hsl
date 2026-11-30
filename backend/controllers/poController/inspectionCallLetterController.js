@@ -16,6 +16,7 @@ const Message = require("../../utils/messages");
 // ----------------------------------------------------------------------
 
 
+
 const inspectionCallLetter = async (req, res) => {
   try {
     let fileData = {};
@@ -50,19 +51,19 @@ const inspectionCallLetter = async (req, res) => {
 
     const by = isVendor ? "VENDOR" : "HSL";
 
-    // Required field validation
+    // Purchasing document number is mandatory
     if (!req.body?.purchasing_doc_no) {
       return resSend(
         res,
         false,
         400,
-        "Please send valid payload",
+        "Purchasing document number is required.",
         null,
         null
       );
     }
 
-    // From Date and To Date validation
+    // Optional From Date and To Date validation
     const { from_date, to_date } = req.body;
 
     const isValidDate = (date) => {
@@ -78,18 +79,29 @@ const inspectionCallLetter = async (req, res) => {
       );
     };
 
-    if (!isValidDate(from_date) || !isValidDate(to_date)) {
+    if (from_date && !isValidDate(from_date)) {
       return resSend(
         res,
         false,
         400,
-        "Please provide valid From Date and To Date in YYYY-MM-DD format.",
+        "Invalid From Date. Use YYYY-MM-DD format.",
         null,
         null
       );
     }
 
-    if (from_date > to_date) {
+    if (to_date && !isValidDate(to_date)) {
+      return resSend(
+        res,
+        false,
+        400,
+        "Invalid To Date. Use YYYY-MM-DD format.",
+        null,
+        null
+      );
+    }
+
+    if (from_date && to_date && from_date > to_date) {
       return resSend(
         res,
         false,
@@ -123,35 +135,35 @@ const inspectionCallLetter = async (req, res) => {
 
     const payload = {
       ...req.body,
-      from_date,
-      to_date,
+      from_date: from_date || null,
+      to_date: to_date || null,
       vendor_code: vendorCode,
       created_at: getEpochTime(),
-      created_by_id: tokenData.vendor_code,
+      created_by_id: isVendor
+        ? tokenData.vendor_code
+        : tokenData.user_id,
       updated_by: by,
       ...fileData,
     };
 
-    // Design action validation
-    if (
-      isDesign &&
-      (
-        !INSP_DESIGN_ACTIONS.includes(payload.action_type) ||
-        !String(payload.remarks || "").trim()
-      )
-    ) {
+    // Only Design Officer remarks are mandatory
+    if (isDesign && !String(payload.remarks || "").trim()) {
       return resSend(
         res,
         false,
-        200,
-        "Please choose a Design action and enter remarks.",
+        400,
+        "Remarks are mandatory for Design Officer.",
         null,
         null
       );
     }
 
     // Vendor cannot perform Design actions
-    if (isVendor && INSP_DESIGN_ACTIONS.includes(payload.action_type)) {
+    if (
+      isVendor &&
+      payload.action_type &&
+      INSP_DESIGN_ACTIONS.includes(payload.action_type)
+    ) {
       return resSend(
         res,
         false,
@@ -162,8 +174,24 @@ const inspectionCallLetter = async (req, res) => {
       );
     }
 
+    // Validate Design action only when supplied
+    if (
+      isDesign &&
+      payload.action_type &&
+      !INSP_DESIGN_ACTIONS.includes(payload.action_type)
+    ) {
+      return resSend(
+        res,
+        false,
+        400,
+        "Invalid Design action.",
+        null,
+        null
+      );
+    }
+
     // Prepare insert payload
-    let insertObj = inspectionCallLetterPayload(payload);
+    const insertObj = inspectionCallLetterPayload(payload);
 
     const { q, val } = generateQuery(
       INSERT,
@@ -214,10 +242,12 @@ const inspectionCallLetter = async (req, res) => {
       false,
       500,
       Message.SOMTHING_WENT_WRONG,
+      null,
       null
     );
   }
 };
+
 
 
 
