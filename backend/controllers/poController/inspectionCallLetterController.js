@@ -15,9 +15,11 @@ const Message = require("../../utils/messages");
 
 // ----------------------------------------------------------------------
 
+
 const inspectionCallLetter = async (req, res) => {
   try {
     let fileData = {};
+
     if (req.file) {
       fileData = {
         fileName: req.file.filename,
@@ -26,64 +28,194 @@ const inspectionCallLetter = async (req, res) => {
         fileSize: req.file.size,
       };
     }
+
     const tokenData = { ...req.tokenData };
 
     const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
-    // To-Be 6.7: vendor uploads inspection documents; the Design Officer comments and gives dispatch clearance
-    const isDesign = !isVendor && Number(tokenData.department_id) === DRAWING;
+
+    // Vendor or Design department can act
+    const isDesign =
+      !isVendor && Number(tokenData.department_id) === DRAWING;
+
     if (!isVendor && !isDesign) {
-      return resSend(res, false, 200, "Only the vendor or the Design department can act on inspection documents.", null, null);
+      return resSend(
+        res,
+        false,
+        200,
+        "Only the vendor or the Design department can act on inspection documents.",
+        null,
+        null
+      );
     }
 
     const by = isVendor ? "VENDOR" : "HSL";
 
+    // Required field validation
     if (!req.body?.purchasing_doc_no) {
-      return resSend(res, false, 400, "Please send valid payload", null, null);
+      return resSend(
+        res,
+        false,
+        400,
+        "Please send valid payload",
+        null,
+        null
+      );
     }
-    // Rows always belong to the PO vendor (vendor_code is NOT NULL); created_by_id keeps the Design officer
+
+    // From Date and To Date validation
+    const { from_date, to_date } = req.body;
+
+    const isValidDate = (date) => {
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return false;
+      }
+
+      const parsedDate = new Date(`${date}T00:00:00Z`);
+
+      return (
+        !isNaN(parsedDate.getTime()) &&
+        parsedDate.toISOString().slice(0, 10) === date
+      );
+    };
+
+    if (!isValidDate(from_date) || !isValidDate(to_date)) {
+      return resSend(
+        res,
+        false,
+        400,
+        "Please provide valid From Date and To Date in YYYY-MM-DD format.",
+        null,
+        null
+      );
+    }
+
+    if (from_date > to_date) {
+      return resSend(
+        res,
+        false,
+        400,
+        "From Date cannot be greater than To Date.",
+        null,
+        null
+      );
+    }
+
+    // Get PO vendor code
     const vendorCode = isVendor
       ? tokenData.vendor_code
-      : (await getQuery({ query: `SELECT lifnr FROM ekko WHERE ebeln = $1`, values: [req.body.purchasing_doc_no] }))[0]?.lifnr;
+      : (
+          await getQuery({
+            query: `SELECT lifnr FROM ekko WHERE ebeln = $1`,
+            values: [req.body.purchasing_doc_no],
+          })
+        )[0]?.lifnr;
+
     if (!vendorCode) {
-      return resSend(res, false, 200, "PO not found.", null, null);
+      return resSend(
+        res,
+        false,
+        200,
+        "PO not found.",
+        null,
+        null
+      );
     }
 
     const payload = {
       ...req.body,
+      from_date,
+      to_date,
       vendor_code: vendorCode,
       created_at: getEpochTime(),
       created_by_id: tokenData.vendor_code,
       updated_by: by,
       ...fileData,
     };
-    if (isDesign && (!INSP_DESIGN_ACTIONS.includes(payload.action_type) || !String(payload.remarks || "").trim())) {
-      return resSend(res, false, 200, "Please choose a Design action and enter remarks.", null, null);
-    }
-    if (isVendor && INSP_DESIGN_ACTIONS.includes(payload.action_type)) {
-      return resSend(res, false, 200, "This action is reserved for the Design department.", null, null);
+
+    // Design action validation
+    if (
+      isDesign &&
+      (
+        !INSP_DESIGN_ACTIONS.includes(payload.action_type) ||
+        !String(payload.remarks || "").trim()
+      )
+    ) {
+      return resSend(
+        res,
+        false,
+        200,
+        "Please choose a Design action and enter remarks.",
+        null,
+        null
+      );
     }
 
+    // Vendor cannot perform Design actions
+    if (isVendor && INSP_DESIGN_ACTIONS.includes(payload.action_type)) {
+      return resSend(
+        res,
+        false,
+        200,
+        "This action is reserved for the Design department.",
+        null,
+        null
+      );
+    }
+
+    // Prepare insert payload
     let insertObj = inspectionCallLetterPayload(payload);
 
-    const { q, val } = generateQuery(INSERT, INSPECTIONCALLLETTER, insertObj);
-    const response = await query({ query: q, values: val });
+    const { q, val } = generateQuery(
+      INSERT,
+      INSPECTIONCALLLETTER,
+      insertObj
+    );
+
+    const response = await query({
+      query: q,
+      values: val,
+    });
 
     if (response.rowCount) {
       if (isDesign) {
-        notifyPoUsers(INSP_DESIGN_RESPONSE, insertObj.purchasing_doc_no, insertObj);
+        notifyPoUsers(
+          INSP_DESIGN_RESPONSE,
+          insertObj.purchasing_doc_no,
+          insertObj
+        );
       } else {
         handleEmail(insertObj);
       }
 
-      resSend(res, true, 200, "Ispection call letter inserted successfully !", response, null);
-    } else {
-      resSend(res, false, 400, "No data inserted", null, null);
+      return resSend(
+        res,
+        true,
+        200,
+        "Inspection call letter inserted successfully!",
+        response,
+        null
+      );
     }
 
-  } catch (error) {
-    console.error(error.message);
+    return resSend(
+      res,
+      false,
+      400,
+      "No data inserted",
+      null,
+      null
+    );
 
-    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
+  } catch (error) {
+    console.error("Inspection Call Letter Error:", error);
+
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SOMTHING_WENT_WRONG,
+      null
+    );
   }
 };
 
