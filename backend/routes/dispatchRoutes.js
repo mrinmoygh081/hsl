@@ -10,6 +10,13 @@ const jriController = require("../controllers/poController/jriController");
 const dispatchQrRoutes = express.Router();
 dispatchQrRoutes.post("/qrSubmit", verifyAccessToken, dynamicallyUpload.single("file"), dispatchQrController.submit);
 dispatchQrRoutes.get("/list", verifyAccessToken, dispatchQrController.list);
+// Dealing Officer: Upload QR / Barcode or Reject
+dispatchQrRoutes.post(
+  "/review",
+  verifyAccessToken,
+  dynamicallyUpload.single("file"),
+  dispatchQrController.review
+);
 
 /* -------------------------------------------------------------
    JRI INTIMATION (To-Be 6.10) - mounted at /po/jri
