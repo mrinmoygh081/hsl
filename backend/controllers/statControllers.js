@@ -1,6 +1,6 @@
 const { resSend } = require("../lib/resSend");
 const { poolClient, poolQuery, withTransaction } = require("../config/pgDbConfig");
-const { SDBG_ENTRY, QAP_SUBMISSION, DRAWING, WDC } = require("../lib/tableName");
+const { SDBG_ENTRY, QAP_SUBMISSION, DRAWING, WDC, ILMS } = require("../lib/tableName");
 const {
   USER_TYPE_HSL_QAP,
   ASSIGNER,
@@ -332,7 +332,11 @@ exports.statsForBTN = async (req, res) => {
 
         vendor_details.lifnr AS vendor_code,
         vendor_details.name AS vendor_name,
-        vendor_details.vendor_type AS vendor_type
+        vendor_details.vendor_type AS vendor_type,
+
+        material_btn.payment_mode AS payment_mode,
+        material_btn.payment_mode_at AS payment_mode_at,
+        material_btn.net_with_gst AS net_with_gst
 
       FROM btn_list LIST
 
@@ -396,6 +400,20 @@ exports.statsForBTN = async (req, res) => {
       )`;
 
       val.push(`%${queryParams.vendor_type}%`);
+    }
+
+    // To-Be 6.16: Regular / TReDS payment flag (material bills) and TReDS list for a period
+    if (queryParams.payment_mode) {
+      whereClause += ` AND EXISTS (SELECT 1 FROM btn b WHERE b.btn_num = LIST.btn_num AND b.payment_mode = $${++count})`;
+      val.push(queryParams.payment_mode);
+    }
+    if (queryParams.from_date) {
+      whereClause += ` AND EXISTS (SELECT 1 FROM btn b WHERE b.btn_num = LIST.btn_num AND b.payment_mode_at >= $${++count})`;
+      val.push(new Date(`${queryParams.from_date}T00:00:00`).getTime());
+    }
+    if (queryParams.to_date) {
+      whereClause += ` AND EXISTS (SELECT 1 FROM btn b WHERE b.btn_num = LIST.btn_num AND b.payment_mode_at <= $${++count})`;
+      val.push(new Date(`${queryParams.to_date}T23:59:59.999`).getTime());
     }
 
     const orderBy = ` ORDER BY LIST.btn_num DESC, LIST.created_at DESC `;
@@ -838,7 +856,12 @@ exports.statsForQA = async (req, res) => {
     return resSend(res, false, 400, "Data not fetched!");
   }
 };
-exports.statsForDrawing = async (req, res) => {
+/**
+ * Latest-record dashboard list for document tables that share the
+ * reference_no / purchasing_doc_no / vendor_code / status / action_by / action_on columns
+ * (drawing, ilms). Supports ?status, ?search, ?vendor_type (MSME) and paging.
+ */
+const latestDocStats = (tableName) => async (req, res) => {
   try {
     await withTransaction(async (client) => {
       const { tokenData, query: queryParams } = req;
@@ -941,7 +964,7 @@ exports.statsForDrawing = async (req, res) => {
       //--------------------------------------------------
 
       const { dataQuery, countQuery } = LatestRecordQueryBuilder({
-        tableName: DRAWING,
+        tableName,
 
         groupByColumn: "reference_no",
 
@@ -1022,11 +1045,14 @@ exports.statsForDrawing = async (req, res) => {
       );
     });
   } catch (error) {
-    console.error("statsForQA Error:", error);
+    console.error(`stats for ${tableName} Error:`, error);
 
     return resSend(res, false, 400, "Data not fetched!");
   }
 };
+
+exports.statsForDrawing = latestDocStats(DRAWING);
+exports.statsForIlms = latestDocStats(ILMS);
 exports.statsForBG = async (req, res) => {
   try {
     await withTransaction(async (client) => {
@@ -1090,6 +1116,11 @@ exports.statsForBG = async (req, res) => {
       //--------------------------------------------------
       // Mandatory Filters
       //--------------------------------------------------
+
+      // MSME filter (?vendor_type=msme)
+      if (queryParams.vendor_type) {
+        filters.push({ column: "lfa1.vendor_type", operator: "ILIKE", value: queryParams.vendor_type });
+      }
 
       if (tokenData.internal_role_id === STAFF && tokenData.department_id === USER_TYPE_HSL_FINANCE) {
         filters.push({

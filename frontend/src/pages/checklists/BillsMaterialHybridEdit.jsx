@@ -17,6 +17,21 @@ import { FaCaretLeft } from "react-icons/fa";
 import HrSearchableSelect from "../../components/HrSearchableSelect";
 import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import FileUploadInfoPopup from "../../Helpers/FileUploadInfoPopup";
+import StatutoryDeductions from "../../components/StatutoryDeductions";
+
+// LD basis (To-Be 6.15): latest GRN date of the bill + grace days (one week for material bills), as YYYY-MM-DD
+const ldDateFromGrns = (grnNosRaw, graceDays) => {
+  let grns = [];
+  try {
+    grns = typeof grnNosRaw === "string" ? JSON.parse(grnNosRaw) : grnNosRaw || [];
+  } catch {
+    grns = [];
+  }
+  const times = (Array.isArray(grns) ? grns : []).map((g) => new Date(g?.grn_date).getTime()).filter((t) => !isNaN(t));
+  if (!times.length) return null;
+  const d = new Date(Math.max(...times) + (Number(graceDays) || 0) * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileKey, filenameKey, filepathKey, fileidKey, doForm, setDoForm, netClaimAmount, token, id }) => {
   const [showInfo, setShowInfo] = useState(false);
@@ -179,6 +194,8 @@ const BillsMaterialHybridEdit = () => {
   const [emp, setEmp] = useState([]);
   const [showRemarks, setShowRemarks] = useState(false);
   const [remarks, setRemarks] = useState("");
+  const [statutory, setStatutory] = useState({ rows: [], total: 0 });
+  const [deductionDefaults, setDeductionDefaults] = useState(null);
   console.log(doForm, "doForm");
 
   const getBTNData = async () => {
@@ -221,8 +238,9 @@ const BillsMaterialHybridEdit = () => {
       );
       const anyOtherDeduction = parseFloat(doForm?.any_other_deduction_amount) || 0;
       const anyOtherRetention = parseFloat(doForm?.any_other_retension_amount) || 0;
-      const totalDeduction = (parseFloat(report?.deduct) || 0) + anyOtherDeduction + anyOtherRetention;
-      const netPayable = (parseFloat(report?.net_pay) || 0) - anyOtherDeduction - anyOtherRetention;
+      const statutoryTotal = parseFloat(statutory?.total) || 0;
+      const totalDeduction = (parseFloat(report?.deduct) || 0) + anyOtherDeduction + anyOtherRetention + statutoryTotal;
+      const netPayable = (parseFloat(report?.net_pay) || 0) - anyOtherDeduction - anyOtherRetention - statutoryTotal;
 
       setDoForm((prevForm) => ({
         ...prevForm,
@@ -239,6 +257,7 @@ const BillsMaterialHybridEdit = () => {
     doForm?.p_estimate_amount,
     doForm?.any_other_deduction_amount,
     doForm?.any_other_retension_amount,
+    statutory?.total,
   ]);
 
   const getEmp = async () => {
@@ -277,11 +296,21 @@ const BillsMaterialHybridEdit = () => {
   }, []);
 
   useEffect(() => {
-    if (data?.invoice_no) {
-      console.log("data?.invoice_no", data?.invoice_no);
+    // GRN based bills: LD from the latest selected GRN date + grace; older bills: gate entry of the invoice
+    const fromGrn = ldDateFromGrns(data?.grn_nos, deductionDefaults?.ld_material_grace_days ?? 7);
+    if (fromGrn) {
+      setDoForm((prev) => ({ ...prev, ld_ge_date: fromGrn }));
+    } else if (data?.invoice_no) {
       getGateEntryInfo(data?.invoice_no);
     }
-  }, [data?.invoice_no]);
+  }, [data?.invoice_no, data?.grn_nos, deductionDefaults?.ld_material_grace_days]);
+
+  const handleDeductionDefaults = (d) => {
+    setDeductionDefaults(d);
+    // Max LD from the PO terms when the DO has not chosen one yet
+    if (d?.ld_max) setDoForm((prev) => (prev?.max_ld && prev.max_ld !== "select" ? prev : { ...prev, max_ld: String(parseFloat(d.ld_max)) }));
+  };
+  const maxLdOptions = [...new Set(["0", "5", "10", deductionDefaults?.ld_max ? String(parseFloat(deductionDefaults.ld_max)) : null].filter(Boolean))];
 
   useEffect(() => {
     const { contractual_ld, ld_ge_date } = doForm;
@@ -442,6 +471,7 @@ const BillsMaterialHybridEdit = () => {
                                               id=""
                                               className="form-select"
                                               style={{ maxWidth: "100px" }}
+                                              value={doForm?.max_ld ?? "select"}
                                               onChange={(e) => {
                                                 const val = e.target.value;
                                                 setDoForm((prev) => ({
@@ -451,15 +481,17 @@ const BillsMaterialHybridEdit = () => {
                                               }}
                                             >
                                               <option value="select">Select LD</option>
-                                              <option value="0">0%</option>
-                                              <option value="5">5%</option>
-                                              <option value="10">10%</option>
+                                              {maxLdOptions.map((v) => (
+                                                <option key={v} value={v}>
+                                                  {v}%
+                                                </option>
+                                              ))}
                                             </select>
                                           </div>
                                         </td>
                                         <td className="btn_value">
                                           <div className="me-3">
-                                            <label htmlFor="GED">Gate Entry Date:</label>
+                                            <label htmlFor="GED">GRN Date + grace (LD basis):</label>
                                             <p>
                                               <b>
                                                 {console.log(doForm?.ld_ge_date, "lllllllllllllll")}
@@ -737,6 +769,16 @@ const BillsMaterialHybridEdit = () => {
                                         </td>
                                       </tr>
                                       {/* ===== ANY OTHER DEDUCTION END ===== */}
+                                      <StatutoryDeductions
+                                        poNo={id}
+                                        token={token}
+                                        netBasic={data?.net_claim_amount}
+                                        netWithGst={data?.net_with_gst}
+                                        cSdbgDate={form?.c_sdbg_date}
+                                        aSdbgDate={form?.a_sdbg_date}
+                                        onChange={setStatutory}
+                                        onDefaults={handleDeductionDefaults}
+                                      />
                                       <tr>
                                         <td>Total deductions</td>
                                         <td>
@@ -775,7 +817,7 @@ const BillsMaterialHybridEdit = () => {
                                   <div className="col-6 text-start">
                                     <DynamicButton
                                       label="Approved"
-                                      onClick={() => actionHandlerByDO(doForm, setDoForm, initialDOData, data, navigate, id, token)}
+                                      onClick={() => actionHandlerByDO({ ...doForm, deductions: statutory.rows }, setDoForm, initialDOData, data, navigate, id, token)}
                                       className="btn fw-bold btn-primary me-3"
                                     />
                                     <button className="btn btn-sm btn-primary me-3" onClick={() => navigate(`/invoice-and-payment-process/${id}`)}>

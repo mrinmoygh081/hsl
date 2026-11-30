@@ -32,6 +32,14 @@ export const sidebarData = [
     link: "/shipping-documents",
   },
   {
+    title: "QR / Bar Code Release",
+    link: "/dispatch-qr",
+  },
+  {
+    title: "JRI Intimation",
+    link: "/jri",
+  },
+  {
     title: "Demand Management",
     link: "/demand-management",
   },

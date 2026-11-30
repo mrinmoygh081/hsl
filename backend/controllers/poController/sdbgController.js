@@ -47,7 +47,9 @@ const {
   BG_RETURN_TO_DO,
   BG_RECEIVED,
   BG_APPROVED_BANK_CONFIRM,
+  BG_SUBMITTED_ON_BEHALF,
 } = require("../../lib/event");
+const { resolveSubmitter, notifyOnBehalf } = require("../../services/onBehalf.services");
 const { makeHttpRequest } = require("../../config/sapServerConfig");
 const { zfi_bgm_1_Payload } = require("../../services/sap.services");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
@@ -83,15 +85,23 @@ const submitSDBG = async (req, res) => {
       return resSend(res, false, 200, Message.LOGIN_AS_VALID_USER, null, null);
     }
 
+    // Vendor submits for itself; an HSL user only as the PO's Dealing Officer, on the vendor's behalf
+    const submitter = await resolveSubmitter(client, tokenData, req.body?.purchasing_doc_no);
+    if (!submitter.success) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, submitter.message, null, null);
+    }
+
     let payload = {
       ...req.body,
-      vendor_code: tokenData.vendor_code,
+      vendor_code: submitter.vendorCode,
       created_by_id: tokenData.vendor_code,
       created_by: tokenData.vendor_code,
       created_at: getEpochTime(),
-      updated_by: "VENDOR",
+      updated_by: submitter.onBehalf ? "HSL" : "VENDOR",
       action_by: tokenData.vendor_code,
       assigned_from: tokenData.vendor_code,
+      ...(submitter.onBehalf && { remarks: req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor" }),
     };
 
     let action_type = payload.action_type;
@@ -99,7 +109,7 @@ const submitSDBG = async (req, res) => {
     action_type = firstTwoChars.toUpperCase();
     const reference_no = create_reference_no(
       action_type,
-      tokenData.vendor_code,
+      submitter.vendorCode,
     );
     payload.reference_no = reference_no;
 
@@ -146,7 +156,12 @@ const submitSDBG = async (req, res) => {
       payload.bg_ammount,
     );
 
-    handelEmail(payload, tokenData);
+    // Lands with the DO for "Forward to Finance", same as a vendor submission
+    if (submitter.onBehalf) {
+      notifyOnBehalf(BG_SUBMITTED_ON_BEHALF, payload.purchasing_doc_no, payload);
+    } else {
+      handelEmail(payload, tokenData);
+    }
     resSend(
       res,
       true,

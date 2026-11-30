@@ -11,6 +11,20 @@ import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
+import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
+import { INSP_DESIGN_ACTIONS } from "../constants/dispatchConstants";
+import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
+
+// Vendor uploads inspection documents; Design dept comments and gives dispatch clearance (To-Be 6.7)
+const VENDOR_ACTIONS = [
+  "RM INSPECTION CALL LETTER",
+  "TEST WITNESS INSPECTION CALL LETTER",
+  "FINAL INSPECTION/FATS CALL LETTER",
+  "INSPECTION REPORT",
+  "DISPATCH DOCUMENT",
+  "REMARKS",
+  "OTHERS",
+];
 
 const InspectionCall = () => {
   const [isPopup, setIsPopup] = useState(false);
@@ -19,6 +33,11 @@ const InspectionCall = () => {
   const inputFileRef = useRef(null);
 
   const { user, token } = useSelector((state) => state.auth);
+  const isVendor = user?.user_type === USER_VENDOR;
+  const isDesign = !isVendor && user?.department_id === DEPT_DESIGN;
+  const canAct = isVendor || isDesign;
+  const actionOptions = isVendor ? VENDOR_ACTIONS : INSP_DESIGN_ACTIONS;
+  const { clearance, reload: reloadClearance } = useDispatchClearance(id, token);
   const [formData, setFormData] = useState({
     actionType: "",
     InspectioncallFile: null,
@@ -50,17 +69,17 @@ const InspectionCall = () => {
   }, [id, token]);
 
   const updateInspectionCall = async () => {
-    const { user_type } = user;
     const { InspectioncallFile, remarks, actionType } = formData;
-    if (user_type === 1) {
-      if (!InspectioncallFile || remarks === "" || actionType === "") {
-        return toast.warn("All fields are required!");
-      }
+    if (isVendor && (!InspectioncallFile || remarks === "" || actionType === "")) {
+      return toast.warn("All fields are required!");
+    }
+    if (isDesign && (remarks.trim() === "" || actionType === "")) {
+      return toast.warn("Please choose the action and enter remarks.");
     }
     try {
       const formDataToSend = new FormData();
       formDataToSend.append("purchasing_doc_no", id);
-      formDataToSend.append("file", InspectioncallFile);
+      if (InspectioncallFile) formDataToSend.append("file", InspectioncallFile);
       formDataToSend.append("remarks", remarks);
       formDataToSend.append("action_type", actionType);
 
@@ -79,8 +98,9 @@ const InspectionCall = () => {
           remarks: "",
           actionType: "",
         });
-        inputFileRef.current.value = null;
+        if (inputFileRef.current) inputFileRef.current.value = null;
         getData();
+        reloadClearance();
       } else {
         toast.error(response?.message);
       }
@@ -101,8 +121,9 @@ const InspectionCall = () => {
                 <div className="container">
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
-                      <div className="screen_header">
-                        {user?.user_type === 1 && (
+                      <div className="screen_header d-flex align-items-center gap-3 flex-wrap">
+                        <DispatchClearanceBadge clearance={clearance} />
+                        {canAct && (
                           <button
                             onClick={() => setIsPopup(true)}
                             className="btn fw-bold btn-primary"
@@ -183,7 +204,7 @@ const InspectionCall = () => {
         </div>
       </div>
 
-      {user?.user_type === 1 && (
+      {canAct && (
         <>
           <div className={isPopup ? "popup active" : "popup"}>
             <div className="card card-xxl-stretch mb-5 mb-xxl-8">
@@ -217,23 +238,17 @@ const InspectionCall = () => {
                         }}
                       >
                         <option value="">Choose Action Type</option>
-                        <option value="RM INSPECTION CALL LETTER">
-                          RM INSPECTION CALL LETTER
-                        </option>
-                        <option value="TEST WITNESS INSPECTION CALL LETTER">
-                          TEST WITNESS INSPECTION CALL LETTER
-                        </option>
-                        <option value="FINAL INSPECTION/FATS CALL LETTER">
-                          FINAL INSPECTION/FATS CALL LETTER
-                        </option>
-                        <option value="REMARKS">REMARKS</option>
-                        <option value="OTHERS">OTHERS</option>
+                        {actionOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="mb-3">
                       <label className="form-label d-flex align-items-center gap-2">
                         File Info
-                        <span className="mandatorystart">*</span>
+                        {isVendor && <span className="mandatorystart">*</span>}
                         <FileUploadInfoIcon />
                       </label>
                       <input

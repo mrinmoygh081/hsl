@@ -2,15 +2,18 @@ const express = require("express");
 const { verifyAccessToken } = require("../services/jwt.services");
 const sdbgController = require("../controllers/poController/sdbgController");
 
+const { checkServerAccessByUserType } = require("../middleware/gatekeeper");
 const router = express.Router();
 
 /* -------------------------------------------------------------
    SDBG ROUTES (Express 5 Compatible)
 -------------------------------------------------------------- */
 
+// Vendor on NIC, or the PO's Dealing Officer on behalf of the vendor on LAN
 router.post(
   "/submitSDBG",
   verifyAccessToken,
+  checkServerAccessByUserType,
   sdbgController.submitSDBG
 );
 

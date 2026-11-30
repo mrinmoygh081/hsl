@@ -25,9 +25,11 @@ const bgExtensionRoutes = require("./bgExtensionRoutes");
 const holidayRoutes = require("./holidayRoutes");
 
 const shippingDocumentsRoutes = require("./shippingDocumentsRoutes");
+const { dispatchQrRoutes, jriRoutes } = require("./dispatchRoutes");
 const materialRoutes = require("./materialRouter");
 const { taskController } = require("../controllers/taskControllers");
 const { getMyNotifications } = require("../controllers/notificationController");
+const { testMail } = require("../controllers/testMail.controller");
 const { browsingLimiter } = require("../config/rateLimiter");
 
 // --------------------- START ROUTES ---------------------------------------------- //
@@ -82,6 +84,8 @@ router.use(poPrefix + "/vendor", vendorActivitiesRoutes);
  * SHIPPING DOCS
 --------------------------------------------------------------------------------------- */
 router.use(poPrefix + "/shippingDocuments", shippingDocumentsRoutes);
+router.use(poPrefix + "/dispatchQr", dispatchQrRoutes); // To-Be 6.8
+router.use(poPrefix + "/jri", jriRoutes); // To-Be 6.10
 
 /**---------------------------------------------------------------------------------------
  * MATERIAL ROUTES
@@ -177,6 +181,15 @@ router.get(
   (req, res) => {
     getMyNotifications(req, res);
   }
+);
+
+/**-------------------------------------------------------------------------------
+ * TEST MAIL
+ -------------------------------------------------------------------------------*/
+router.post(
+  "/test-mail",
+  verifyAccessToken,
+  testMail
 );
 
 /**---------------------------------------------------------------------------------------

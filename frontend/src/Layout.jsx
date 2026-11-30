@@ -15,6 +15,9 @@ const DrawingSub = lazy(() => import("./pages/DrawingSub"));
 const QAPSub = lazy(() => import("./pages/QAPSub"));
 const InspectionCall = lazy(() => import("./pages/InspectionCall"));
 const Shippingdocuments = lazy(() => import("./pages/Shippingdocuments"));
+const DispatchQr = lazy(() => import("./pages/DispatchQr"));
+const JriIntimation = lazy(() => import("./pages/JriIntimation"));
+const DispatchDashboard = lazy(() => import("./pages/dashboard/DispatchDashboard"));
 const GateInSub = lazy(() => import("./pages/GateInSub"));
 const BRNSub = lazy(() => import("./pages/BRNSub"));
 const PaymentAdvisesSub = lazy(() => import("./pages/PaymentAdvisesSub"));
@@ -151,6 +154,8 @@ function Layout() {
           <Route path="/invoice-and-payment-process/:id" element={<Checklist />} />
           <Route path="/inspection-release-note/:id" element={<Inspectionreleasenote />} />
           <Route path="/shipping-documents/:id" element={<Shippingdocuments />} />
+          <Route path="/dispatch-qr/:id" element={<DispatchQr />} />
+          <Route path="/jri/:id" element={<JriIntimation />} />
           <Route path="/gate-in/:id" element={<GateInSub />} />
           {/* Material Checklist  */}
           <Route path="/checklist/hybrid-bill-material/:id" element={<BillsMaterialHybrid />} />
@@ -218,6 +223,12 @@ function Layout() {
           {(user?.department_id === DEPT_FI || user?.department_id === DEPT_IT || user?.vendor_code === "600233" || user?.vendor_code === "601824") && (
             <Route path="/dashboard/bg" element={<BGfinance />} />
           )}
+
+          {/* Dispatch documents (To-Be 6.9) with MSME tab (HSL users) */}
+          {user?.user_type !== USER_VENDOR && <Route path="/dashboard/dispatch" element={<DispatchDashboard />} />}
+
+          {/* ILMS Dashboard (HSL users) */}
+          {user?.user_type !== USER_VENDOR && <Route path="/dashboard/ilms" element={<QapDrawing docType="ilms" label="ILMS" />} />}
 
           {/* BTN Dashboard */}
           {user?.user_type !== USER_VENDOR && <Route path="/dashboard/btn" element={<BTNfinance />} />}

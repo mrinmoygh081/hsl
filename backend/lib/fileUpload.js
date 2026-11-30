@@ -323,6 +323,8 @@ const fileNameType = {
   insp: "INSPL",
   tncminutes: "TNC",
   submit: "DRAWING",
+  qrSubmit: "QR",
+  jriSubmit: "JRI",
 };
 
 module.exports = {
