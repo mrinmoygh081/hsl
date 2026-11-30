@@ -220,6 +220,7 @@ const inspectionCallLetter = async (req, res) => {
 };
 
 
+
 const List = async (req, res) => {
   try {
     const { poNo, from_date, to_date } = req.query;
@@ -228,29 +229,28 @@ const List = async (req, res) => {
       return resSend(res, false, 400, "Please send poNo", null, "");
     }
 
-    if (!from_date || !to_date) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Please send from_date and to_date",
-        null,
-        ""
-      );
-    }
-
-    const insp_call_query = `
+    let insp_call_query = `
       SELECT call_ltr.*
       FROM inspection_call_letter AS call_ltr
       WHERE purchasing_doc_no = $1
+    `;
+
+    const values = [poNo];
+
+    // Apply date filter only when both dates are provided
+    if (from_date && to_date) {
+      insp_call_query += `
         AND from_date >= $2
         AND to_date <= $3
-      ORDER BY created_at DESC
-    `;
+      `;
+      values.push(from_date, to_date);
+    }
+
+    insp_call_query += ` ORDER BY created_at DESC`;
 
     const result = await query({
       query: insp_call_query,
-      values: [poNo, from_date, to_date],
+      values
     });
 
     return resSend(
@@ -264,6 +264,7 @@ const List = async (req, res) => {
 
   } catch (err) {
     console.error("data not fetched", err);
+
     return resSend(
       res,
       false,
@@ -274,6 +275,7 @@ const List = async (req, res) => {
     );
   }
 };
+
 
 
 /** Latest dispatch clearance of the PO (To-Be 6.7). GET /po/inspectionCallLetter/clearance?poNo= */
@@ -289,20 +291,29 @@ const dispatchClearance = async (req, res) => {
 };
 
 async function handleEmail(data) {
-  // Maill trigger to QA, user dept and dealing officer upon uploading of each inspection call letters.
-
-  // QA, USER DEPT AND DEALING OFFICER
-
   try {
+    console.log("EMAIL DATA:", data);
+
+    const poNo = data.purchasing_doc_no;
+
     const getDoQuery = getUserDetailsQuery("do", "$1");
+
     const doDetails = await getQuery({
       query: getDoQuery,
-      values: [data.purchasing_doc_no],
+      values: [poNo],
     });
-    const dataObj = { ...data };
-    await sendMail(INSP_CALL_LETTER_UPLOAD, dataObj, { users: doDetails }, INSP_CALL_LETTER_UPLOAD);
+
+    console.log("DO DETAILS:", doDetails);
+
+    await sendMail(
+      INSP_CALL_LETTER_UPLOAD,
+      data,
+      { users: doDetails },
+      INSP_CALL_LETTER_UPLOAD
+    );
+
   } catch (error) {
-    console.error("handleEmail", error.toString(), error.stack);
+    console.error("handleEmail ERROR:", error.message, error.stack);
   }
 }
 
