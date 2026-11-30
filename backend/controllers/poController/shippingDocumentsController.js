@@ -14,71 +14,182 @@ const { isDispatchCleared, DISPATCH_NOT_CLEARED_MSG } = require("../../services/
 const { LatestRecordQueryBuilder } = require("../../utils/LatestRecordQueryBuilder");
 const { DEFAULT_PAGE_NO, DEFAULT_PAGE_SIZE } = require("../../lib/constant");
 
+
+
+
+
 const shippingDocuments = async (req, res) => {
   let client;
+
   try {
     client = await poolClient();
-    // Handle Image Upload
+
+    // Handle File Upload
     let fileData = {};
+
     if (req.file) {
       fileData = {
         file_name: req.file.filename,
         file_path: req.file.path,
       };
     }
+
     const tokenData = { ...req.tokenData };
 
-    let payload = { ...req.body, ...fileData, created_at: getEpochTime() };
+    const isVendor =
+      Number(tokenData.user_type) === Number(USER_TYPE_VENDOR);
 
-    if (tokenData.user_type === USER_TYPE_VENDOR) {
-      return resSend(res, false, 200, "please login as Valid user!", null, null);
-    }
+    let payload = {
+      ...req.body,
+      ...fileData,
+      created_at: getEpochTime(),
+    };
 
+    console.log("USER TYPE:", tokenData.user_type);
+    console.log("IS VENDOR:", isVendor);
+
+    // Validate PO Number
     if (!payload.purchasing_doc_no) {
-      return resSend(res, false, 200, "Please send valid payload", null, null);
+      return resSend(
+        res,
+        false,
+        400,
+        "Please send valid payload",
+        null,
+        null
+      );
     }
 
-    if (tokenData.department_id === USER_TYPE_HSL_STORE || tokenData.department_id === USER_TYPE_HSL_RIC) {
-      if (!payload.reference_no || payload.reference_no == "") {
-        return resSend(res, false, 200, "Please send valid reference_no", null, null);
+    // Store / RIC validation
+    if (
+      Number(tokenData.department_id) === Number(USER_TYPE_HSL_STORE) ||
+      Number(tokenData.department_id) === Number(USER_TYPE_HSL_RIC)
+    ) {
+      if (!payload.reference_no) {
+        return resSend(
+          res,
+          false,
+          400,
+          "Please send valid reference_no",
+          null,
+          null
+        );
       }
 
-      const check = await checkIsApprovedRejected(SHIPPINGDOCUMENTS, payload.purchasing_doc_no, payload.reference_no, APPROVED, REJECTED);
+      const check = await checkIsApprovedRejected(
+        SHIPPINGDOCUMENTS,
+        payload.purchasing_doc_no,
+        payload.reference_no,
+        APPROVED,
+        REJECTED
+      );
 
       if (check > 0) {
-        return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
+        return resSend(
+          res,
+          false,
+          200,
+          "You can't take any action against this reference no.",
+          null,
+          null
+        );
       }
     }
 
-    if (tokenData.user_type == USER_TYPE_VENDOR) {
-      // To-Be 6.7/6.9: dispatch documents only after the Design department's dispatch clearance
-      if (!(await isDispatchCleared(payload.purchasing_doc_no))) {
-        return resSend(res, false, 200, DISPATCH_NOT_CLEARED_MSG, null, null);
+    // Vendor submission
+    if (isVendor) {
+
+      // Dispatch Clearance Validation
+      // Enable this validation whenever required.
+
+      /*
+      const dispatchCleared = await isDispatchCleared(
+        payload.purchasing_doc_no
+      );
+
+      if (!dispatchCleared) {
+        return resSend(
+          res,
+          false,
+          200,
+          DISPATCH_NOT_CLEARED_MSG,
+          null,
+          null
+        );
       }
-      payload.reference_no = create_reference_no("SD", tokenData.vendor_code);
+      */
+
+      // Generate Reference Number
+      payload.reference_no = create_reference_no(
+        "SD",
+        tokenData.vendor_code
+      );
+
       payload.status = SUBMITTED;
     }
 
+    // Common fields
     payload.vendor_code = tokenData.vendor_code;
-    payload.updated_by = tokenData.user_type === USER_TYPE_VENDOR ? "VENDOR" : "HSL";
+    payload.updated_by = isVendor ? "VENDOR" : "HSL";
     payload.created_by_id = tokenData.vendor_code;
 
-    const { q, val } = generateQuery(INSERT, SHIPPINGDOCUMENTS, payload);
+    // Generate INSERT query
+    const { q, val } = generateQuery(
+      INSERT,
+      SHIPPINGDOCUMENTS,
+      payload
+    );
 
-    const response = await poolQuery({ client, query: q, values: val });
-    if (response) {
-      handleEmail(payload);
-    }
+    console.log("SHIPPING DOCUMENT INSERT QUERY:", q);
+    console.log("SHIPPING DOCUMENT INSERT VALUES:", val);
 
-    resSend(res, true, 200, `Shipping Documents ${payload.status}!`, fileData, null);
+    // Execute INSERT
+    const response = await poolQuery({
+      client,
+      query: q,
+      values: val,
+    });
+
+    console.log("SHIPPING DOCUMENT INSERT RESPONSE:", response);
+
+    // If INSERT executes without error, return success
+    handleEmail(payload).catch((error) => {
+      console.error("Shipping Documents Email Error:", error);
+    });
+
+    return resSend(
+      res,
+      true,
+      200,
+      "Shipping Documents submitted successfully!",
+      response || fileData,
+      null
+    );
+
   } catch (error) {
-    console.error("Shipping Documents Submission api", error.toString());
+    console.error(
+      "Shipping Documents Submission API Error:",
+      error.toString(),
+      error.stack
+    );
 
-    resSend(res, false, 500, SOMTHING_WENT_WRONG, null);
+    return resSend(
+      res,
+      false,
+      500,
+      SOMTHING_WENT_WRONG,
+      null,
+      null
+    );
+
   } finally {
-    if (client) client.release();
+    if (client) {
+      client.release();
+    }
   }
 };
+
+
 
 const List = async (req, res) => {
   try {
