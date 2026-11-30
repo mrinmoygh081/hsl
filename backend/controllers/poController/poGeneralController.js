@@ -24,8 +24,10 @@ const Message = require("../../utils/messages");
 const { ACCEPTED, APPROVED } = require("../../lib/status");
 
 /** APIS START ----->  */
+
 const details = async (req, res) => {
   let client;
+
   try {
     const queryParams = req.query;
     const tokenData = { ...req.tokenData };
@@ -34,30 +36,26 @@ const details = async (req, res) => {
       return resSend(res, false, 200, "Please provided PO NO.", [], null);
     }
 
-    let q = `
-    SELECT 
-    t1.ebeln as "EBELN",
-    t1.aedat as "AEDAT",
-    t1.lifnr as "LIFNR", 
-    t1.ernam as "ERNAM", 
-    t3.EMAIL AS "USRID_LONG",
-    t4.name as "name",
-    t4.vendor_type as "vendor_type",
-    t4.city as "city"
-      FROM 
-      ekko AS t1 
-        LEFT JOIN 
-      pa0002 AS t3 
-        ON 
-      (t3.PERNR :: character varying = t1.ERNAM) 
-  LEFT JOIN 
-      lfa1 AS t4 
-  ON 
-      t1.LIFNR = t4.LIFNR 
-        WHERE 
-            t1.EBELN = $1`;
-
     client = await poolClient();
+
+    // PO HEADER
+    const q = `
+      SELECT
+        t1.ebeln AS "EBELN",
+        t1.aedat AS "AEDAT",
+        t1.lifnr AS "LIFNR",
+        t1.ernam AS "ERNAM",
+        t3.email AS "USRID_LONG",
+        t4.name AS "name",
+        t4.vendor_type AS "vendor_type",
+        t4.city AS "city"
+      FROM ekko AS t1
+      LEFT JOIN pa0002 AS t3
+        ON t3.pernr::character varying = t1.ernam
+      LEFT JOIN lfa1 AS t4
+        ON t1.lifnr = t4.lifnr
+      WHERE t1.ebeln = $1
+    `;
 
     const result = await poolQuery({
       client,
@@ -65,77 +63,131 @@ const details = async (req, res) => {
       values: [queryParams.id],
     });
 
-    if (!result?.length)
+    if (!result?.length) {
       return resSend(res, false, 404, "No PO number found !!", [], null);
+    }
 
+    // ONE MILESTONE RECORD PER PO
     const timeLineQuery = `
-        (SELECT a.*, sub.actualSubmissionDate, sub.milestoneText, sub.milestoneId FROM   zpo_milestone AS a 
-            LEFT JOIN actualsubmissiondate AS sub ON 
-                ( a.EBELN = sub.purchasing_doc_no and sub.milestoneId = '01')
-            WHERE a.EBELN = $1 AND a.MID = '01')
-            
-            UNION
-            (SELECT a.*, sub.actualSubmissionDate, sub.milestoneText, sub.milestoneId FROM   zpo_milestone AS a 
-            LEFT JOIN actualsubmissiondate AS sub ON 
-                ( a.EBELN = sub.purchasing_doc_no and sub.milestoneId = '02')
-            WHERE a.EBELN = $2 AND a.MID = '02')
-            
-            UNION
-            
-            (SELECT a.*, sub.actualSubmissionDate, sub.milestoneText, sub.milestoneId FROM   zpo_milestone AS a 
-            LEFT JOIN actualsubmissiondate AS sub ON 
-                ( a.EBELN = sub.purchasing_doc_no and sub.milestoneId = '03')
-            WHERE a.EBELN = $3 AND a.MID= '03')
-            
-            UNION
-            
-            (SELECT a.*, sub.actualSubmissionDate, sub.milestoneText, sub.milestoneId FROM   zpo_milestone AS a 
-            LEFT JOIN actualsubmissiondate AS sub ON 
-                ( a.EBELN = sub.purchasing_doc_no and sub.milestoneId = '04')
-            WHERE a.EBELN = $4 AND a.MID = '04')
-        `;
+      SELECT *
+      FROM zpo_milestone
+      WHERE ebeln = $1
+      ORDER BY created_at DESC NULLS LAST
+      LIMIT 1
+    `;
 
+    // ACTUAL SUBMISSION DATE
+    const actualSubmissionQuery = `
+      SELECT
+        id,
+        purchasing_doc_no,
+        milestoneid,
+        milestonetext,
+        actualsubmissiondate,
+        reference_no,
+        created_at,
+        created_by_id
+      FROM actualsubmissiondate
+      WHERE purchasing_doc_no = $1
+      ORDER BY created_at DESC NULLS LAST, id DESC
+    `;
+
+    // LATEST STATUS
     const getLatest = `
-        (SELECT purchasing_doc_no, status AS current_status, '01' as flag FROM sdbg WHERE purchasing_doc_no = $1 ORDER BY created_at DESC LIMIT 1)
+      (
+        SELECT purchasing_doc_no, status AS current_status, '01' AS flag
+        FROM sdbg
+        WHERE purchasing_doc_no = $1
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status AS current_status, '02' AS flag
+        FROM drawing
+        WHERE purchasing_doc_no = $2
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status AS current_status, '03' AS flag
+        FROM qap_submission
+        WHERE purchasing_doc_no = $3
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status AS current_status, '04' AS flag
+        FROM ilms
+        WHERE purchasing_doc_no = $4
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+    `;
 
-        UNION
-
-        (SELECT purchasing_doc_no, status  AS current_status, '02' as flag FROM drawing WHERE purchasing_doc_no = $2 ORDER BY created_at DESC LIMIT 1)
-
-        UNION
-
-        (SELECT purchasing_doc_no, status  AS current_status, '03' as flag FROM qap_submission WHERE purchasing_doc_no = $3 ORDER BY created_at DESC LIMIT 1)
-
-        UNION
-
-        (SELECT purchasing_doc_no, status  AS current_status, '04' as flag FROM ilms WHERE purchasing_doc_no = $4 ORDER BY created_at DESC LIMIT 1)`;
-
+    // ACKNOWLEDGEMENT DATE
     const getAcknowledgementntQry = `
-        (SELECT purchasing_doc_no, status, '01' as flag, created_at as acknowledgementnt_date FROM sdbg WHERE purchasing_doc_no = $1 AND status = '${APPROVED}' ORDER BY created_at DESC LIMIT 1)
+      (
+        SELECT purchasing_doc_no, status, '01' AS flag,
+               created_at AS acknowledgementnt_date
+        FROM sdbg
+        WHERE purchasing_doc_no = $1
+          AND status = '${APPROVED}'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status, '02' AS flag,
+               created_at AS acknowledgementnt_date
+        FROM drawing
+        WHERE purchasing_doc_no = $2
+          AND status = '${APPROVED}'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status, '03' AS flag,
+               created_at AS acknowledgementnt_date
+        FROM qap_submission
+        WHERE purchasing_doc_no = $3
+          AND status = '${APPROVED}'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+      UNION
+      (
+        SELECT purchasing_doc_no, status, '04' AS flag,
+               created_at AS acknowledgementnt_date
+        FROM ilms
+        WHERE purchasing_doc_no = $4
+          AND status = '${ACCEPTED}'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+    `;
 
-        UNION
-
-        (SELECT purchasing_doc_no, status, '02' as flag, created_at as acknowledgementnt_date FROM drawing WHERE purchasing_doc_no = $2 AND status = '${APPROVED}' ORDER BY created_at DESC LIMIT 1)
-
-        UNION
-
-        (SELECT purchasing_doc_no, status, '03' as flag, created_at as acknowledgementnt_date FROM qap_submission WHERE purchasing_doc_no = $3 AND status = '${APPROVED}' ORDER BY created_at DESC LIMIT 1)
-
-        UNION
-
-        (SELECT purchasing_doc_no, status, '04' as flag, created_at as acknowledgementnt_date FROM ilms WHERE purchasing_doc_no = $4 AND status = '${ACCEPTED}' ORDER BY created_at DESC LIMIT 1);`;
-
-    const [timeline, curret_data, acknowledgementnt_date] = await Promise.all([
+    const [
+      timeline,
+      actualSubmissionData,
+      curret_data,
+      acknowledgementnt_date,
+    ] = await Promise.all([
       poolQuery({
         client,
         query: timeLineQuery,
-        values: [
-          queryParams.id,
-          queryParams.id,
-          queryParams.id,
-          queryParams.id,
-        ],
+        values: [queryParams.id],
       }),
+
+      poolQuery({
+        client,
+        query: actualSubmissionQuery,
+        values: [queryParams.id],
+      }),
+
       poolQuery({
         client,
         query: getLatest,
@@ -146,6 +198,7 @@ const details = async (req, res) => {
           queryParams.id,
         ],
       }),
+
       poolQuery({
         client,
         query: getAcknowledgementntQry,
@@ -158,98 +211,129 @@ const details = async (req, res) => {
       }),
     ]);
 
+    // PREPARE TIMELINE
     let timelineData = [];
-    if (timeline.length) {
-      let timeLineDatArr = mergeData(timeline, curret_data);
-      timeLineDatArr = joinArrays(timeLineDatArr, acknowledgementnt_date);
 
-      timelineData = timeLineDatArr.filter(
-        (v, i, a) => a.findIndex((el) => el?.mid === v?.mid) === i,
-      );
+    if (timeline?.length) {
+      const milestone = { ...timeline[0] };
 
-      // Sort the array by milestoneid
-      timelineData.sort((a, b) => parseInt(a.mid) - parseInt(b.mid));
-    }
-
-    if (timelineData.length) {
-      timelineData = timelineData.map((el2) => {
-        const DOObj = acknowledgementnt_date.find(
-          (elms) => elms.flag == el2.mid,
-        );
-        if (DOObj) {
-          el2.acknowledgement_text = `ACKNOWLEDGEMENT DATE`;
-          el2.acknowledgement_date = DOObj.acknowledgementnt_date;
-        }
-
-        return el2;
+      const statusMap = {};
+      curret_data.forEach((item) => {
+        statusMap[item.flag] = item.current_status;
       });
+
+      const acknowledgementMap = {};
+      acknowledgementnt_date.forEach((item) => {
+        acknowledgementMap[item.flag] = item.acknowledgementnt_date;
+      });
+
+      milestone.current_status = statusMap;
+      milestone.acknowledgement_dates = acknowledgementMap;
+      milestone.actualSubmissionData = actualSubmissionData || [];
+
+      timelineData = [milestone];
     }
 
-    // TO DO
-    /**
-     * Contractual delivery date will come from eket table, field name EINDT
-     * we have to update this api accrodingly
-     */
+    // MATERIAL QUERY
+    // EKET relation is not available in the current database.
+    // Keeping the existing EKPO delivery date until actual schedule table is confirmed.
 
-    let materialQuery = `SELECT
-            mat.EBELP AS material_item_number,
-            mat.MENGE AS material_quantity, 
-            mat.MATNR AS material_code,
-            mat.MEINS AS material_unit,
-            mat.EINDT AS contractual_delivery_date,
-            mat.LOEKZ AS isdeleted, 
-            materialMaster.MATNR as "MATNR", 
-            materialMaster.MTART as "MTART", 
-            materialMaster.MTART AS "materialType",
-            mat.TXZ01 as mat_description
-            FROM ${EKPO} AS  mat 
-                LEFT JOIN mara AS materialMaster 
-                    ON (materialMaster.MATNR = mat.MATNR)
-            WHERE 1 = 1 AND mat.EBELN = $1`;
+    const materialQuery = `
+      SELECT
+        mat.ebelp AS material_item_number,
+        mat.menge AS material_quantity,
+        mat.matnr AS material_code,
+        mat.meins AS material_unit,
+        mat.eindt AS contractual_delivery_date,
+        mat.loekz AS isdeleted,
+        materialMaster.matnr AS "MATNR",
+        materialMaster.mtart AS "MTART",
+        materialMaster.mtart AS "materialType",
+        mat.txz01 AS mat_description
+      FROM ${EKPO} AS mat
+      LEFT JOIN mara AS materialMaster
+        ON materialMaster.matnr = mat.matnr
+      WHERE mat.ebeln = $1
+    `;
 
-    const materialTypeQuery = "SELECT * FROM material_type";
+    const materialTypeQuery = `
+      SELECT * FROM material_type
+    `;
 
-    const [materials, materialType, currStageData, DO] = await Promise.all([
-      poolQuery({ client, query: materialQuery, values: [queryParams.id] }),
-      poolQuery({ client, query: materialTypeQuery, values: [] }),
+    const [
+      materials,
+      materialType,
+      currStageData,
+      DO,
+    ] = await Promise.all([
+      poolQuery({
+        client,
+        query: materialQuery,
+        values: [queryParams.id],
+      }),
+
+      poolQuery({
+        client,
+        query: materialTypeQuery,
+        values: [],
+      }),
+
       currentStageHandleForAllActivity(client, [queryParams.id]),
+
       doDetails(client, queryParams.id),
     ]);
 
-    let materialResult = materials;
+    // FILTER DELETED PO LINE ITEMS
+    let materialResult = materials || [];
 
-    // FILTER DELETED PO LINE ITEM
-    if (materialResult && materialResult?.length) {
+    if (materialResult.length) {
       materialResult = materialResult.filter(
-        (elem) => elem.isdeleted != PO_LINE_ITEM_DELETE_FLAG,
+        (elem) => elem.isdeleted != PO_LINE_ITEM_DELETE_FLAG
       );
     }
 
-    const isMaterialTypePO = poTypeCheck(materialResult, materialType);
+    const poType = poTypeCheck(materialResult, materialType);
 
-    const poType = isMaterialTypePO;
-
-    // Get Current Stage
-    let currentStage = {
-      current: "",
+    // CURRENT STAGE
+    const currentStage = {
+      current: currStageData
+        ? currStageData[queryParams.id]
+        : "",
     };
 
-    currentStage.current = currStageData ? currStageData[queryParams.id] : "";
-
+    // FINAL RESPONSE - SAME STRUCTURE AS OLD API
     result[0]["currentStage"] = currentStage;
     result[0]["poType"] = poType;
-    result[0]["materialResult"] = materialResult || [];
-    result[0]["timeline"] = timelineData || [];
+    result[0]["materialResult"] = materialResult;
+    result[0]["timeline"] = timelineData;
     result[0]["isDO"] = isDO(result[0], tokenData.vendor_code);
-    result[0]["doInfo"] = DO.length > 0 ? DO[0] : null;
-    resSend(res, true, 200, "data fetch scussfully.", result, null);
+    result[0]["doInfo"] = DO?.length > 0 ? DO[0] : null;
+
+    return resSend(
+      res,
+      true,
+      200,
+      "data fetch scussfully.",
+      result,
+      null
+    );
+
   } catch (error) {
     console.error("[ERROR] PO details", error);
-    resSend(res, false, 500, Message.SERVER_ERROR, null);
+
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SERVER_ERROR,
+      null
+    );
+
   } finally {
     if (client) client.release();
   }
 };
+
 
 function isDO(po, user_id) {
   return po.ERNAM == user_id;
