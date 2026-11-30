@@ -24,7 +24,7 @@ const DisplayStoreActions = () => {
     icgrn_report: "ICGRN Report",
     ztfi_bil_deface: "Payment Advice",
     gate_entry: "Gate in Entry",
-    grn_report: "Grn Report",
+    grn_report: "GRN Report",
     service_entry_report: "Service Entry Number",
   };
 
@@ -60,7 +60,6 @@ const DisplayStoreActions = () => {
   };
 
   const CheckFileHandler = (item) => {
-
     if (item.documentType === "reservation_report") {
       return { reservationNumber: item.reservationNumber };
     }
@@ -100,7 +99,7 @@ const DisplayStoreActions = () => {
       ...acc,
       [key]: groupByPdfData[key].filter((item) => Object.values(item).some((value) => value && value.toString().toLowerCase().includes(searchQuery.toLowerCase()))),
     }),
-    {}
+    {},
   );
   useEffect(() => {
     if (groupByPdfData && user.department_id !== 15) {

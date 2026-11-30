@@ -28,9 +28,10 @@ const parseGrnNos = (raw) => {
 
 /**
  * GRN numbers already billed on this PO (BTN whose latest btn_list status is not REJECTED).
+ * @param {string} [excludeBtnNum] ignore this BTN's own GRNs (DO re-selecting GRNs of a bill)
  * @returns {Promise<Map<string,string>>} grn_no -> btn_num
  */
-async function getBilledGrnMap(client, purchasing_doc_no) {
+async function getBilledGrnMap(client, purchasing_doc_no, excludeBtnNum) {
   const rows = await poolQuery({
     client,
     query: `SELECT b.btn_num, b.grn_nos, latest.status
@@ -45,7 +46,7 @@ async function getBilledGrnMap(client, purchasing_doc_no) {
   });
   const billed = new Map();
   rows
-    .filter((r) => r.status !== REJECTED)
+    .filter((r) => r.status !== REJECTED && r.btn_num !== excludeBtnNum)
     .forEach((r) => parseGrnNos(r.grn_nos).forEach((g) => billed.set(g, r.btn_num)));
   return billed;
 }
@@ -68,14 +69,15 @@ async function summariseGrns(client, purchasing_doc_no, grnNos) {
     }),
     poolQuery({
       client,
-      query: `SELECT mblnr AS grn_no, budat AS grn_date FROM mkpf WHERE mblnr = ANY($1)`,
+      // bktxt = vendor invoice no. entered on the GRN in SAP
+      query: `SELECT mblnr AS grn_no, budat AS grn_date, bktxt AS invoice_no FROM mkpf WHERE mblnr = ANY($1)`,
       values: [grnNos],
     }),
   ]);
 
   const poItems = items.filter((i) => i.purchasing_doc_no === purchasing_doc_no);
   const geByGrn = new Map(gateEntries.map((g) => [g.grn_no, g]));
-  const dateByGrn = new Map(headers.map((h) => [h.grn_no, h.grn_date]));
+  const headerByGrn = new Map(headers.map((h) => [h.grn_no, h]));
 
   return grnNos
     .map((grn_no) => {
@@ -86,7 +88,8 @@ async function summariseGrns(client, purchasing_doc_no, grnNos) {
       const ge = geByGrn.get(grn_no) || {};
       return {
         grn_no,
-        grn_date: dateByGrn.get(grn_no) || null,
+        grn_date: headerByGrn.get(grn_no)?.grn_date || null,
+        invoice_no: headerByGrn.get(grn_no)?.invoice_no || null,
         gate_entry_no: ge.gate_entry_no || null,
         gate_entry_date: ge.gate_entry_date || null,
         ge_invoice_no: ge.ge_invoice_no || null,
@@ -106,32 +109,39 @@ async function summariseGrns(client, purchasing_doc_no, grnNos) {
     .filter(Boolean);
 }
 
+const sameInvoice = (a, b) => Boolean(a && b) && String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
+
 /**
- * All GRNs of the PO with billed flag.
+ * GRNs of the PO with billed flag.
+ * @param {object} [opts]
+ * @param {boolean} [opts.unusedOnly] drop GRNs already linked to a live BTN
+ * @param {string} [opts.invoiceNo] GRNs whose SAP invoice no. (bktxt) matches get matches_invoice and come first
+ * @param {string} [opts.excludeBtnNum] treat this BTN's own GRNs as unused
  * @returns {Promise<object[]>}
  */
-async function listPoGrns(client, purchasing_doc_no) {
+async function listPoGrns(client, purchasing_doc_no, { unusedOnly = false, invoiceNo, excludeBtnNum } = {}) {
   const grnRows = await poolQuery({
     client,
     query: `SELECT DISTINCT mblnr FROM mseg WHERE ebeln = $1 AND bwart = '101'`,
     values: [purchasing_doc_no],
   });
   const grnNos = grnRows.map((r) => r.mblnr);
-  const [summaries, billed] = await Promise.all([summariseGrns(client, purchasing_doc_no, grnNos), getBilledGrnMap(client, purchasing_doc_no)]);
+  const [summaries, billed] = await Promise.all([summariseGrns(client, purchasing_doc_no, grnNos), getBilledGrnMap(client, purchasing_doc_no, excludeBtnNum)]);
   return summaries
-    .map((g) => ({ ...g, billed_btn: billed.get(g.grn_no) || null }))
-    .sort((a, b) => String(a.grn_date || "").localeCompare(String(b.grn_date || "")));
+    .map((g) => ({ ...g, billed_btn: billed.get(g.grn_no) || null, matches_invoice: sameInvoice(g.invoice_no, invoiceNo) }))
+    .filter((g) => !unusedOnly || !g.billed_btn)
+    .sort((a, b) => Number(b.matches_invoice) - Number(a.matches_invoice) || String(a.grn_date || "").localeCompare(String(b.grn_date || "")));
 }
 
 /**
  * Validate the GRNs chosen for a bill and compute the GRN total.
  * @returns {Promise<{success:boolean, message?:string, data?:object}>}
  */
-async function getSelectedGrns(client, purchasing_doc_no, grnNosInput) {
+async function getSelectedGrns(client, purchasing_doc_no, grnNosInput, excludeBtnNum) {
   const grnNos = [...new Set(parseGrnNos(grnNosInput))];
   if (!grnNos.length) return { success: false, message: "Please select at least one GRN." };
 
-  const [summaries, billed] = await Promise.all([summariseGrns(client, purchasing_doc_no, grnNos), getBilledGrnMap(client, purchasing_doc_no)]);
+  const [summaries, billed] = await Promise.all([summariseGrns(client, purchasing_doc_no, grnNos), getBilledGrnMap(client, purchasing_doc_no, excludeBtnNum)]);
 
   const found = new Set(summaries.map((g) => g.grn_no));
   const invalid = grnNos.filter((g) => !found.has(g));
@@ -159,4 +169,12 @@ async function getSelectedGrns(client, purchasing_doc_no, grnNosInput) {
   };
 }
 
-module.exports = { listPoGrns, getSelectedGrns, getBilledGrnMap, parseGrnNos };
+/** Selected GRNs as stored in btn.grn_nos */
+const toStoredGrns = (grns) =>
+  JSON.stringify(grns.map(({ grn_no, grn_date, gate_entry_no, invoice_no, quantity, value }) => ({ grn_no, grn_date, gate_entry_no, invoice_no, quantity, price: value })));
+
+/** Invoice basic value vs GRN total, within GRN_MATCH_TOLERANCE (INR). */
+const GRN_MATCH_TOLERANCE = 1;
+const isGrnValueMatched = (invoiceValue, grnTotal) => Math.abs(Number(invoiceValue) - Number(grnTotal)) <= GRN_MATCH_TOLERANCE;
+
+module.exports = { listPoGrns, getSelectedGrns, getBilledGrnMap, parseGrnNos, toStoredGrns, isGrnValueMatched, GRN_MATCH_TOLERANCE };

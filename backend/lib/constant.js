@@ -154,3 +154,11 @@ exports.LD_MATERIAL_GRACE_DAYS = 7;
 // To-Be 6.16 payment mode flag set by Finance
 exports.PAYMENT_MODE_REGULAR = "REGULAR";
 exports.PAYMENT_MODE_TREDS = "TREDS";
+
+// Material bill type: SIMPLE = vendor uploads invoice only, DO selects GRNs; ADVANCE = vendor selects GRNs (values must match)
+exports.BILL_MODE_SIMPLE = "SIMPLE";
+exports.BILL_MODE_ADVANCE = "ADVANCE";
+
+// Finance Officer action on a material bill
+exports.FINANCE_ACTION_APPROVE = "APPROVE";
+exports.FINANCE_ACTION_RETURN = "RETURN";
