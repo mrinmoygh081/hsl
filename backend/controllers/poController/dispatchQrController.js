@@ -16,7 +16,16 @@ const { isDealingOfficer } = require("../../services/onBehalf.services");
 const { notifyPoUsers } = require("../../services/poMail.services");
 const Message = require("../../utils/messages");
 
-const QR_FILE_TYPES = ["application/pdf", "image/jpeg", "image/jpg"];
+const QR_FILE_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "application/zip",
+  "application/x-zip-compressed",
+  "multipart/x-zip",
+  "application/octet-stream",
+];
 
 const parseItems = (raw) => {
   try {
@@ -50,7 +59,8 @@ const submit = async (req, res) => {
     let row;
 
     if (isVendor) {
-      if (!(await isDispatchCleared(purchasing_doc_no))) return resSend(res, false, 200, DISPATCH_NOT_CLEARED_MSG, null, null);
+      // Dispatch clearance validation (commented out as requested)
+      // if (!(await isDispatchCleared(purchasing_doc_no))) return resSend(res, false, 200, DISPATCH_NOT_CLEARED_MSG, null, null);
 
       const items = parseItems(req.body.items).filter((i) => i?.po_lineitem && Number(i?.quantity) > 0);
       if (!items.length) return resSend(res, false, 200, "Please add at least one dispatching item with quantity.", null, null);
@@ -93,8 +103,9 @@ const submit = async (req, res) => {
       if (!current) return resSend(res, false, 200, "QR request not found.", null, null);
       if (current.status !== QR_STATUS_REQUESTED) return resSend(res, false, 200, `QR request is already ${current.status}.`, null, null);
 
-      if (status === QR_STATUS_RELEASED && (!req.file || !QR_FILE_TYPES.includes(req.file.mimetype))) {
-        return resSend(res, false, 200, "Please upload the QR / Bar code document as PDF or JPEG.", null, null);
+      const isZip = req.file?.originalname?.toLowerCase()?.endsWith(".zip");
+      if (status === QR_STATUS_RELEASED && (!req.file || (!QR_FILE_TYPES.includes(req.file.mimetype) && !isZip))) {
+        return resSend(res, false, 200, "Please upload the QR / Bar code document as PDF, JPEG or ZIP.", null, null);
       }
       if (status === QR_STATUS_REJECTED && !String(remarks || "").trim()) return resSend(res, false, 200, "Please enter remarks.", null, null);
 
