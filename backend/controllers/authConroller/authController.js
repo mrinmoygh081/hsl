@@ -960,6 +960,22 @@ const logout = async (req, res) => {
                       LOGIN API END
  ------------------------------------------------------------------------------------*/
 
+// const getUserList = async (req, res) => {
+//   let client;
+//   try {
+    
+//     // get user list which are present in lfa1 or pa0002 and auth table
+//     const getUseruery = `SELECT name,vendor_code,is_active
+//                           FROM auth`;
+    
+//   } catch (error) {
+//     console.error("Logout", error);
+//     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);
+//   } finally {
+//     if (client) client.release();
+//   }
+// };
+
 module.exports = {
   captchaHandler,
   login,
@@ -976,4 +992,5 @@ module.exports = {
   sendOtp2,
   verifyLoginOtp,
   logout,
+  // getUserList,
 };
