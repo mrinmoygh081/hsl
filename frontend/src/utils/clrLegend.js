@@ -5,7 +5,9 @@ export const clrLegend = (flag) => {
   } else if (
     flag === "ACCEPTED" ||
     flag === "APPROVED" ||
-    flag === "RECEIVED"
+    flag === "RECEIVED" ||
+    flag === "RELEASED" ||
+    flag === "QR_RELEASED"
   ) {
     clr = "green";
   } else if (flag === "SUBMITTED") {
