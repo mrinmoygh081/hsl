@@ -70,8 +70,10 @@ const Message = require("../../utils/messages");
 const QueryBuilder = require("../../utils/QueryBuilder");
 
 // SDBG SUBMISSION BY VENDOR
+
 const submitSDBG = async (req, res) => {
   let client;
+
   try {
     client = await poolClient();
     await client.query("BEGIN");
@@ -82,14 +84,27 @@ const submitSDBG = async (req, res) => {
       tokenData.user_type !== USER_TYPE_HSL &&
       tokenData.user_type !== USER_TYPE_VENDOR
     ) {
-      return resSend(res, false, 200, Message.LOGIN_AS_VALID_USER, null, null);
+      await client.query("ROLLBACK");
+      return resSend(
+        res, false, 200,
+        Message.LOGIN_AS_VALID_USER,
+        null, null
+      );
     }
 
-    // Vendor submits for itself; an HSL user only as the PO's Dealing Officer, on the vendor's behalf
-    const submitter = await resolveSubmitter(client, tokenData, req.body?.purchasing_doc_no);
+    const submitter = await resolveSubmitter(
+      client,
+      tokenData,
+      req.body?.purchasing_doc_no
+    );
+
     if (!submitter.success) {
       await client.query("ROLLBACK");
-      return resSend(res, false, 200, submitter.message, null, null);
+      return resSend(
+        res, false, 200,
+        submitter.message,
+        null, null
+      );
     }
 
     let payload = {
@@ -101,87 +116,159 @@ const submitSDBG = async (req, res) => {
       updated_by: submitter.onBehalf ? "HSL" : "VENDOR",
       action_by: tokenData.vendor_code,
       assigned_from: tokenData.vendor_code,
-      ...(submitter.onBehalf && { remarks: req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor" }),
+      remarks: submitter.onBehalf
+        ? req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor"
+        : req.body?.remarks,
     };
 
-    let action_type = payload.action_type;
-    const firstTwoChars = action_type.slice(0, 2);
-    action_type = firstTwoChars.toUpperCase();
+    // Generate reference number
+    const actionType = String(payload.action_type || "").trim();
+
+    if (!actionType) {
+      await client.query("ROLLBACK");
+      return resSend(
+        res, false, 400,
+        "Action type is required.",
+        null, null
+      );
+    }
+
+    const referenceType = actionType.substring(0, 2).toUpperCase();
+
     const reference_no = create_reference_no(
-      action_type,
-      submitter.vendorCode,
+      referenceType,
+      submitter.vendorCode
     );
+
     payload.reference_no = reference_no;
 
     const poDetails = await getPoDetails(
       client,
-      { ebeln: payload?.purchasing_doc_no },
-      "ernam",
+      { ebeln: payload.purchasing_doc_no },
+      "ernam"
     );
+
     payload.action_on = poDetails?.ernam;
     payload.assigned_to = poDetails?.ernam;
     payload.check_list_reference = reference_no;
     payload.check_list_date = getEpochTime();
 
+    // BG type is not required
+    delete payload.bg_type;
+
     const sdbgPayload1 = sdbgPayloadVendor(payload, "");
     const sdbgPayload2 = sdbgEntryPayload(payload, "");
 
-    // DYNAMIC ACTION TYPE FOR ALL BG TYPE
+    // Validate both payloads
+    if (!sdbgPayload1.success || !sdbgPayload2.success) {
+      await client.query("ROLLBACK");
 
-    const verifyStatus = new Set([SUBMITTED, RE_SUBMITTED]);
-
-    if (
-      !sdbgPayload1.success &&
-      !sdbgPayload2.success &&
-      !verifyStatus.has(payload.status)
-    ) {
-      return resSend(res, false, 200, Message.VALIDATION_UNSUCCESSFULL, {
-        sdbgPayload1,
-        sdbgPayload2,
-      });
+      return resSend(
+        res,
+        false,
+        400,
+        Message.VALIDATION_UNSUCCESSFULL,
+        {
+          sdbgPayload1,
+          sdbgPayload2,
+        },
+        null
+      );
     }
 
-    const qb1 = generateQuery(INSERT, SDBG, sdbgPayload1.data);
-    const qb2 = generateQuery(INSERT, SDBG_ENTRY, sdbgPayload2.data);
-    await Promise.all([
-      poolQuery({ client, query: qb1.q, values: qb1.val }),
-      poolQuery({ client, query: qb2.q, values: qb2.val }),
-    ]);
+    // Insert SDBG master
+    const qb1 = generateQuery(
+      INSERT,
+      SDBG,
+      sdbgPayload1.data
+    );
+
+    await poolQuery({
+      client,
+      query: qb1.q,
+      values: qb1.val,
+    });
+
+    // Insert SDBG entry
+    const qb2 = generateQuery(
+      INSERT,
+      SDBG_ENTRY,
+      sdbgPayload2.data
+    );
+
+    await poolQuery({
+      client,
+      query: qb2.q,
+      values: qb2.val,
+    });
+
     await client.query("COMMIT");
 
-    // BG value vs PO terms is a warning only, never blocks submission
+    // BG amount warning
     const warning = await getBgAmountWarning(
       client,
       payload.purchasing_doc_no,
-      payload.bg_ammount,
+      payload.bg_ammount
     );
 
-    // Lands with the DO for "Forward to Finance", same as a vendor submission
+    // Notification
     if (submitter.onBehalf) {
-      notifyOnBehalf(BG_SUBMITTED_ON_BEHALF, payload.purchasing_doc_no, payload);
+      notifyOnBehalf(
+        BG_SUBMITTED_ON_BEHALF,
+        payload.purchasing_doc_no,
+        payload
+      );
     } else {
       handelEmail(payload, tokenData);
     }
-    resSend(
+
+    return resSend(
       res,
       true,
       200,
       Message.DATA_SEND_SUCCESSFULL,
-      { reference_no, warning },
-      null,
+      {
+        reference_no,
+        warning,
+      },
+      null
     );
+
   } catch (error) {
-    console.error("submitSDBG error", error, error.message);
+    console.error("submitSDBG ERROR:", {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      column: error.column,
+      constraint: error.constraint,
+      table: error.table,
+      stack: error.stack,
+    });
+
     if (client) {
-      await client.query("ROLLBACK");
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("ROLLBACK ERROR:", rollbackError.message);
+      }
     }
-    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SOMTHING_WENT_WRONG,
+      null,
+      null
+    );
+
   } finally {
     if (client) {
       client.release();
     }
   }
 };
+
 
 const getSDBGData = async (req, res) => {
   try {
@@ -362,6 +449,8 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         action_by: tokenData.vendor_code,
         action_on: obj.status == REJECTED ? sdbgDataResult?.vendor_code : FINANCE_NODAL,
       };
+
+      
 
       let insertsdbg_q = generateQuery(INSERT, SDBG, insertPayloadForSdbg);
       let sdbgQuery = await poolQuery({
