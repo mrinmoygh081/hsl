@@ -287,6 +287,7 @@ const getBtnTaskData = async (client, tokenData) => {
       SUBMITTED_BY_DO,
       SUBMITTED_BY_CAUTHORITY,
       SUBMITTED_BY_VENDOR,
+      RETURN_TO_DO, // returned by Finance with observations -> back with the DO
       STATUS_RECOMMEND,
       NOT_RECOMMEND,
       STATUS_DELEGATED

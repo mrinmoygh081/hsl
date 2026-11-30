@@ -18,6 +18,7 @@ const {
   getBtnDeductionDefaults,
   getBtnDeductions,
   setBtnPaymentMode,
+  financeActionBtn,
 } = require("../controllers/btnControllers");
 
 const {
@@ -77,6 +78,9 @@ router.get("/grns", verifyAccessToken, getPoGrns);
 // DO statutory deductions (To-Be 6.15)
 router.get("/deductionDefaults", verifyAccessToken, getBtnDeductionDefaults);
 router.get("/deductions", verifyAccessToken, getBtnDeductions);
+
+// Finance Officer: process the bill or return it to the Dealing Officer with observations
+router.post("/financeAction", verifyAccessToken, checkServerAccess(LAN_SERVER), financeActionBtn);
 
 // Finance: Regular / TReDS payment flag (To-Be 6.16)
 router.post("/paymentMode", verifyAccessToken, checkServerAccess(LAN_SERVER), setBtnPaymentMode);

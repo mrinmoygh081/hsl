@@ -18,6 +18,18 @@ import HrSearchableSelect from "../../components/HrSearchableSelect";
 import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import FileUploadInfoPopup from "../../Helpers/FileUploadInfoPopup";
 import StatutoryDeductions from "../../components/StatutoryDeductions";
+import GrnSelect, { grnTotalOf, isGrnValueMatched } from "../../components/GrnSelect";
+import { BILL_MODE_SIMPLE } from "../../constants/BTNContants";
+
+const RETURN_TO_DO = "RETURN_TO_DO";
+const parseStoredGrns = (raw) => {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return Array.isArray(v) ? v.filter((g) => g && typeof g === "object" && g.grn_no) : [];
+  } catch {
+    return [];
+  }
+};
 
 // LD basis (To-Be 6.15): latest GRN date of the bill + grace days (one week for material bills), as YYYY-MM-DD
 const ldDateFromGrns = (grnNosRaw, graceDays) => {
@@ -196,6 +208,17 @@ const BillsMaterialHybridEdit = () => {
   const [remarks, setRemarks] = useState("");
   const [statutory, setStatutory] = useState({ rows: [], total: 0 });
   const [deductionDefaults, setDeductionDefaults] = useState(null);
+  // GRNs: selected by the DO for SIMPLE bills (vendor only uploaded the invoice)
+  const [doGrns, setDoGrns] = useState([]);
+  const [btnHistory, setBtnHistory] = useState([]);
+
+  const storedGrns = parseStoredGrns(data?.grn_nos);
+  const needsGrnSelection = Boolean(data) && (data?.bill_mode === BILL_MODE_SIMPLE || !storedGrns.length);
+  const doGrnTotal = grnTotalOf(doGrns);
+  const doGrnMatched = isGrnValueMatched(data?.invoice_value, doGrnTotal);
+  // Returned by Finance with observations: the rectified bill goes back to the same Finance Officer
+  const isReforward = data?.status === RETURN_TO_DO;
+  const lastReturn = btnHistory.find((r) => r.status === RETURN_TO_DO);
   console.log(doForm, "doForm");
 
   const getBTNData = async () => {
@@ -262,7 +285,8 @@ const BillsMaterialHybridEdit = () => {
 
   const getEmp = async () => {
     try {
-      const data = await apiCallBack("GET", `po/btn/getFinanceEmpList`, null, token);
+      // Finance Nodal Officers (Finance department, assigner role)
+      const data = await apiCallBack("GET", `po/btn/getFinanceEmpList?$select=1`, null, token);
       if (data?.status) {
         let options = data.data.map((item, index) => {
           return {
@@ -289,21 +313,53 @@ const BillsMaterialHybridEdit = () => {
     }
   };
 
+  const getBtnHistory = async () => {
+    try {
+      const res = await apiCallBack("GET", `po/btn?id=${id}`, null, token);
+      if (res?.status && Array.isArray(res.data)) {
+        setBtnHistory(res.data.filter((r) => r.btn_num === state).sort((a, b) => Number(b.created_at) - Number(a.created_at)));
+      }
+    } catch (error) {
+      console.error("Error fetching BTN history:", error);
+    }
+  };
+
   useEffect(() => {
     getBTNData();
     getDataByBTN();
     getEmp();
+    getBtnHistory();
   }, []);
 
   useEffect(() => {
+    if (data) setDoGrns(parseStoredGrns(data.grn_nos));
+  }, [data?.grn_nos]);
+
+  useEffect(() => {
     // GRN based bills: LD from the latest selected GRN date + grace; older bills: gate entry of the invoice
-    const fromGrn = ldDateFromGrns(data?.grn_nos, deductionDefaults?.ld_material_grace_days ?? 7);
+    const fromGrn = ldDateFromGrns(doGrns.length ? doGrns : data?.grn_nos, deductionDefaults?.ld_material_grace_days ?? 7);
     if (fromGrn) {
       setDoForm((prev) => ({ ...prev, ld_ge_date: fromGrn }));
     } else if (data?.invoice_no) {
       getGateEntryInfo(data?.invoice_no);
     }
-  }, [data?.invoice_no, data?.grn_nos, deductionDefaults?.ld_material_grace_days]);
+  }, [data?.invoice_no, data?.grn_nos, doGrns, deductionDefaults?.ld_material_grace_days]);
+
+  const approveByDO = () => {
+    if (needsGrnSelection) {
+      if (!doGrns.length) return toast.warn("Please select the GRNs against this invoice.");
+      if (!doGrnMatched) return toast.warn(`Invoice value (${data?.invoice_value}) must match the selected GRN value (${doGrnTotal}).`);
+    }
+    return actionHandlerByDO(
+      { ...doForm, deductions: statutory.rows, is_reforward: isReforward, grn_nos: needsGrnSelection ? doGrns.map((g) => g.grn_no) : undefined },
+      setDoForm,
+      initialDOData,
+      data,
+      navigate,
+      id,
+      token,
+    );
+  };
 
   const handleDeductionDefaults = (d) => {
     setDeductionDefaults(d);
@@ -437,30 +493,61 @@ const BillsMaterialHybridEdit = () => {
                                 <div className="table-responsive">
                                   <table className="table table-striped table-bordered table_height">
                                     <tbody style={{ maxHeight: "100%" }}>
-                                      <tr>
-                                        <td>Finance Authority</td>
-                                        <td className="btn_value">
-                                          <HrSearchableSelect
-                                            options={emp}
-                                            value={doForm?.assign_to}
-                                            onChange={(val) =>
-                                              setDoForm((prev) => ({
-                                                ...prev,
-                                                assign_to: val ? val.value : null,
-                                              }))
-                                            }
-                                            placeholder="Select Finance Authority"
-                                            isClearable={true}
-                                            className="w-100"
-                                          />
-                                        </td>
-                                      </tr>
+                                      {isReforward ? (
+                                        <tr>
+                                          <td>Returned by Finance</td>
+                                          <td className="btn_value">
+                                            <div>
+                                              Observations: <b>{lastReturn?.remarks || "--"}</b>
+                                            </div>
+                                            <div className="text-muted">
+                                              After rectification the bill goes back to Finance Officer <b>{lastReturn?.assign_by || "--"}</b>.
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      ) : (
+                                        <tr>
+                                          <td>Finance Nodal Officer</td>
+                                          <td className="btn_value">
+                                            <HrSearchableSelect
+                                              options={emp}
+                                              value={doForm?.assign_to}
+                                              onChange={(val) =>
+                                                setDoForm((prev) => ({
+                                                  ...prev,
+                                                  assign_to: val ? val.value : null,
+                                                }))
+                                              }
+                                              placeholder="Select Finance Nodal Officer"
+                                              isClearable={true}
+                                              className="w-100"
+                                            />
+                                          </td>
+                                        </tr>
+                                      )}
                                       <tr>
                                         <td>BTN Number:</td>
                                         <td className="btn_value">
                                           <b>{state}</b>
                                         </td>
                                       </tr>
+                                      {needsGrnSelection && (
+                                        <tr>
+                                          <td>
+                                            Select GRN(s)
+                                            <div className="text-muted" style={{ fontSize: "12px" }}>
+                                              Simple bill - vendor uploaded the invoice only
+                                            </div>
+                                          </td>
+                                          <td className="btn_value" style={{ minWidth: "420px" }}>
+                                            <GrnSelect poNo={id} token={token} invoiceNo={data?.invoice_no} btnNum={state} value={doGrns} onChange={setDoGrns} />
+                                            <div className="mt-2">
+                                              Invoice value: <b>{data?.invoice_value}</b> | GRN value: <b>{doGrns.length ? doGrnTotal : "--"}</b>{" "}
+                                              {doGrns.length > 0 && (doGrnMatched ? <span className="badge bg-success ms-2">Matched</span> : <span className="badge bg-danger ms-2">Mismatch</span>)}
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      )}
                                       <tr>
                                         <td>
                                           Liquidated damage{" "}
@@ -817,7 +904,7 @@ const BillsMaterialHybridEdit = () => {
                                   <div className="col-6 text-start">
                                     <DynamicButton
                                       label="Approved"
-                                      onClick={() => actionHandlerByDO({ ...doForm, deductions: statutory.rows }, setDoForm, initialDOData, data, navigate, id, token)}
+                                      onClick={approveByDO}
                                       className="btn fw-bold btn-primary me-3"
                                     />
                                     <button className="btn btn-sm btn-primary me-3" onClick={() => navigate(`/invoice-and-payment-process/${id}`)}>
