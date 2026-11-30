@@ -170,7 +170,7 @@ export const BGEntrySave = async (formDatainput, token) => {
     remarks: "BG has been saved.",
   };
 
-  const d = await postAPI("/po/sdbg/insertSdbgSave", form, token);
+  const d = await postAPI("po/sdbg/insertSdbgSave", form, token);
 
   if (d?.status) {
     toast.success(d?.message);
