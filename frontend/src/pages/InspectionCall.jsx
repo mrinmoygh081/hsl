@@ -12,7 +12,7 @@ import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
-import { INSP_DESIGN_ACTIONS } from "../constants/dispatchConstants";
+import { INSP_DESIGN_ACTIONS, INSP_DESIGN_COMMENT } from "../constants/dispatchConstants";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 
 // Vendor uploads inspection documents; Design dept comments and gives dispatch clearance (To-Be 6.7)
@@ -29,8 +29,8 @@ const InspectionCall = () => {
   const inputFileRef = useRef(null);
 
   const { user, token } = useSelector((state) => state.auth);
-  const isVendor = user?.user_type === USER_VENDOR;
-  const isDesign = !isVendor && user?.department_id === DEPT_DESIGN;
+  const isVendor = Number(user?.user_type) === USER_VENDOR;
+  const isDesign = !isVendor && Number(user?.department_id) === DEPT_DESIGN;
   const canAct = isVendor || isDesign;
   const actionOptions = isVendor ? VENDOR_ACTIONS : INSP_DESIGN_ACTIONS;
   const { clearance, reload: reloadClearance } = useDispatchClearance(id, token);
@@ -68,29 +68,39 @@ const InspectionCall = () => {
 
   const updateInspectionCall = async () => {
     const { InspectioncallFile, remarks, actionType, fromDate, toDate } = formData;
-    if (!actionType) {
-      return toast.warn("Please choose Action Type.");
+
+    if (isVendor) {
+      if (!actionType) {
+        return toast.warn("Please choose Action Type.");
+      }
+      if (!InspectioncallFile) {
+        return toast.warn("Please select a file to upload.");
+      }
+      if (!fromDate || !toDate) {
+        return toast.warn("Please provide valid From Date and To Date.");
+      }
+      if (fromDate > toDate) {
+        return toast.warn("From Date cannot be greater than To Date.");
+      }
     }
-    if (isVendor && !InspectioncallFile) {
-      return toast.warn("Please select a file to upload.");
-    }
-    if (!fromDate || !toDate) {
-      return toast.warn("Please provide valid From Date and To Date.");
-    }
-    if (fromDate > toDate) {
-      return toast.warn("From Date cannot be greater than To Date.");
-    }
+
     if (!remarks || remarks.trim() === "") {
       return toast.warn("Please enter remarks.");
     }
+
     try {
       const formDataToSend = new FormData();
       formDataToSend.append("purchasing_doc_no", id);
       if (InspectioncallFile) formDataToSend.append("file", InspectioncallFile);
       formDataToSend.append("remarks", remarks);
-      formDataToSend.append("action_type", actionType);
-      formDataToSend.append("from_date", fromDate);
-      formDataToSend.append("to_date", toDate);
+
+      if (isDesign) {
+        formDataToSend.append("action_type", actionType || INSP_DESIGN_COMMENT);
+      } else {
+        formDataToSend.append("action_type", actionType);
+        formDataToSend.append("from_date", fromDate);
+        formDataToSend.append("to_date", toDate);
+      }
 
       const response = await apiCallBack(
         "POST",
@@ -133,7 +143,8 @@ const InspectionCall = () => {
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
                       <div className="screen_header d-flex align-items-center gap-3 flex-wrap">
-                        <DispatchClearanceBadge clearance={clearance} />
+                        {/* Dispatch Clearance (Design) - Commented as not needed */}
+                        {/* <DispatchClearanceBadge clearance={clearance} /> */}
                         {canAct && (
                           <button
                             onClick={() => setIsPopup(true)}
@@ -155,6 +166,8 @@ const InspectionCall = () => {
                                   <th>File Info</th>
                                   <th>Action By</th>
                                   <th>Action Type</th>
+                                  <th>From Date</th>
+                                  <th>To Date</th>
                                   <th className="min-w-150px">Remarks</th>
                                 </tr>
                               </thead>
@@ -164,7 +177,7 @@ const InspectionCall = () => {
                                     <tr></tr>
                                     <tr>
                                       <td colSpan={10}>
-                                        <SkeletonLoader col={5} row={6} />
+                                        <SkeletonLoader col={7} row={6} />
                                       </td>
                                     </tr>
                                   </>
@@ -194,13 +207,16 @@ const InspectionCall = () => {
                                             {inspection.updated_by} (
                                             {inspection.created_by_id})
                                           </td>
-                                          <td>
-                                            <div>{inspection.action_type}</div>
-                                            {(inspection.from_date || inspection.to_date) && (
-                                              <small className="text-muted d-block mt-1">
-                                                Period: {inspection.from_date ? formatDate(inspection.from_date) : "--"} to {inspection.to_date ? formatDate(inspection.to_date) : "--"}
-                                              </small>
-                                            )}
+                                          <td>{inspection.action_type}</td>
+                                          <td className="table_center">
+                                            {inspection.from_date
+                                              ? formatDate(inspection.from_date)
+                                              : "--"}
+                                          </td>
+                                          <td className="table_center">
+                                            {inspection.to_date
+                                              ? formatDate(inspection.to_date)
+                                              : "--"}
                                           </td>
                                           <td>{inspection.remarks}</td>
                                         </tr>
@@ -241,75 +257,81 @@ const InspectionCall = () => {
               </div>
               <form onSubmit={(e) => e.preventDefault()}>
                 <div className="row">
-                  <div className="col-12">
-                    <div className="mb-3">
-                      <label className="form-label">
-                        Action Type &nbsp;
-                        <span className="mandatorystart">*</span>
-                      </label>
-                      <select
-                        name="actionType"
-                        id="actionType"
-                        className="form-select"
-                        value={formData?.actionType}
-                        onChange={(e) => {
-                          setFormData({
-                            ...formData,
-                            actionType: e.target.value,
-                          });
-                        }}
-                      >
-                        <option value="">Choose Action Type</option>
-                        {actionOptions.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  {/* Action Type, From Date, To Date - Only for Vendor */}
+                  {isVendor && (
+                    <>
+                      <div className="col-12">
+                        <div className="mb-3">
+                          <label className="form-label">
+                            Action Type &nbsp;
+                            <span className="mandatorystart">*</span>
+                          </label>
+                          <select
+                            name="actionType"
+                            id="actionType"
+                            className="form-select"
+                            value={formData?.actionType}
+                            onChange={(e) => {
+                              setFormData({
+                                ...formData,
+                                actionType: e.target.value,
+                              });
+                            }}
+                          >
+                            <option value="">Choose Action Type</option>
+                            {actionOptions.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
 
-                  <div className="col-md-6 col-12">
-                    <div className="mb-3">
-                      <label className="form-label">
-                        From Date &nbsp;
-                        <span className="mandatorystart">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        value={formData?.fromDate || ""}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            fromDate: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
+                      <div className="col-md-6 col-12">
+                        <div className="mb-3">
+                          <label className="form-label">
+                            From Date &nbsp;
+                            <span className="mandatorystart">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={formData?.fromDate || ""}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                fromDate: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
 
-                  <div className="col-md-6 col-12">
-                    <div className="mb-3">
-                      <label className="form-label">
-                        To Date &nbsp;
-                        <span className="mandatorystart">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        value={formData?.toDate || ""}
-                        min={formData?.fromDate || undefined}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            toDate: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
+                      <div className="col-md-6 col-12">
+                        <div className="mb-3">
+                          <label className="form-label">
+                            To Date &nbsp;
+                            <span className="mandatorystart">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={formData?.toDate || ""}
+                            min={formData?.fromDate || undefined}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                toDate: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
 
+                  {/* File Info */}
                   <div className="col-12">
                     <div className="mb-3">
                       <label className="form-label d-flex align-items-center gap-2">

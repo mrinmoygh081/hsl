@@ -24,8 +24,8 @@ export const sidebarData = [
     link: "/inspection",
   },
   {
-    title: "Inspection Release Note",
-    link: "/inspection-release-note",
+    title: "Dispatch Clearance",
+    link: "/dispatch-clearance",
   },
   {
     title: "Shipping Details",
