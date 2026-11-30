@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
@@ -14,6 +14,7 @@ import { clrLegend } from "../utils/clrLegend";
 import { USER_VENDOR } from "../constants/userConstants";
 import { QR_STATUS_REJECTED, QR_STATUS_RELEASED, QR_STATUS_REQUESTED } from "../constants/dispatchConstants";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
+import { groupedByRefNo } from "../utils/groupedByReq";
 
 const parseItems = (raw) => {
   try {
@@ -28,7 +29,7 @@ const parseItems = (raw) => {
 const DispatchQr = () => {
   const { id } = useParams();
   const { user, token } = useSelector((state) => state.auth);
-  const isVendor = user?.user_type === USER_VENDOR;
+  const isVendor = user?.user_type === USER_VENDOR || user?.user_type === 1;
   const { clearance, isCleared } = useDispatchClearance(id, token);
 
   const [rows, setRows] = useState([]);
@@ -45,7 +46,6 @@ const DispatchQr = () => {
 
   // DO action form
   const [actionRef, setActionRef] = useState(null);
-  const [actionStatus, setActionStatus] = useState(QR_STATUS_RELEASED);
   const [actionRemarks, setActionRemarks] = useState("");
   const qrFileRef = useRef(null);
 
@@ -72,8 +72,19 @@ const DispatchQr = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, token]);
 
-  // latest row per reference_no (rows are newest first)
-  const latestByRef = rows.reduce((acc, r) => (acc[r.reference_no] ? acc : { ...acc, [r.reference_no]: r }), {});
+  // Grouped data: handles both pre-grouped backend format { reference_no, history: [...] } and flat row arrays
+  const groupedData = useMemo(() => {
+    if (!rows.length) return {};
+    if (rows[0]?.history && Array.isArray(rows[0].history)) {
+      return rows.reduce((acc, g) => {
+        if (g?.reference_no) {
+          acc[g.reference_no] = Array.isArray(g.history) ? g.history : [];
+        }
+        return acc;
+      }, {});
+    }
+    return groupedByRefNo(rows);
+  }, [rows]);
 
   const submitForm = async (fields, file) => {
     const fd = new FormData();
@@ -91,7 +102,15 @@ const DispatchQr = () => {
   };
 
   const handleRequest = async () => {
-    const items = poLines.filter((l) => Number(qty[l.material_item_number]) > 0).map((l) => ({ po_lineitem: l.material_item_number, quantity: Number(qty[l.material_item_number]) }));
+    const items = poLines
+      .filter((l) => Number(qty[l.material_item_number]) > 0)
+      .map((l) => ({
+        po_lineitem: l.material_item_number,
+        item_code: l.material_code || l.MATNR || "",
+        mat_desc: l.mat_description,
+        unit: l.material_unit,
+        quantity: Number(qty[l.material_item_number]),
+      }));
     if (!items.length) return toast.warn("Please enter the dispatch quantity for at least one item.");
     const file = draftFileRef.current?.files?.[0];
     if (!file) return toast.warn("Please upload the draft invoice.");
@@ -105,15 +124,32 @@ const DispatchQr = () => {
     }
   };
 
-  const handleDoAction = async () => {
+  const handleDoAction = async (statusToSubmit = QR_STATUS_RELEASED) => {
+    if (!actionRemarks.trim()) {
+      return toast.warn("Please enter remarks.");
+    }
+
     const file = qrFileRef.current?.files?.[0];
-    if (actionStatus === QR_STATUS_RELEASED && !file) return toast.warn("Please upload the QR / Bar code document (PDF or JPEG).");
-    if (actionStatus === QR_STATUS_REJECTED && !actionRemarks.trim()) return toast.warn("Please enter remarks.");
-    const ok = await submitForm({ reference_no: actionRef, status: actionStatus, remarks: actionRemarks }, actionStatus === QR_STATUS_RELEASED ? file : null);
-    if (ok) {
+    if (statusToSubmit === QR_STATUS_RELEASED && !file) {
+      return toast.warn("Please upload the QR / Bar code document (PDF, JPEG, or ZIP) for release.");
+    }
+
+    const fd = new FormData();
+    fd.append("purchasing_doc_no", id);
+    fd.append("reference_no", actionRef);
+    fd.append("status", statusToSubmit);
+    fd.append("remarks", actionRemarks || "");
+    if (file) fd.append("file", file);
+
+    const res = await apiCallBack("POST", "po/dispatchQr/review", fd, token);
+    if (res?.status) {
+      toast.success(res.message);
       setActionRef(null);
       setActionRemarks("");
       if (qrFileRef.current) qrFileRef.current.value = null;
+      getData();
+    } else {
+      toast.error(res?.message || "Failed");
     }
   };
 
@@ -130,13 +166,14 @@ const DispatchQr = () => {
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
                       <div className="screen_header d-flex align-items-center gap-3 flex-wrap">
-                        <DispatchClearanceBadge clearance={clearance} />
+                        {/* Dispatch Clearance (Design) - Commented */}
+                        {/* <DispatchClearanceBadge clearance={clearance} /> */}
                         {isVendor && (
                           <button
                             className="btn fw-bold btn-primary"
-                            onClick={() => (isCleared ? setIsRequestOpen(true) : toast.warn("Dispatch clearance has not been granted by the Design department yet."))}
+                            onClick={() => setIsRequestOpen(true)}
                           >
-                            REQUEST QR / BAR CODE
+                            ACTION
                           </button>
                         )}
                       </div>
@@ -147,7 +184,6 @@ const DispatchQr = () => {
                           <table className="table table-striped table-bordered table_height">
                             <thead>
                               <tr className="border-0">
-                                <th>Reference No</th>
                                 <th>DateTime</th>
                                 <th>Dispatching Items</th>
                                 <th>Draft Invoice</th>
@@ -161,54 +197,67 @@ const DispatchQr = () => {
                             <tbody>
                               {isLoading ? (
                                 <tr>
-                                  <td colSpan={9}>
-                                    <SkeletonLoader col={8} row={4} />
+                                  <td colSpan={isDO && !isVendor ? 8 : 7}>
+                                    <SkeletonLoader col={isDO && !isVendor ? 8 : 7} row={4} />
                                   </td>
                                 </tr>
-                              ) : !rows.length ? (
+                              ) : !Object.keys(groupedData).length ? (
                                 <tr>
-                                  <td colSpan={9} className="text-center">
+                                  <td colSpan={isDO && !isVendor ? 8 : 7} className="text-center">
                                     No QR / Bar code request yet.
                                   </td>
                                 </tr>
                               ) : (
-                                rows.map((r) => (
-                                  <tr key={r.id}>
-                                    <td>{r.reference_no}</td>
-                                    <td>{formatDate(r.created_at)}</td>
-                                    <td>
-                                      {parseItems(r.items).map((i) => (
-                                        <div key={i.po_lineitem}>
-                                          {i.po_lineitem} - {i.mat_desc}: <b>{i.quantity}</b> {i.unit}
-                                        </div>
-                                      ))}
-                                    </td>
-                                    <td>{r.draft_invoice_no || "--"}</td>
-                                    <td>
-                                      {r.file_path ? (
-                                        <a href={formatFilePath(r.file_path)} target="_blank" rel="noreferrer">
-                                          {r.status === QR_STATUS_RELEASED ? "QR / Bar Code" : "Draft Invoice"}
-                                        </a>
-                                      ) : (
-                                        "--"
-                                      )}
-                                    </td>
-                                    <td className={`${clrLegend(r.status)} fw-bold`}>{r.status}</td>
-                                    <td>{r.remarks || "--"}</td>
-                                    <td>
-                                      {r.updated_by} ({r.created_by_id})
-                                    </td>
-                                    {isDO && !isVendor && (
-                                      <td>
-                                        {latestByRef[r.reference_no]?.id === r.id && r.status === QR_STATUS_REQUESTED && (
-                                          <button className="btn btn-sm btn-primary" onClick={() => setActionRef(r.reference_no)}>
-                                            ACTION
-                                          </button>
+                                Object.keys(groupedData).map((refNo, idx) => {
+                                  const items = groupedData[refNo] || [];
+                                  return (
+                                    <React.Fragment key={refNo || idx}>
+                                      <tr className="table-light" style={{ backgroundColor: "#f2f4f8" }}>
+                                        <td colSpan={7}>
+                                          <b>{refNo}</b>
+                                        </td>
+                                        {isDO && !isVendor && (
+                                          <td className="text-center">
+                                            <button
+                                              className="btn btn-sm btn-primary fw-bold"
+                                              onClick={() => setActionRef(refNo)}
+                                            >
+                                              ACTION
+                                            </button>
+                                          </td>
                                         )}
-                                      </td>
-                                    )}
-                                  </tr>
-                                ))
+                                      </tr>
+                                      {items.map((r, itemIdx) => (
+                                        <tr key={r.id || itemIdx}>
+                                          <td>{formatDate(r.created_at)}</td>
+                                          <td>
+                                            {parseItems(r.items).map((i) => (
+                                              <div key={i.po_lineitem}>
+                                                {i.po_lineitem} - {i.mat_desc}: <b>{i.quantity}</b> {i.unit}
+                                              </div>
+                                            ))}
+                                          </td>
+                                          <td>{r.draft_invoice_no || "--"}</td>
+                                          <td>
+                                            {r.file_path ? (
+                                              <a href={formatFilePath(r.file_path)} target="_blank" rel="noreferrer">
+                                                {r.status === QR_STATUS_RELEASED ? "QR / Bar Code" : "Draft Invoice"}
+                                              </a>
+                                            ) : (
+                                              "--"
+                                            )}
+                                          </td>
+                                          <td className={`${clrLegend(r.status)} fw-bold`}>{r.status}</td>
+                                          <td>{r.remarks || "--"}</td>
+                                          <td>
+                                            {r.updated_by || "--"} {r.created_by_id ? `(${r.created_by_id})` : ""}
+                                          </td>
+                                          {isDO && !isVendor && <td></td>}
+                                        </tr>
+                                      ))}
+                                    </React.Fragment>
+                                  );
+                                })
                               )}
                             </tbody>
                           </table>
@@ -226,70 +275,116 @@ const DispatchQr = () => {
 
       {/* Vendor: request QR with dispatching items */}
       {isVendor && (
-        <div className={isRequestOpen ? "popup active" : "popup"}>
+        <div
+          className={isRequestOpen ? "popup active" : "popup"}
+          style={{ width: "min(850px, 95vw)", maxWidth: "850px" }}
+        >
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5 pb-3">
               <h3 className="card-title">
-                <span className="card-label fw-bold fs-3 mb-1">Dispatching Items</span>
+                <span className="card-label fw-bold fs-3 mb-1">REQUEST QR / BAR CODE</span>
               </h3>
               <button className="btn fw-bold btn-danger" onClick={() => setIsRequestOpen(false)}>
                 Close
               </button>
             </div>
-            <div className="table-responsive mb-3">
-              <table className="table table-bordered table-sm">
-                <thead>
-                  <tr>
-                    <th>Line</th>
-                    <th>Material</th>
-                    <th>PO Qty</th>
-                    <th>Dispatch Qty</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {poLines.map((l) => (
-                    <tr key={l.material_item_number}>
-                      <td>{l.material_item_number}</td>
-                      <td>{l.mat_description}</td>
-                      <td>
-                        {l.material_quantity} {l.material_unit}
-                      </td>
-                      <td style={{ width: "140px" }}>
-                        <input
-                          type="number"
-                          min="0"
-                          className="form-control form-control-sm"
-                          value={qty[l.material_item_number] ?? ""}
-                          onChange={(e) => setQty((prev) => ({ ...prev, [l.material_item_number]: e.target.value }))}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mb-3">
-              <label className="form-label">Draft Invoice No</label>
-              <input type="text" className="form-control" value={draftInvoiceNo} onChange={(e) => setDraftInvoiceNo(e.target.value)} />
-            </div>
-            <div className="mb-3">
-              <label className="form-label">
-                Draft Invoice <span className="mandatorystart">*</span>
-              </label>
-              <input type="file" className="form-control" accept=".pdf" ref={draftFileRef} />
-            </div>
-            <div className="mb-3">
-              <label className="form-label">Remarks</label>
-              <textarea rows="3" className="form-control" value={requestRemarks} onChange={(e) => setRequestRemarks(e.target.value)} />
-            </div>
-            <DynamicButton label="SUBMIT" onClick={handleRequest} className="btn fw-bold btn-primary" />
+            <form onSubmit={(e) => e.preventDefault()}>
+              <div className="row pb-4">
+                <div className="col-12 mb-3">
+                  <div className="table-responsive border rounded">
+                    <table className="table table-bordered table-striped align-middle mb-0">
+                      <thead className="table-light">
+                        <tr>
+                          <th className="text-center" style={{ width: "60px" }}>SL No</th>
+                          <th style={{ width: "130px" }}>Item Code</th>
+                          <th>Material</th>
+                          <th className="text-center" style={{ width: "130px" }}>PO Qty</th>
+                          <th className="text-center" style={{ width: "140px" }}>Dispatch Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {poLines.map((l, index) => (
+                          <tr key={l.material_item_number || index}>
+                            <td className="text-center">{index + 1}</td>
+                            <td>{l.material_code || l.MATNR || "--"}</td>
+                            <td>{l.mat_description || "--"}</td>
+                            <td className="text-center">
+                              {l.material_quantity} {l.material_unit}
+                            </td>
+                            <td style={{ width: "140px" }}>
+                              <input
+                                type="number"
+                                min="0"
+                                className="form-control form-control-sm text-end"
+                                placeholder="Enter Qty"
+                                value={qty[l.material_item_number] ?? ""}
+                                onChange={(e) => setQty((prev) => ({ ...prev, [l.material_item_number]: e.target.value }))}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="col-md-6 col-12 mb-3">
+                  <label className="form-label fw-semibold">Draft Invoice No</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Enter Draft Invoice No"
+                    value={draftInvoiceNo}
+                    onChange={(e) => setDraftInvoiceNo(e.target.value)}
+                  />
+                </div>
+
+                <div className="col-md-6 col-12 mb-3">
+                  <label className="form-label fw-semibold">
+                    Draft Invoice <span className="mandatorystart">*</span>
+                  </label>
+                  <input type="file" className="form-control" accept=".pdf" ref={draftFileRef} />
+                </div>
+
+                <div className="col-12 mb-3">
+                  <label className="form-label fw-semibold">Remarks</label>
+                  <textarea
+                    rows="3"
+                    className="form-control"
+                    placeholder="Enter Remarks"
+                    value={requestRemarks}
+                    onChange={(e) => setRequestRemarks(e.target.value)}
+                  />
+                </div>
+
+                <div className="col-12 mt-2">
+                  <div className="d-flex justify-content-end gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary fw-bold"
+                      onClick={() => setIsRequestOpen(false)}
+                    >
+                      CANCEL
+                    </button>
+                    <DynamicButton
+                      label="SUBMIT"
+                      onClick={handleRequest}
+                      className="btn fw-bold btn-primary px-5"
+                    />
+                  </div>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* DO: release QR document or reject */}
+      {/* DO: release QR document */}
       {isDO && !isVendor && (
-        <div className={actionRef ? "popup active" : "popup"}>
+        <div
+          className={actionRef ? "popup active" : "popup"}
+          style={{ width: "min(650px, 95vw)", maxWidth: "650px" }}
+        >
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5 pb-3">
               <h3 className="card-title">
@@ -299,25 +394,51 @@ const DispatchQr = () => {
                 Close
               </button>
             </div>
-            <div className="mb-3">
-              <select className="form-select" value={actionStatus} onChange={(e) => setActionStatus(e.target.value)}>
-                <option value={QR_STATUS_RELEASED}>RELEASE QR / BAR CODE</option>
-                <option value={QR_STATUS_REJECTED}>REJECT</option>
-              </select>
-            </div>
-            {actionStatus === QR_STATUS_RELEASED && (
-              <div className="mb-3">
-                <label className="form-label">
-                  QR / Bar Code Document (PDF or JPEG) <span className="mandatorystart">*</span>
-                </label>
-                <input type="file" className="form-control" accept=".pdf,.jpg,.jpeg" ref={qrFileRef} />
+            <form onSubmit={(e) => e.preventDefault()}>
+              <div className="row pb-4">
+                <div className="col-12 mb-3">
+                  <label className="form-label fw-semibold">
+                    File (PDF, JPEG or ZIP)
+                  </label>
+                  <input type="file" className="form-control" accept=".pdf,.jpg,.jpeg,.png,.zip" ref={qrFileRef} />
+                </div>
+
+                <div className="col-12 mb-3">
+                  <label className="form-label fw-semibold">
+                    Remarks <span className="mandatorystart">*</span>
+                  </label>
+                  <textarea
+                    rows="3"
+                    className="form-control"
+                    placeholder="Enter Remarks"
+                    value={actionRemarks}
+                    onChange={(e) => setActionRemarks(e.target.value)}
+                  />
+                </div>
+
+                <div className="col-12 mt-2">
+                  <div className="d-flex justify-content-end gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary fw-bold"
+                      onClick={() => setActionRef(null)}
+                    >
+                      CANCEL
+                    </button>
+                    <DynamicButton
+                      label="REJECT"
+                      onClick={() => handleDoAction(QR_STATUS_REJECTED)}
+                      className="btn fw-bold btn-danger px-4"
+                    />
+                    <DynamicButton
+                      label="RELEASED"
+                      onClick={() => handleDoAction(QR_STATUS_RELEASED)}
+                      className="btn fw-bold btn-primary px-4"
+                    />
+                  </div>
+                </div>
               </div>
-            )}
-            <div className="mb-3">
-              <label className="form-label">Remarks {actionStatus === QR_STATUS_REJECTED && <span className="mandatorystart">*</span>}</label>
-              <textarea rows="3" className="form-control" value={actionRemarks} onChange={(e) => setActionRemarks(e.target.value)} />
-            </div>
-            <DynamicButton label="SUBMIT" onClick={handleDoAction} className="btn fw-bold btn-primary" />
+            </form>
           </div>
         </div>
       )}

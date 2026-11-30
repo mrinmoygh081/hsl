@@ -222,7 +222,6 @@ const submitQAP = async (req, res) => {
     }
 
     if (response) {
-
       handelMail(tokenData, payload, QAP_UPLOAD_BY_VENDOR);
 
       resSend(res, true, 200, "Inserted successfully", response, null);

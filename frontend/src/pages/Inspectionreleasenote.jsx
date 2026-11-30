@@ -12,6 +12,14 @@ import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
+import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
+
+const VENDOR_ACTIONS = [
+  "TEST REPORTS",
+  "CLASS/FATS CERTIFICATE",
+  "REQUEST FOR DISPATCH CLEARANCE",
+  "OTHERS",
+];
 
 const Inspectionreleasenote = () => {
   const inputFileRef = useRef(null);
@@ -20,6 +28,15 @@ const Inspectionreleasenote = () => {
   const { id } = useParams();
 
   const { user, token } = useSelector((state) => state.auth);
+  const { isDO: isDOFromStore } = useSelector((state) => state.selectedPO || {});
+  const [poIsDO, setPoIsDO] = useState(false);
+
+  const isVendor = Number(user?.user_type) === USER_VENDOR;
+  const isDesign = !isVendor && Number(user?.department_id) === DEPT_DESIGN;
+  const isDO = !isVendor && (Boolean(isDOFromStore) || Boolean(poIsDO));
+  const isOfficer = isDesign || isDO;
+  const canAct = isVendor || isOfficer;
+
   const [formData, setFormData] = useState({
     actionType: "",
     dataFile: null,
@@ -30,18 +47,19 @@ const Inspectionreleasenote = () => {
   const getData = async () => {
     setIsLoading(true);
     try {
-      const data = await apiCallBack(
-        "GET",
-        `po/inspectionReleaseNote/list?poNo=${id}`,
-        null,
-        token
-      );
-      if (data?.status) {
-        setData(data?.data);
-        setIsLoading(false);
+      const [dataRes, poRes] = await Promise.all([
+        apiCallBack("GET", `po/inspectionReleaseNote/list?poNo=${id}`, null, token),
+        apiCallBack("GET", `po/details?id=${id}`, null, token),
+      ]);
+      if (dataRes?.status) {
+        setData(dataRes?.data);
+      }
+      if (poRes?.status && poRes?.data?.[0]?.isDO !== undefined) {
+        setPoIsDO(Boolean(poRes.data[0].isDO));
       }
     } catch (error) {
-      console.error("Error fetching drawing list:", error);
+      console.error("Error fetching data:", error);
+    } finally {
       setIsLoading(false);
     }
   };
@@ -50,17 +68,36 @@ const Inspectionreleasenote = () => {
     getData();
   }, [id, token]);
 
-  const actionHandler = async (flag) => {
+  const actionHandler = async () => {
     const { dataFile, remarks, actionType } = formData;
-    if (!dataFile || actionType === "" || remarks === "") {
-      return toast.warn("Action, Data file and remarks are required!");
+
+    if (isVendor) {
+      if (!actionType) {
+        return toast.warn("Please choose Action Type.");
+      }
+      if (!dataFile) {
+        return toast.warn("Please select a file to upload.");
+      }
     }
+
+    if (!remarks || remarks.trim() === "") {
+      return toast.warn("Please enter remarks.");
+    }
+
     try {
+      const finalActionType = isVendor
+        ? actionType
+        : isDesign
+        ? "DESIGN OBSERVATION"
+        : isDO
+        ? "DO OBSERVATION"
+        : "REPLY";
+
       const formDataToSend = new FormData();
       formDataToSend.append("purchasing_doc_no", id);
-      formDataToSend.append("file", dataFile);
+      if (dataFile) formDataToSend.append("file", dataFile);
       formDataToSend.append("remarks", remarks);
-      formDataToSend.append("action_type", actionType);
+      formDataToSend.append("action_type", finalActionType);
 
       const response = await apiCallBack(
         "POST",
@@ -77,10 +114,10 @@ const Inspectionreleasenote = () => {
           dataFile: null,
           remarks: "",
         });
-        inputFileRef.current.value = null;
+        if (inputFileRef.current) inputFileRef.current.value = null;
         getData();
       } else {
-        toast.error("Failed to upload data!");
+        toast.error(response?.message || "Failed to upload data!");
       }
     } catch (error) {
       console.error("Error uploading data:", error);
@@ -93,14 +130,14 @@ const Inspectionreleasenote = () => {
         <div className="page d-flex flex-row flex-column-fluid">
           <SideBar />
           <div className="wrapper d-flex flex-column flex-row-fluid">
-            <Header title={"Inspection Release Note"} id={id} />
+            <Header title={"Dispatch Clearance"} id={id} />
             <div className="content d-flex flex-column flex-column-fluid">
               <div className="post d-flex flex-column-fluid">
                 <div className="container">
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
                       <div className="screen_header">
-                        {user?.user_type === 1 && (
+                        {canAct && (
                           <button
                             onClick={() => setIsPopup(true)}
                             className="btn fw-bold btn-primary"
@@ -182,7 +219,7 @@ const Inspectionreleasenote = () => {
           </div>
         </div>
       </div>
-      {user?.user_type === 1 && (
+      {canAct && (
         <div className={isPopup ? "popup active" : "popup"}>
           <div className="card card-xxl-stretch mb-5 mb-xxl-8">
             <div className="card-header border-0 pt-5 pb-3">
@@ -198,36 +235,45 @@ const Inspectionreleasenote = () => {
                 Close
               </button>
             </div>
-            <form>
+            <form onSubmit={(e) => e.preventDefault()}>
               <div className="row">
-                <div className="col-12">
-                  <div className="mb-3">
-                    <select
-                      name=""
-                      id=""
-                      className="form-select"
-                      value={formData?.actionType}
-                      onChange={(e) => {
-                        setFormData({
-                          ...formData,
-                          actionType: e.target.value,
-                        });
-                      }}
-                    >
-                      <option value="">Choose Action Type</option>
-                      <option value="INSPECTION RELEASE NOTE">
-                        INSPECTION RELEASE NOTE
-                      </option>
-                      <option value="REMARKS">REMARKS</option>
-
-                      <option value="OTHERS">OTHERS</option>
-                    </select>
+                {/* Action Type - Shown only for Vendor */}
+                {isVendor && (
+                  <div className="col-12">
+                    <div className="mb-3">
+                      <label className="form-label">
+                        Action Type &nbsp;
+                        <span className="mandatorystart">*</span>
+                      </label>
+                      <select
+                        name="actionType"
+                        id="actionType"
+                        className="form-select"
+                        value={formData?.actionType}
+                        onChange={(e) => {
+                          setFormData({
+                            ...formData,
+                            actionType: e.target.value,
+                          });
+                        }}
+                      >
+                        <option value="">Choose Action Type</option>
+                        {VENDOR_ACTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
+                )}
 
+                {/* File Info - Mandatory for Vendor, Optional for Officer */}
+                <div className="col-12">
                   <div className="mb-3">
                     <label className="form-label d-flex align-items-center gap-2">
                       File Info
-                      <span className="mandatorystart">*</span>
+                      {isVendor && <span className="mandatorystart">*</span>}
                       <FileUploadInfoIcon />
                     </label>
                     <input
@@ -244,14 +290,17 @@ const Inspectionreleasenote = () => {
                     />
                   </div>
                 </div>
+
+                {/* Remarks - Mandatory for both */}
                 <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">Remarks</label>
-                    &nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
+                    <label className="form-label">
+                      Remarks &nbsp;
+                      <span className="mandatorystart">*</span>
+                    </label>
                     <textarea
-                      name=""
-                      id=""
+                      name="remarks"
+                      id="remarks"
                       rows="4"
                       className="form-control"
                       value={formData?.remarks}
@@ -261,11 +310,12 @@ const Inspectionreleasenote = () => {
                     ></textarea>
                   </div>
                 </div>
+
                 <div className="col-12">
                   <div className="mb-3 d-flex justify-content-between">
                     <DynamicButton
                       label="SUBMIT"
-                      onClick={() => actionHandler("SUBMITTED")}
+                      onClick={() => actionHandler()}
                       className="btn fw-bold btn-primary"
                     />
                   </div>

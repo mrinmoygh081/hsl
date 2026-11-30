@@ -1,4 +1,4 @@
-const {  formatDate, formatTime } = require("../lib/utils");
+const { formatDate, formatTime } = require("../lib/utils");
 
 /*
  * Modify zfi_bgm_1_Payload payload object to insert data
@@ -6,7 +6,6 @@ const {  formatDate, formatTime } = require("../lib/utils");
  * @param {string} status
  * @returns Object
  */
-
 
 const msegPayload = async (payload) => {
   if (!payload || !Array.isArray(payload) || !payload.length) {
@@ -192,7 +191,7 @@ const msegPayload = async (payload) => {
     // XMACC: obj.XMACC || null,
     // VGART_MKPF: obj.VGART_MKPF || null,
     BUDAT_MKPF: formatDate(obj.BUDAT_MKPF), // date
-    CPUDT_MKPF: formatDate(obj.CPUDT_MKPF), // date - GRN document date, LD basis of material bills
+    CPUDT_MKPF: formatDate(obj.CPUDT_MKPF), // date
     CPUTM_MKPF: formatTime(obj.CPUTM_MKPF), // time
     USNAM_MKPF: obj.USNAM_MKPF || null,
     XBLNR_MKPF: obj.XBLNR_MKPF || null,
@@ -264,14 +263,7 @@ const makfPayload = async (payload) => {
     // KNUMV: obj.KNUMV || null,
   }));
 
-
-  
-
-
   return pl;
 };
-
-
-
 
 module.exports = { msegPayload, makfPayload };

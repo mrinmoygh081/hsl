@@ -12,6 +12,7 @@ const { BG_MODES } = require("../lib/constant");
  * @param {string} status
  * @returns Object
  */
+
 const sdbgEntryPayload = (payload, status) => {
   const rules = {
     reference_no: { required: true, type: "string", min: 20, max: 30 },
@@ -34,7 +35,6 @@ const sdbgEntryPayload = (payload, status) => {
     bg_date: { required: true, type: "number", min: 10000 },
     check_list_date: { required: true, type: "number", min: 10000 },
     bg_recived_date: { required: true, type: "number", min: 10000 },
-    bg_type: { required: true, type: "string", max: 60 },
     bg_mode: { required: true, type: "string", max: 20 },
     currency: { required: true, type: "string", max: 5 },
     yard_no: { required: false, type: "string", max: 10 },
@@ -47,16 +47,35 @@ const sdbgEntryPayload = (payload, status) => {
   const validation = validatePayload(payload, rules);
 
   if (!validation.isValid) {
-    return successAndErrorObjectBulider(false, 200, validation.message, {}, validation.errors);
+    return successAndErrorObjectBulider(
+      false,
+      200,
+      validation.message,
+      {},
+      validation.errors
+    );
   }
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   if (!EMAIL_REGEX.test(String(payload.bank_email))) {
-    return successAndErrorObjectBulider(false, 200, "Please provide a valid Banker's Email Id.", {}, []);
+    return successAndErrorObjectBulider(
+      false,
+      200,
+      "Please provide a valid Banker's Email Id.",
+      {},
+      []
+    );
   }
 
   if (!BG_MODES.includes(payload.bg_mode)) {
-    return successAndErrorObjectBulider(false, 200, `Mode of BG must be one of: ${BG_MODES.join(", ")}.`, {}, []);
+    return successAndErrorObjectBulider(
+      false,
+      200,
+      `Mode of BG must be one of: ${BG_MODES.join(", ")}.`,
+      {},
+      []
+    );
   }
 
   const payloadObj = {
@@ -83,17 +102,24 @@ const sdbgEntryPayload = (payload, status) => {
     bg_date: payload.bg_date,
     bg_recived_date: payload.bg_recived_date,
     yard_no: payload.yard_no,
-    bg_type: payload.bg_type,
     claim_priod: payload.claim_priod,
     validity_date: payload.validity_date,
     check_list_date: payload.check_list_date,
     created_at: payload.created_at,
     created_by: payload.created_by,
   };
+
   console.log("payloadObj", payloadObj);
 
-  return successAndErrorObjectBulider(true, 200, VALIDATION_SUCCESSFULL, payloadObj, []);
+  return successAndErrorObjectBulider(
+    true,
+    200,
+    VALIDATION_SUCCESSFULL,
+    payloadObj,
+    []
+  );
 };
+
 
 const sdbgPayloadVendor = (payload, status) => {
   const rules = {

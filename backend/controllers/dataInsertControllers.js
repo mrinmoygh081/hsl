@@ -56,6 +56,9 @@ const insertPOData = async (req, res) => {
 
         ZTERM: obj.ZTERM ? obj.ZTERM : null,
         TEXT1: obj.TEXT1 ? obj.TEXT1 : null,
+
+        BG_VALUE: obj.BGVALUE ? obj.BGVALUE : null,
+        ABG_VALUE: obj.ABGVALUE ? obj.ABGVALUE : null,
       };
       const ekkoTableInsert = await generateInsertUpdateQuery(
         insertPayload,

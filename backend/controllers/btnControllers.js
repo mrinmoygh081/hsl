@@ -1,7 +1,6 @@
 /* eslint-disable no-undef */
 /* eslint-disable no-unsafe-finally */
 const { getQuery, poolClient, poolQuery } = require("../config/pgDbConfig");
-const path = require("path");
 const { makeHttpRequest } = require("../config/sapServerConfig");
 const {
   INSERT,
@@ -41,7 +40,6 @@ const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions 
 const { postBillToZfbc, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
 const { calculateMaterialLd } = require("../services/ldCalculation.services");
 const { resSend } = require("../lib/resSend");
-const fs = require("fs/promises");
 const {
   SUBMITTED,
   FORWARD_TO_FINANCE,
@@ -71,15 +69,7 @@ const { convertToEpoch } = require("../utils/dateTime");
 const { getUserDetailsQuery } = require("../utils/mailFunc");
 const { checkTypeArr } = require("../utils/smallFun");
 const Message = require("../utils/messages");
-const {
-  getGateEntryDetails,
-  getGrnDetails,
-  getIcgrnDetails,
-  getAssociatePoList,
-  checkInoiceFiles,
-  getReturnedGrnDetails,
-  getGrnIcgrnByInvoiceService,
-} = require("../services/btn.services");
+const { getGateEntryDetails, getGrnDetails, getIcgrnDetails, getAssociatePoList, checkInoiceFiles, getReturnedGrnDetails } = require("../services/btn.services");
 const { getQueryForbtnSaveToSap } = require("../services/sap.btn.services");
 const {
   checkInvoice,

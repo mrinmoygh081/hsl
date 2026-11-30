@@ -65,6 +65,7 @@ const sendOtp = async (req, res) => {
   try {
     const { captchaValue, ...obj } = req.body;
 
+
     if (!obj.user_type || !obj.user_code) {
       return resSend(res, false, 200, Message.INVALID_PAYLOAD, null, null);
     }
@@ -72,15 +73,28 @@ const sendOtp = async (req, res) => {
     // Captcha Verification (Session based)
     // Check if session has captcha (it might have expired) and if it matches
 
-    if (!req.session.captcha || req.session.captcha !== captchaValue?.toLowerCase()) {
+    if (
+      !req.session.captcha ||
+      req.session.captcha !== captchaValue?.toLowerCase()
+    ) {
       return resSend(res, false, 200, Message.INVALID_CAPTCHA);
     }
 
     // Security: Clear captcha immediately so it cannot be reused
     req.session.captcha = null;
 
-    if (obj.user_type === USER_TYPE_VENDOR_TEXT && process.env.SERVER_ENV == LAN_SERVER) {
-      return resSend(res, false, 200, Message.VENDOR_REGISTER_SERVER_ERR_MSG, "", null);
+    if (
+      obj.user_type === USER_TYPE_VENDOR_TEXT &&
+      process.env.SERVER_ENV == LAN_SERVER
+    ) {
+      return resSend(
+        res,
+        false,
+        200,
+        Message.VENDOR_REGISTER_SERVER_ERR_MSG,
+        "",
+        null,
+      );
     }
 
     /**
@@ -94,7 +108,7 @@ const sendOtp = async (req, res) => {
     if (obj.user_type === USER_TYPE_HSL_TEXT) {
       tableName = EMPLAYEE_MASTER_PA0002;
       fieldName = "pernr";
-      filterValue = parseInt(obj?.user_code);
+      filterValue = obj?.user_code;
     }
 
     client = await poolClient();
@@ -106,9 +120,16 @@ const sendOtp = async (req, res) => {
     });
 
     if (!validUser.length) {
-      return resSend(res, false, 200, Message.USER_NOT_FOUND, { user_code: obj?.user_code }, null);
+      return resSend(
+        res,
+        false,
+        200,
+        Message.USER_NOT_FOUND,
+        { user_code: obj?.user_code },
+        null,
+      );
     }
-
+  
     if (!validUser[0].email || validUser[0].email == "") {
       return resSend(res, false, 200, Message.NO_VALID_EMAIL, null, null);
     }
@@ -939,6 +960,22 @@ const logout = async (req, res) => {
                       LOGIN API END
  ------------------------------------------------------------------------------------*/
 
+// const getUserList = async (req, res) => {
+//   let client;
+//   try {
+    
+//     // get user list which are present in lfa1 or pa0002 and auth table
+//     const getUseruery = `SELECT name,vendor_code,is_active
+//                           FROM auth`;
+    
+//   } catch (error) {
+//     console.error("Logout", error);
+//     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);
+//   } finally {
+//     if (client) client.release();
+//   }
+// };
+
 module.exports = {
   captchaHandler,
   login,
@@ -955,4 +992,5 @@ module.exports = {
   sendOtp2,
   verifyLoginOtp,
   logout,
+  // getUserList,
 };
