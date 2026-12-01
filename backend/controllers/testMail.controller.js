@@ -3,7 +3,7 @@ const { sendMail } = require("../services/mail.services");
 const testMail = async (req, res) => {
    
     try {
-      console.log(100);
+
       const { email } = req.body;
 
       if (!email) {

@@ -20,7 +20,6 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
 
   // eslint-disable-next-line no-useless-catch
   try {
- console.log(200);
     const client = await poolClient();
     try {
       if (!data || !eventName) {
@@ -38,7 +37,13 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
       mailjsonConfig.users = replaceUserValues(email_info, m_user);
       if (!mailjsonConfig.users.length) return;
 
-      await mailInsert(client, mailjsonConfig, eventName, eventName, activity_name);
+      await mailInsert(
+        client,
+        mailjsonConfig,
+        eventName,
+        eventName,
+        activity_name,
+      );
     } catch (error) {
       console.error("sendMail", error.toString(), error.stack);
       throw error;
