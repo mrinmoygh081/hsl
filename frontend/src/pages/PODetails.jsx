@@ -18,6 +18,23 @@ import { checkTypeArr } from "../utils/smallFun";
 import { formatDate } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 
+const TIMELINE_MILESTONES = [
+  { flag: "01", label: "SDBG", dateKey: "bg_date", ackLabel: "SDBG ACKNOWLEDGEMENT DATE" },
+  { flag: "02", label: "DRAWING", dateKey: "draw_date", ackLabel: "DRAWING ACKNOWLEDGEMENT DATE" },
+  { flag: "03", label: "QAP", dateKey: "qap_date", ackLabel: "QAP ACKNOWLEDGEMENT DATE" },
+  { flag: "04", label: "ILMS", dateKey: "ilms_date", ackLabel: "ILMS ACKNOWLEDGEMENT DATE" },
+];
+
+const getStatusText = (currentStatus, flag) => {
+  if (!currentStatus) return "";
+  if (typeof currentStatus === "string") return currentStatus;
+  if (typeof currentStatus === "object") {
+    const val = flag ? currentStatus[flag] : Object.values(currentStatus)[0];
+    return typeof val === "string" ? val : "";
+  }
+  return "";
+};
+
 const PODetails = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -234,7 +251,7 @@ const PODetails = () => {
                                       </div>
                                     </div>
                                   </div>
-                                  {/* {po?.timeline === "" ? (
+                                  {po?.timeline === "" ? (
                                     ""
                                   ) : (
                                     <div className="col-8">
@@ -251,44 +268,91 @@ const PODetails = () => {
 
                                           {po?.timeline &&
                                             checkTypeArr(po.timeline) &&
-                                            po.timeline.map((item, i) => (
-                                              <Fragment key={i}>
-                                                {item?.mtext && item?.plan_date && (
-                                                  <div className="card_header_data">
-                                                    <span className="label">{item?.mtext} :</span>
-                                                    <span className="label_data">
-                                                      {item?.plan_date ? formatDate(item?.plan_date) : "Not Updated"}(
-                                                      <span className={`${clrLegend(item?.current_status)} bold`}>{item?.current_status || "Not Uploaded"}</span>)
-                                                    </span>
-                                                  </div>
-                                                )}
+                                            po.timeline.map((item, i) => {
+                                              const primaryStatus = getStatusText(item?.current_status, item?.mo);
+                                              const isStatusObj = item?.current_status && typeof item.current_status === "object";
+                                              const actualList = checkTypeArr(item?.actualSubmissionData)
+                                                ? item.actualSubmissionData.filter(
+                                                    (sub, idx, arr) =>
+                                                      arr.findIndex((x) => x.milestoneid === sub.milestoneid) === idx
+                                                  )
+                                                : [];
 
-                                                {item?.milestonetext && item?.actualsubmissiondate && (
-                                                  <div className="card_header_data">
-                                                    <span className="label">{item?.milestonetext} :</span>
-                                                    <span className="label_data">{item?.actualsubmissiondate ? formatDate(item?.actualsubmissiondate) : "Not Updated"} </span>
-                                                  </div>
-                                                )}
+                                              return (
+                                                <Fragment key={i}>
+                                                  {item?.mtext && item?.plan_date && (
+                                                    <div className="card_header_data">
+                                                      <span className="label">{item?.mtext} :</span>
+                                                      <span className="label_data">
+                                                        {item?.plan_date ? formatDate(item?.plan_date) : "Not Updated"}(
+                                                        <span className={`${clrLegend(primaryStatus)} bold`}>{primaryStatus || "Not Uploaded"}</span>)
+                                                      </span>
+                                                    </div>
+                                                  )}
 
-                                                {item?.acknowledgementnt_date && (
-                                                  <div className="card_header_data">
-                                                    <span className="label">RECEIVED DATE :</span>
-                                                    <span className="label_data">{item?.acknowledgementnt_date ? formatDate(item?.acknowledgementnt_date) : "Not Updated"}</span>
-                                                  </div>
-                                                )}
+                                                  {isStatusObj &&
+                                                    TIMELINE_MILESTONES.map((m) => {
+                                                      const stageStatus = getStatusText(item.current_status, m.flag);
+                                                      const stagePlanDate = item?.[m.dateKey];
+                                                      const ackDate = item?.acknowledgement_dates?.[m.flag];
+                                                      if (!stageStatus && !stagePlanDate && !ackDate) return null;
+                                                      return (
+                                                        <Fragment key={m.flag}>
+                                                          {(stagePlanDate || stageStatus) && (
+                                                            <div className="card_header_data">
+                                                              <span className="label">{m.label} :</span>
+                                                              <span className="label_data">
+                                                                {stagePlanDate ? formatDate(stagePlanDate) : "Not Updated"}(
+                                                                <span className={`${clrLegend(stageStatus)} bold`}>{stageStatus || "Not Uploaded"}</span>)
+                                                              </span>
+                                                            </div>
+                                                          )}
+                                                          {ackDate && (
+                                                            <div className="card_header_data">
+                                                              <span className="label">{m.ackLabel} :</span>
+                                                              <span className="label_data">{formatDate(ackDate)}</span>
+                                                            </div>
+                                                          )}
+                                                        </Fragment>
+                                                      );
+                                                    })}
 
-                                                {item?.acknowledgement_text && (
-                                                  <div className="card_header_data">
-                                                    <span className="label">{item.acknowledgement_text} :</span>
-                                                    <span className="label_data">{item.acknowledgement_date ? formatDate(item.acknowledgement_date) : "Not Updated"}</span>
-                                                  </div>
-                                                )}
-                                              </Fragment>
-                                            ))}
+                                                  {actualList.map((sub, idx) =>
+                                                    sub?.milestonetext && sub?.actualsubmissiondate ? (
+                                                      <div className="card_header_data" key={sub.id || idx}>
+                                                        <span className="label">{sub.milestonetext} :</span>
+                                                        <span className="label_data">{formatDate(sub.actualsubmissiondate)}</span>
+                                                      </div>
+                                                    ) : null
+                                                  )}
+
+                                                  {item?.milestonetext && item?.actualsubmissiondate && (
+                                                    <div className="card_header_data">
+                                                      <span className="label">{item?.milestonetext} :</span>
+                                                      <span className="label_data">{item?.actualsubmissiondate ? formatDate(item?.actualsubmissiondate) : "Not Updated"} </span>
+                                                    </div>
+                                                  )}
+
+                                                  {item?.acknowledgementnt_date && typeof item.acknowledgementnt_date !== "object" && (
+                                                    <div className="card_header_data">
+                                                      <span className="label">RECEIVED DATE :</span>
+                                                      <span className="label_data">{item?.acknowledgementnt_date ? formatDate(item?.acknowledgementnt_date) : "Not Updated"}</span>
+                                                    </div>
+                                                  )}
+
+                                                  {item?.acknowledgement_text && (
+                                                    <div className="card_header_data">
+                                                      <span className="label">{item.acknowledgement_text} :</span>
+                                                      <span className="label_data">{item.acknowledgement_date ? formatDate(item.acknowledgement_date) : "Not Updated"}</span>
+                                                    </div>
+                                                  )}
+                                                </Fragment>
+                                              );
+                                            })}
                                         </div>
                                       </div>
                                     </div>
-                                  )} */}
+                                  )}
                                 </div>
 
                                 <div className="card card-xxl-stretch mb-5 mb-xxl-8 customer_feedback">{/* Add customer feedback information here */}</div>
