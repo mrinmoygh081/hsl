@@ -31,7 +31,13 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
       mailjsonConfig.users = replaceUserValues(email_info, m_user);
       if (!mailjsonConfig.users.length) return;
 
-      await mailInsert(client, mailjsonConfig, eventName, eventName, activity_name);
+      await mailInsert(
+        client,
+        mailjsonConfig,
+        eventName,
+        eventName,
+        activity_name,
+      );
     } catch (error) {
       console.error("sendMail", error.toString(), error.stack);
       throw error;
