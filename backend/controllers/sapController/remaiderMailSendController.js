@@ -19,7 +19,6 @@ const sendPOMilestoneEXPReminderMail = async () => {
       await sendMail(SEVEN_DAYS_PRIOR_CON_MILESTONE_DATE, data, obj, SEVEN_DAYS_PRIOR_CON_MILESTONE_DATE);
     }
   }
-
 };
 
 async function getTimeLineData() {
@@ -130,8 +129,7 @@ const sendBGReminderMail = async () => {
       if (!BG_EXPIRY_ALERT_WORKING_DAYS.includes(workingDaysLeft)) continue;
 
       const users = [];
-      if (data?.do_email)
-        users.push({ u_email: data.do_email, u_id: data.do_id, u_type: "do" });
+      if (data?.do_email) users.push({ u_email: data.do_email, u_id: data.do_id, u_type: "do" });
       if (data?.vendor_email)
         users.push({
           u_email: data.vendor_email,
@@ -164,8 +162,7 @@ const sendBGReminderMail = async () => {
   }
 };
 
-const toDdMmYyyy = (d) =>
-  `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const toDdMmYyyy = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 
 /**
  * Accepted, unreleased BGs whose current expiry (validity or latest extension; epoch seconds) is in the window.
@@ -203,11 +200,7 @@ async function getActiveBgExpiryData(client, fromDate, toDate) {
     client,
     query: q,
     // EXTENTION: status written when SAP pushes an extension (update_in_all_obps_sdbgs_table)
-    values: [
-      [APPROVED, "EXTENTION"],
-      Math.floor(fromDate.getTime() / 1000),
-      Math.floor(toDate.getTime() / 1000),
-    ],
+    values: [[APPROVED, "EXTENTION"], Math.floor(fromDate.getTime() / 1000), Math.floor(toDate.getTime() / 1000)],
   });
 }
 
@@ -252,9 +245,7 @@ function isOver3WorkingDaysOld(inputDate, currentDate) {
     const day = checkDate.getDay(); // 0=Sunday, 6=Saturday
     if (day === 0 || day == 6) {
       // Saturday, Sunday – skip
-    }
-
-    else {
+    } else {
       // Monday to Friday –> count
       count++;
     }
@@ -322,7 +313,7 @@ async function mailSendCornFn() {
     let isCompletedTask = false;
 
     cron.schedule(
-      "30 * * * *",
+      "1 * * * *",
       async () => {
         if (isCompletedTask === TRUE) return;
 
