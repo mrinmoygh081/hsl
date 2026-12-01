@@ -15,6 +15,7 @@ import { uploadFileStream } from "../utils/uploadFile";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { DEPT_DESIGN, DEPT_QAP, USER_VENDOR, ASSIGNER } from "../constants/userConstants";
+import usePoIsDO from "../hooks/usePoIsDO";
 
 const QAPSub = () => {
   const qapFileRef = useRef(null);
@@ -23,7 +24,9 @@ const QAPSub = () => {
   const { user, token, userType } = useSelector((state) => state.auth);
 
   const isQapDeptOrDesign = user?.department_id === DEPT_QAP || user?.department_id === DEPT_DESIGN;
-  const isQapHandler = userType === USER_VENDOR || isQapDeptOrDesign;
+  // The PO's Dealing Officer can reply like the assigned QAP officer
+  const isDO = usePoIsDO(id);
+  const isQapHandler = userType === USER_VENDOR || isQapDeptOrDesign || isDO;
   const isQapAssigner = userType !== USER_VENDOR && isQapDeptOrDesign && user?.internal_role_id === ASSIGNER;
 
   const [isPopup, setIsPopup] = useState(false);
@@ -640,7 +643,7 @@ const QAPSub = () => {
                                   const isApproved = items.some((item) => item.status === "APPROVED");
                                   const lastStatus = items[items.length - 1]?.status;
                                   const canVendorAct = isVendor && !isApproved;
-                                  const canOfficerAct = !isVendor && !allAssigned && !isApproved && lastStatus !== "REJECTED" && isAssignedToLoggedInUser(refNo, items);
+                                  const canOfficerAct = !isVendor && !allAssigned && !isApproved && lastStatus !== "REJECTED" && (isAssignedToLoggedInUser(refNo, items) || isDO);
                                   const canTakeAction = canVendorAct || canOfficerAct;
 
                                   return (

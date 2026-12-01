@@ -1,26 +1,19 @@
-
-const { INSERT,MAIL_SEND_DEFAULT_RETRY_COUNT } = require("../lib/constant");
+const { INSERT, MAIL_SEND_DEFAULT_RETRY_COUNT } = require("../lib/constant");
 const { EMAILS, ARCHIVE_EMAILS } = require("../lib/tableName");
-const {
-  generateQuery,
-  getDateTime,
-  generateQueryForMultipleData,
-} = require("../lib/utils");
+const { generateQuery, getDateTime, generateQueryForMultipleData } = require("../lib/utils");
 const { poolQuery, poolClient } = require("../config/pgDbConfig");
 
 /**
  * SEND MAIL FUNCTION USE TO INSERT A MAIL TO MAIL TABLE(t_email_send)
- * @param {String} eventName 
- * @param {Object} data 
- * @param {Array} userInfo 
- * @param {String} activity_name 
+ * @param {String} eventName
+ * @param {Object} data
+ * @param {Array} userInfo
+ * @param {String} activity_name
  * @returns Promise
  */
 const sendMail = async (eventName, data, userInfo, activity_name) => {
-
   // eslint-disable-next-line no-useless-catch
   try {
-
     const client = await poolClient();
     try {
       if (!data || !eventName) {
@@ -38,7 +31,13 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
       mailjsonConfig.users = replaceUserValues(email_info, m_user);
       if (!mailjsonConfig.users.length) return;
 
-      await mailInsert(client, mailjsonConfig, eventName, eventName, activity_name);
+      await mailInsert(
+        client,
+        mailjsonConfig,
+        eventName,
+        eventName,
+        activity_name,
+      );
     } catch (error) {
       console.error("sendMail", error.toString(), error.stack);
       throw error;
@@ -52,8 +51,8 @@ const sendMail = async (eventName, data, userInfo, activity_name) => {
 
 /**
  * GET MAIL SEND USERS LIST BY THE EVENT NAME
- * @param {DB poolClient} client 
- * @param {String} event_name 
+ * @param {DB poolClient} client
+ * @param {String} event_name
  * @returns Array of Objects
  */
 const getEmailInfo = async (client, event_name) => {
@@ -75,11 +74,11 @@ const getEmailInfo = async (client, event_name) => {
  * REPLACE MAIL VARIABLE TO ACTUAL MAIL ADDRESS
  * Eg. email_info = [{ event_name: 'GATE_ENTRY_DOC_CREATE', u_email: '{{vendor}}'}
  *  m_user = [{u_id: '0050007545', u_name: 'DCG DATA -CORE SYSTEMS (INDIA) PRIV', u_email: 'kamal.ruidas@datacoresystems.co.in', u_type: 'vendor'}]
- * final result is [{ event_name: 'GATE_ENTRY_DOC_CREATE', u_email: 'kamal.ruidas@datacoresystems.co.in'} 
+ * final result is [{ event_name: 'GATE_ENTRY_DOC_CREATE', u_email: 'kamal.ruidas@datacoresystems.co.in'}
  * {{vendor}} variabele replace with actual value
- * @param {Array} email_info 
- * @param {Array} m_user 
- * @returns 
+ * @param {Array} email_info
+ * @param {Array} m_user
+ * @returns
  */
 function replaceUserValues(email_info, m_user) {
   let result = [];
@@ -92,18 +91,18 @@ function replaceUserValues(email_info, m_user) {
   for (const mInfo of email_info) {
     const curr_email = mInfo.u_email || "";
     const u_email = replaceStringVariableToValueByObject(curr_email, usersDetails);
-    result.push({ ...mInfo, u_email })
+    result.push({ ...mInfo, u_email });
   }
   return result;
 }
 
 /**
  * MAIL INSERT INTO t_email_send TABLE
- * @param {DB poolClient} client 
- * @param {Object} data 
- * @param {String} event 
- * @param {String} activity_name 
- * @param {String} heading 
+ * @param {DB poolClient} client
+ * @param {Object} data
+ * @param {String} event
+ * @param {String} activity_name
+ * @param {String} heading
  */
 
 // eslint-disable-next-line no-unused-vars
@@ -135,8 +134,10 @@ const mailInsert = async (client, data, event, activity_name, heading = "") => {
       email_cc: el.cc_users,
       email_bcc: el.bcc_users,
       email_subject: replaceStringVariableToValueByObject(el?.email_subject, data.data),
-      email_body: replaceStringVariableToValueByObject(el?.email_body, data.data)
+      email_body: replaceStringVariableToValueByObject(el?.email_body, data.data),
     }));
+
+    console.log("mailArr", mailArr);
 
     const { q, val } = await generateQueryForMultipleData(mailArr, EMAILS, ["id"]);
     await poolQuery({ client, query: q, values: val });
@@ -147,10 +148,10 @@ const mailInsert = async (client, data, event, activity_name, heading = "") => {
 };
 
 /**
- * MAIL SEND TO ARCHIVE TABLE 
+ * MAIL SEND TO ARCHIVE TABLE
  * IF ANY OF MAIL SEND SUCCESSFULLY OR MAIL SEND FAIL THEN THOSE MAIL SEND INTO ARCHIVED IN TO t_mail_send_archive TABLE
- * @param {*} client 
- * @param {Object} data 
+ * @param {*} client
+ * @param {Object} data
  * @returns Promise
  */
 
@@ -162,11 +163,7 @@ const archiveEmails = async (client, data) => {
     delete archiveEmailPayload.sync_id;
     delete archiveEmailPayload.sync;
     delete archiveEmailPayload.sync_updated_at;
-    const { q, val } = generateQuery(
-      INSERT,
-      ARCHIVE_EMAILS,
-      archiveEmailPayload
-    );
+    const { q, val } = generateQuery(INSERT, ARCHIVE_EMAILS, archiveEmailPayload);
     const response = await poolQuery({ client, query: q, values: val });
     return response;
   } catch (error) {
@@ -178,14 +175,13 @@ const archiveEmails = async (client, data) => {
  * REPLACE VALUE FROM STRING WITH MATCHING VARIABLE NAME WITH IN {{}} BRACKET
  * Ex. str = "My name is {{name}} and DOB {{dob}}" AND dataObject = {name: "John", dob: "2000-12-12"}
  * The final string "My name is John and DOB 2000-12-12"
- * @param {String} str 
- * @param {Object} dataObject 
+ * @param {String} str
+ * @param {Object} dataObject
  * @returns String
  */
 function replaceStringVariableToValueByObject(str, dataObject = {}) {
   const copyStr = String(str);
-  return copyStr?.replace(/{{(.*?)}}/g,
-    (match, p1) => dataObject[p1.trim()] || match);
+  return copyStr?.replace(/{{(.*?)}}/g, (match, p1) => dataObject[p1.trim()] || match);
 }
 
 module.exports = { mailInsert, archiveEmails, sendMail };

@@ -65,7 +65,6 @@ const sendOtp = async (req, res) => {
   try {
     const { captchaValue, ...obj } = req.body;
 
-
     if (!obj.user_type || !obj.user_code) {
       return resSend(res, false, 200, Message.INVALID_PAYLOAD, null, null);
     }
@@ -73,28 +72,15 @@ const sendOtp = async (req, res) => {
     // Captcha Verification (Session based)
     // Check if session has captcha (it might have expired) and if it matches
 
-    if (
-      !req.session.captcha ||
-      req.session.captcha !== captchaValue?.toLowerCase()
-    ) {
+    if (!req.session.captcha || req.session.captcha !== captchaValue?.toLowerCase()) {
       return resSend(res, false, 200, Message.INVALID_CAPTCHA);
     }
 
     // Security: Clear captcha immediately so it cannot be reused
     req.session.captcha = null;
 
-    if (
-      obj.user_type === USER_TYPE_VENDOR_TEXT &&
-      process.env.SERVER_ENV == LAN_SERVER
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        Message.VENDOR_REGISTER_SERVER_ERR_MSG,
-        "",
-        null,
-      );
+    if (obj.user_type === USER_TYPE_VENDOR_TEXT && process.env.SERVER_ENV == LAN_SERVER) {
+      return resSend(res, false, 200, Message.VENDOR_REGISTER_SERVER_ERR_MSG, "", null);
     }
 
     /**
@@ -120,16 +106,9 @@ const sendOtp = async (req, res) => {
     });
 
     if (!validUser.length) {
-      return resSend(
-        res,
-        false,
-        200,
-        Message.USER_NOT_FOUND,
-        { user_code: obj?.user_code },
-        null,
-      );
+      return resSend(res, false, 200, Message.USER_NOT_FOUND, { user_code: obj?.user_code }, null);
     }
-  
+
     if (!validUser[0].email || validUser[0].email == "") {
       return resSend(res, false, 200, Message.NO_VALID_EMAIL, null, null);
     }
@@ -149,6 +128,8 @@ const sendOtp = async (req, res) => {
       } else if (process.env.SERVER_ENV == NIC_SERVER) {
         const mail_response = await SENDMAILFROMNIC(process.env.MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
         console.log("mail_response", mailOptions.to, mail_response);
+      } else {
+        await SENDMAIL(mailOptions);
       }
 
       // delete existing record on same user code
@@ -261,6 +242,8 @@ const forgotPasswordOtp = async (req, res) => {
       } else if (process.env.SERVER_ENV == NIC_SERVER) {
         const mail_response = await SENDMAILFROMNIC(process.env.MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
         console.log("mail_response", mailOptions.to, mail_response);
+      } else {
+        await SENDMAIL(mailOptions);
       }
 
       // delete existing record on same user code
@@ -452,6 +435,8 @@ const setPassword = async (req, res) => {
         } else if (process.env.SERVER_ENV == NIC_SERVER) {
           const mail_response = await SENDMAILFROMNIC(process.env.MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
           console.log("mail_response", mailOptions.to, mail_response);
+        } else {
+          await SENDMAIL(mailOptions);
         }
       } else {
         resMsg = "No nodal officer found.";
@@ -788,10 +773,8 @@ const verifyLoginOtp = async (req, res) => {
   }
 };
 
-
 async function loggedInUserDetails(client, vendor_code) {
-
-    const userDetailsQuery = `
+  const userDetailsQuery = `
         SELECT
             t1.vendor_code,
             t1.user_type,
@@ -820,15 +803,14 @@ async function loggedInUserDetails(client, vendor_code) {
         WHERE t1.vendor_code = $1
     `;
 
-    const userDetailsData = await poolQuery({
-        client,
-        query: userDetailsQuery,
-        values: [vendor_code]
-    });
+  const userDetailsData = await poolQuery({
+    client,
+    query: userDetailsQuery,
+    values: [vendor_code],
+  });
 
-    return userDetailsData[0] || null;
+  return userDetailsData[0] || null;
 }
-
 
 const sendOtp2 = async (req, res) => {
   let client;
@@ -964,11 +946,11 @@ const logout = async (req, res) => {
 // const getUserList = async (req, res) => {
 //   let client;
 //   try {
-    
+
 //     // get user list which are present in lfa1 or pa0002 and auth table
 //     const getUseruery = `SELECT name,vendor_code,is_active
 //                           FROM auth`;
-    
+
 //   } catch (error) {
 //     console.error("Logout", error);
 //     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);

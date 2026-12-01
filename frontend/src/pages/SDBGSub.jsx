@@ -18,7 +18,7 @@ import { logoutHandler } from "../redux/slices/loginSlice";
 import { doHandler, poRemoveHandler } from "../redux/slices/poSlice";
 import { groupedByActionType, groupedByRefNo } from "../utils/groupedByReq";
 import jsPDF from "jspdf";
-import { checkTypeArr } from "../utils/smallFun";
+import { amountOnly, checkTypeArr, digitsOnly, isValidPinCode } from "../utils/smallFun";
 import { convertToEpoch, formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
@@ -155,8 +155,18 @@ const SDBGSub = () => {
     }
   };
 
+  // Bank PIN code and BG amount are numeric
+  const bgNumberError = (bg) => {
+    if (!isValidPinCode(bg?.bank_pin_code)) return "Bank Pincode must be a 6-digit number.";
+    if (!(Number(bg?.bg_ammount) > 0)) return "BG Amount must be a number greater than 0.";
+    return "";
+  };
+
   const handleInputChange2 = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    let { value } = e.target;
+    if (name === "bank_pin_code") value = digitsOnly(value, 6);
+    if (name === "bg_ammount") value = amountOnly(value);
 
     if (value.length > 45) {
       alert("Input cannot exceed 45 characters.");
@@ -234,6 +244,9 @@ const SDBGSub = () => {
     ) {
       return toast.warn("Please provide all required fields");
     }
+    if (bgNumberError(formDatainput)) {
+      return toast.warn(bgNumberError(formDatainput));
+    }
     if (!formDatainput?.isConfirmedBG) {
       return toast.warn("Please confirm that the BG is in the prescribed format.");
     }
@@ -301,6 +314,9 @@ const SDBGSub = () => {
     }
   };
   const uploadSDBGEntry = async (flag) => {
+    if (bgNumberError(formDatainput)) {
+      return toast.warn(bgNumberError(formDatainput));
+    }
     if (!formDatainput?.isConfirmedBG) {
       return toast.warn("Only confirmed BG can be forwarded to Fi Dept.");
     }
@@ -991,7 +1007,8 @@ const SDBGSub = () => {
                   &nbsp;&nbsp;
                   <span className="mandatorystart">*</span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     className="form-control"
                     name="bank_pin_code"
                     value={formDatainput?.bank_pin_code || ""}
@@ -1053,7 +1070,8 @@ const SDBGSub = () => {
                   <label className="form-label">BG Amount</label>&nbsp;&nbsp;
                   <span className="mandatorystart">*</span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     className="form-control"
                     name="bg_ammount"
                     value={formDatainput?.bg_ammount || ""}
@@ -1315,7 +1333,8 @@ const SDBGSub = () => {
                     &nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       className="form-control"
                       name="bank_pin_code"
                       value={formDatainput?.bank_pin_code || ""}
@@ -1373,7 +1392,8 @@ const SDBGSub = () => {
                     <label className="form-label">BG Amount</label>&nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
                       className="form-control"
                       name="bg_ammount"
                       value={formDatainput?.bg_ammount || ""}
@@ -1983,7 +2003,7 @@ const SDBGSub = () => {
                     <div className="col-md-6 col-12">
                       <div className="mb-3">
                         <label className="form-label">Revised BG Amount (if changed)</label>
-                        <input type="text" className="form-control" value={extForm.bg_amount} onChange={(e) => setExtForm((prev) => ({ ...prev, bg_amount: e.target.value }))} />
+                        <input type="text" className="form-control" inputMode="decimal" value={extForm.bg_amount} onChange={(e) => setExtForm((prev) => ({ ...prev, bg_amount: amountOnly(e.target.value) }))} />
                       </div>
                     </div>
                     <div className="col-md-6 col-12">

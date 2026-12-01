@@ -132,3 +132,15 @@ export const formatTimeOTP = (seconds) => {
 
   return `${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 };
+
+/** Digits only, cut to maxLen (e.g. PIN code). */
+export const digitsOnly = (value, maxLen) => String(value ?? "").replace(/\D/g, "").slice(0, maxLen);
+
+/** Non-negative amount: digits with at most one "." and 2 decimals. */
+export const amountOnly = (value) => {
+  const [whole, ...rest] = String(value ?? "").replace(/[^\d.]/g, "").split(".");
+  return rest.length ? `${whole}.${rest.join("").slice(0, 2)}` : whole;
+};
+
+/** Indian PIN code: 6 digits, not starting with 0. */
+export const isValidPinCode = (value) => /^[1-9]\d{5}$/.test(String(value ?? ""));
