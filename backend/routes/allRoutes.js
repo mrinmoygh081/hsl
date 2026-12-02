@@ -1,6 +1,8 @@
 const express = require("express");
+const multer = require("multer");
 const router = express.Router();
 const { getFilteredData } = require("../controllers/genralControlles");
+const { uploadGstRecords } = require("../controllers/gstRecordsController");
 const qapController = require("../controllers/poController/qapController");
 const generalController = require("../controllers/poController/poGeneralController");
 const shippingDocumentsController = require("../controllers/poController/shippingDocumentsController");
@@ -31,6 +33,16 @@ const { taskController } = require("../controllers/taskControllers");
 const { getMyNotifications } = require("../controllers/notificationController");
 const { browsingLimiter } = require("../config/rateLimiter");
 
+const gstRecordsUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    const extension = file.originalname.toLowerCase().split(".").pop();
+    if (["csv", "xlsx"].includes(extension)) return callback(null, true);
+    return callback(new Error("Only CSV and XLSX files are supported."));
+  },
+});
+
 // --------------------- START ROUTES ---------------------------------------------- //
 
 // FOR CHECHING SERVER IS RUNNING ...
@@ -45,6 +57,13 @@ router.get("/ping", async (req, res) => {
 // GENERAL GET API
 
 router.get("/getFilteredData", verifyAccessToken, getFilteredData);
+
+router.post(
+  "/gst-records/upload",
+  verifyAccessToken,
+  gstRecordsUpload.single("file"),
+  uploadGstRecords,
+);
 
 /**
  * PO APIS - - - START
