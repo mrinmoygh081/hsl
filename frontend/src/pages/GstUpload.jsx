@@ -2,11 +2,12 @@ import React, { useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { FaCaretLeft, FaCloudUploadAlt, FaFileExcel, FaInfoCircle, FaTimes, FaCheckCircle } from "react-icons/fa";
+import { FaCaretLeft, FaCloudUploadAlt, FaDownload, FaFileExcel, FaInfoCircle, FaTimes, FaCheckCircle } from "react-icons/fa";
 import MainHeader from "../components/MainHeader";
 import Footer from "../components/Footer";
 import DynamicButton from "../Helpers/DynamicButton";
 import { DEPT_FI, DEPT_IT } from "../constants/userConstants";
+import gstSampleFile from "../sample/gst_sample.csv";
 
 const GstUpload = () => {
   const navigate = useNavigate();
@@ -78,6 +79,13 @@ const GstUpload = () => {
   const handleRemoveFile = () => {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = null;
+  };
+
+  const handleDownloadSample = () => {
+    const link = document.createElement("a");
+    link.href = gstSampleFile;
+    link.download = "gst_sample.csv";
+    link.click();
   };
 
   const formatFileSize = (bytes) => {
@@ -263,39 +271,43 @@ const GstUpload = () => {
             {/* Information & Guidelines Card */}
             <div className="col-12 col-lg-4">
               <div className="card shadow-sm border-0 h-100">
-                <div className="card-header bg-white py-3 border-bottom">
+                <div className="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between gap-2">
                   <h6 className="card-title mb-0 fw-semibold d-flex align-items-center gap-2 text-secondary">
                     <FaInfoCircle className="text-info" /> Excel Format Guidelines
                   </h6>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 fw-semibold"
+                    onClick={handleDownloadSample}
+                    title="Download Sample CSV File"
+                  >
+                    <FaDownload /> Sample File
+                  </button>
                 </div>
                 <div className="card-body p-4">
                   <p className="text-muted small mb-3">
-                    Ensure your Excel spreadsheet contains the necessary columns for GST records:
+                    Ensure your CSV / Excel file contains the following column headers in order:
                   </p>
                   <ul className="list-group list-group-flush small mb-3">
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gst_no</span>
-                      <span className="text-muted">Vendor GSTIN (15 chars)</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">GSTIN</span>
+                      <span className="text-muted text-end">Vendor GSTIN (15 chars, e.g. 19AAFCD4828F1ZL)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">vendor_code</span>
-                      <span className="text-muted">Vendor Code</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">Vendor Code</span>
+                      <span className="text-muted text-end">Vendor Code (10 digits, e.g. 0090007545)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">vendor_name</span>
-                      <span className="text-muted">Company Name</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">Start Date</span>
+                      <span className="text-muted text-end">YYYY-MM-DD (e.g. 2026-08-01)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gstr_start_date</span>
-                      <span className="text-muted">Start Date (YYYY-MM-DD)</span>
-                    </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gstr_end_date</span>
-                      <span className="text-muted">End Date (YYYY-MM-DD)</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">End Date</span>
+                      <span className="text-muted text-end">YYYY-MM-DD (e.g. 2026-11-30)</span>
                     </li>
                   </ul>
                   <div className="alert alert-info py-2 px-3 small mb-0">
-                    <FaCheckCircle className="me-1" /> Verified records in this sheet will be matched automatically during invoice verification.
+                    <FaCheckCircle className="me-1" /> Format dates as <strong>YYYY-MM-DD</strong> and keep leading zeros in <strong>Vendor Code</strong>. Download the sample file above for reference.
                   </div>
                 </div>
               </div>
