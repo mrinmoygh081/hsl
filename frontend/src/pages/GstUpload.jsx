@@ -2,11 +2,13 @@ import React, { useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { FaCaretLeft, FaCloudUploadAlt, FaFileExcel, FaInfoCircle, FaTimes, FaCheckCircle } from "react-icons/fa";
+import { FaCaretLeft, FaCloudUploadAlt, FaDownload, FaFileExcel, FaInfoCircle, FaTimes, FaCheckCircle } from "react-icons/fa";
 import MainHeader from "../components/MainHeader";
 import Footer from "../components/Footer";
 import DynamicButton from "../Helpers/DynamicButton";
-import { DEPT_FI, DEPT_IT } from "../constants/userConstants";
+import { apiCallBack } from "../utils/fetchAPIs";
+import { DEPT_FI, USER_VENDOR } from "../constants/userConstants";
+import gstSampleFile from "../sample/gst_sample.csv";
 
 const GstUpload = () => {
   const navigate = useNavigate();
@@ -17,29 +19,23 @@ const GstUpload = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Check if current user belongs to Finance or IT / dev admin
-  const isFinance =
-    Number(user?.department_id) === DEPT_FI ||
-    Number(user?.user_type) === DEPT_FI ||
-    user?.department_id === DEPT_IT ||
-    user?.vendor_code === "601824" ||
-    user?.vendor_code === "600233" ||
-    user?.vendor_code === "602717";
+  // Strictly accessible only to Finance department users (department_id === 15)
+  const isFinance = Number(user?.user_type) !== USER_VENDOR && Number(user?.department_id) === DEPT_FI;
 
   const handleFileValidation = (file) => {
     if (!file) return false;
-    const validExtensions = [".xlsx", ".xls", ".csv"];
+    const validExtensions = [".xlsx", ".csv"];
     const fileName = file.name?.toLowerCase() || "";
     const isValidExt = validExtensions.some((ext) => fileName.endsWith(ext));
 
     if (!isValidExt) {
-      toast.error("Invalid file format. Please upload an Excel (.xlsx, .xls) or CSV file.");
+      toast.error("Invalid file format. Please upload a CSV (.csv) or Excel (.xlsx) file.");
       if (fileInputRef.current) fileInputRef.current.value = null;
       return false;
     }
 
-    if (file.size > 25 * 1024 * 1024) {
-      toast.error("File size exceeds 25MB limit.");
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("File size exceeds 20MB limit.");
       if (fileInputRef.current) fileInputRef.current.value = null;
       return false;
     }
@@ -80,6 +76,13 @@ const GstUpload = () => {
     if (fileInputRef.current) fileInputRef.current.value = null;
   };
 
+  const handleDownloadSample = () => {
+    const link = document.createElement("a");
+    link.href = gstSampleFile;
+    link.download = "gst_sample.csv";
+    link.click();
+  };
+
   const formatFileSize = (bytes) => {
     if (!bytes) return "0 B";
     const k = 1024;
@@ -90,37 +93,28 @@ const GstUpload = () => {
 
   const handleUploadSubmit = async () => {
     if (!selectedFile) {
-      toast.warning("Please choose an Excel file to upload.");
+      toast.warning("Please choose a CSV or Excel (.xlsx) file to upload.");
       return;
     }
 
     setIsUploading(true);
 
     try {
-      /*
-        NOTE: Backend API for Excel upload pending.
-        Jab backend API provide karega:
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        const response = await apiCallBack("POST", "po/gst/upload-records", formData, token);
-        if (response?.status || response?.success) {
-          toast.success(response?.message || "GST records uploaded successfully!");
-          handleRemoveFile();
-        } else {
-          toast.error(response?.message || "Failed to upload GST records.");
-        }
-      */
+      const formData = new FormData();
+      formData.append("file", selectedFile);
 
-      setTimeout(() => {
-        toast.info(
-          `File "${selectedFile.name}" selected successfully! Upload API integration will be enabled as soon as the backend endpoint is provided.`,
-          { autoClose: 5000 }
-        );
-        setIsUploading(false);
-      }, 500);
+      const response = await apiCallBack("POST", "gst-records/upload", formData, token);
+
+      if (response?.status === "S" || response?.status === true || response?.success === true) {
+        toast.success(response?.message || "GST records uploaded successfully!");
+        handleRemoveFile();
+      } else {
+        toast.error(response?.message || "Failed to upload GST records.");
+      }
     } catch (error) {
       console.error("GST upload error:", error);
       toast.error("Error uploading file: " + (error?.message || "Unknown error"));
+    } finally {
       setIsUploading(false);
     }
   };
@@ -201,14 +195,14 @@ const GstUpload = () => {
                       type="file"
                       ref={fileInputRef}
                       onChange={handleFileChange}
-                      accept=".xlsx, .xls, .csv"
+                      accept=".csv, .xlsx"
                       style={{ display: "none" }}
                     />
                     <FaCloudUploadAlt size={54} className={isDragging ? "text-primary mb-3" : "text-secondary mb-3"} />
                     <h6 className="fw-bold mb-1">
-                      {isDragging ? "Drop your Excel file here" : "Click to select or drag and drop your Excel file here"}
+                      {isDragging ? "Drop your CSV / Excel file here" : "Click to select or drag and drop your CSV / Excel file here"}
                     </h6>
-                    <p className="text-muted small mb-0">Supported formats: Microsoft Excel (.xlsx, .xls) or CSV (.csv)</p>
+                    <p className="text-muted small mb-0">Supported formats: CSV (.csv) or Microsoft Excel (.xlsx)</p>
                   </div>
 
                   {/* Selected File Details */}
@@ -263,39 +257,43 @@ const GstUpload = () => {
             {/* Information & Guidelines Card */}
             <div className="col-12 col-lg-4">
               <div className="card shadow-sm border-0 h-100">
-                <div className="card-header bg-white py-3 border-bottom">
+                <div className="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between gap-2">
                   <h6 className="card-title mb-0 fw-semibold d-flex align-items-center gap-2 text-secondary">
                     <FaInfoCircle className="text-info" /> Excel Format Guidelines
                   </h6>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 fw-semibold"
+                    onClick={handleDownloadSample}
+                    title="Download Sample CSV File"
+                  >
+                    <FaDownload /> Sample File
+                  </button>
                 </div>
                 <div className="card-body p-4">
                   <p className="text-muted small mb-3">
-                    Ensure your Excel spreadsheet contains the necessary columns for GST records:
+                    Ensure your CSV / Excel file contains the following column headers in order:
                   </p>
                   <ul className="list-group list-group-flush small mb-3">
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gst_no</span>
-                      <span className="text-muted">Vendor GSTIN (15 chars)</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">GSTIN</span>
+                      <span className="text-muted text-end">Vendor GSTIN (15 chars, e.g. 19AAFCD4828F1ZL)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">vendor_code</span>
-                      <span className="text-muted">Vendor Code</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">Vendor Code</span>
+                      <span className="text-muted text-end">Vendor Code (10 digits, e.g. 0090007545)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">vendor_name</span>
-                      <span className="text-muted">Company Name</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">Start Date</span>
+                      <span className="text-muted text-end">YYYY-MM-DD (e.g. 2026-08-01)</span>
                     </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gstr_start_date</span>
-                      <span className="text-muted">Start Date (YYYY-MM-DD)</span>
-                    </li>
-                    <li className="list-group-item px-0 py-2 d-flex justify-content-between">
-                      <span className="fw-semibold">gstr_end_date</span>
-                      <span className="text-muted">End Date (YYYY-MM-DD)</span>
+                    <li className="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                      <span className="fw-semibold">End Date</span>
+                      <span className="text-muted text-end">YYYY-MM-DD (e.g. 2026-11-30)</span>
                     </li>
                   </ul>
                   <div className="alert alert-info py-2 px-3 small mb-0">
-                    <FaCheckCircle className="me-1" /> Verified records in this sheet will be matched automatically during invoice verification.
+                    <FaCheckCircle className="me-1" /> Format dates as <strong>YYYY-MM-DD</strong> and keep leading zeros in <strong>Vendor Code</strong>. Download the sample file above for reference.
                   </div>
                 </div>
               </div>

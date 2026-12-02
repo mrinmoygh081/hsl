@@ -262,13 +262,8 @@ const MainHeader = ({ title }) => {
     user?.user_type === USER_VENDOR ||
     user?.department_id === USER_HSL_CONTRACT ||
     user?.vendor_code === "199609";
-  const showFinance =
-    Number(user?.department_id) === DEPT_FI ||
-    Number(user?.user_type) === DEPT_FI ||
-    user?.department_id === DEPT_IT ||
-    user?.vendor_code === "601824" ||
-    user?.vendor_code === "600233" ||
-    user?.vendor_code === "602717";
+  // GST Upload strictly visible only to Finance department users (department_id === 15)
+  const showFinance = Number(user?.user_type) !== USER_VENDOR && Number(user?.department_id) === DEPT_FI;
 
   return (
     <>
