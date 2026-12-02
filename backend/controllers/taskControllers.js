@@ -446,7 +446,7 @@ const getNonPoBillTaskData = async (client, tokenData) => {
 /**
  * Dispatch documents waiting for an HSL reply:
  *   icl                - Inspection Call Letter uploaded by the vendor -> PO's Dealing Officer
- *   dispatch clearance - Dispatch Clearance uploaded by the vendor   -> Design Officer the vendor selected
+ *   dispatch clearance - Dispatch Clearance uploaded by the vendor   -> selected Design Officer and PO's Dealing Officer
  *   qr                 - QR / Bar code request (status REQUESTED)     -> PO's Dealing Officer
  * ICL / Dispatch Clearance stay pending while the latest row of the PO is the vendor's.
  */
@@ -470,7 +470,8 @@ const getDispatchTaskData = async (client, tokenData) => {
     SELECT dc.action_type, dc.purchasing_doc_no, dc.created_at, $2,
            dc.created_by_id, 'dispatch clearance', ekko.ernam = $1
       FROM dc LEFT JOIN ekko ON ekko.ebeln = dc.purchasing_doc_no
-     WHERE dc.updated_by = 'VENDOR' AND dc.action_to = $1
+     WHERE dc.updated_by = 'VENDOR'
+       AND (dc.action_to = $1 OR ekko.ernam = $1)
     UNION ALL
     SELECT qr.reference_no, qr.purchasing_doc_no, qr.created_at, qr.status,
            qr.created_by_id, 'qr', true
