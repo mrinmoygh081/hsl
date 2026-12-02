@@ -6,7 +6,8 @@ import { FaCaretLeft, FaCloudUploadAlt, FaDownload, FaFileExcel, FaInfoCircle, F
 import MainHeader from "../components/MainHeader";
 import Footer from "../components/Footer";
 import DynamicButton from "../Helpers/DynamicButton";
-import { DEPT_FI, DEPT_IT } from "../constants/userConstants";
+import { apiCallBack } from "../utils/fetchAPIs";
+import { DEPT_FI, USER_VENDOR } from "../constants/userConstants";
 import gstSampleFile from "../sample/gst_sample.csv";
 
 const GstUpload = () => {
@@ -18,29 +19,23 @@ const GstUpload = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Check if current user belongs to Finance or IT / dev admin
-  const isFinance =
-    Number(user?.department_id) === DEPT_FI ||
-    Number(user?.user_type) === DEPT_FI ||
-    user?.department_id === DEPT_IT ||
-    user?.vendor_code === "601824" ||
-    user?.vendor_code === "600233" ||
-    user?.vendor_code === "602717";
+  // Strictly accessible only to Finance department users (department_id === 15)
+  const isFinance = Number(user?.user_type) !== USER_VENDOR && Number(user?.department_id) === DEPT_FI;
 
   const handleFileValidation = (file) => {
     if (!file) return false;
-    const validExtensions = [".xlsx", ".xls", ".csv"];
+    const validExtensions = [".xlsx", ".csv"];
     const fileName = file.name?.toLowerCase() || "";
     const isValidExt = validExtensions.some((ext) => fileName.endsWith(ext));
 
     if (!isValidExt) {
-      toast.error("Invalid file format. Please upload an Excel (.xlsx, .xls) or CSV file.");
+      toast.error("Invalid file format. Please upload a CSV (.csv) or Excel (.xlsx) file.");
       if (fileInputRef.current) fileInputRef.current.value = null;
       return false;
     }
 
-    if (file.size > 25 * 1024 * 1024) {
-      toast.error("File size exceeds 25MB limit.");
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("File size exceeds 20MB limit.");
       if (fileInputRef.current) fileInputRef.current.value = null;
       return false;
     }
@@ -98,37 +93,28 @@ const GstUpload = () => {
 
   const handleUploadSubmit = async () => {
     if (!selectedFile) {
-      toast.warning("Please choose an Excel file to upload.");
+      toast.warning("Please choose a CSV or Excel (.xlsx) file to upload.");
       return;
     }
 
     setIsUploading(true);
 
     try {
-      /*
-        NOTE: Backend API for Excel upload pending.
-        Jab backend API provide karega:
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        const response = await apiCallBack("POST", "po/gst/upload-records", formData, token);
-        if (response?.status || response?.success) {
-          toast.success(response?.message || "GST records uploaded successfully!");
-          handleRemoveFile();
-        } else {
-          toast.error(response?.message || "Failed to upload GST records.");
-        }
-      */
+      const formData = new FormData();
+      formData.append("file", selectedFile);
 
-      setTimeout(() => {
-        toast.info(
-          `File "${selectedFile.name}" selected successfully! Upload API integration will be enabled as soon as the backend endpoint is provided.`,
-          { autoClose: 5000 }
-        );
-        setIsUploading(false);
-      }, 500);
+      const response = await apiCallBack("POST", "gst-records/upload", formData, token);
+
+      if (response?.status === "S" || response?.status === true || response?.success === true) {
+        toast.success(response?.message || "GST records uploaded successfully!");
+        handleRemoveFile();
+      } else {
+        toast.error(response?.message || "Failed to upload GST records.");
+      }
     } catch (error) {
       console.error("GST upload error:", error);
       toast.error("Error uploading file: " + (error?.message || "Unknown error"));
+    } finally {
       setIsUploading(false);
     }
   };
@@ -209,14 +195,14 @@ const GstUpload = () => {
                       type="file"
                       ref={fileInputRef}
                       onChange={handleFileChange}
-                      accept=".xlsx, .xls, .csv"
+                      accept=".csv, .xlsx"
                       style={{ display: "none" }}
                     />
                     <FaCloudUploadAlt size={54} className={isDragging ? "text-primary mb-3" : "text-secondary mb-3"} />
                     <h6 className="fw-bold mb-1">
-                      {isDragging ? "Drop your Excel file here" : "Click to select or drag and drop your Excel file here"}
+                      {isDragging ? "Drop your CSV / Excel file here" : "Click to select or drag and drop your CSV / Excel file here"}
                     </h6>
-                    <p className="text-muted small mb-0">Supported formats: Microsoft Excel (.xlsx, .xls) or CSV (.csv)</p>
+                    <p className="text-muted small mb-0">Supported formats: CSV (.csv) or Microsoft Excel (.xlsx)</p>
                   </div>
 
                   {/* Selected File Details */}
