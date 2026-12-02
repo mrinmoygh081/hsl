@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const {
   VENDOR_MASTER_LFA1,
   EMPLAYEE_MASTER_PA0002,
@@ -95,10 +96,52 @@ const lfa1 = async (req, res) => {
         VENDOR_MASTER_LFA1,
         ["LIFNR"],
       );
-      const response = await query({
-        query: multipleUserInsertQ.q,
-        values: multipleUserInsertQ.val,
+
+      // Also write all normalized vendor fields to pa0002 for non-ZVEN groups.
+      // NAME is stored in pa0002.CNAME, and PERNR is sourced from LIFNR.
+      const pa0002Payload = payloadObj.flatMap((vendor, index) => {
+        if (vendor.BU_GROUP === "ZVEN") return [];
+
+        const source = payload[index] || {};
+        const { NAME, ...vendorFields } = vendor;
+        return [{
+          ...vendorFields,
+          PERNR: vendor.LIFNR ?? null,
+          CNAME: source.CNAME ?? NAME ?? null,
+          EMAIL: vendor.EMAIL ?? null,
+          PHONE: vendor.PHONE ?? null,
+          PERSG: source.PERSG ?? null,
+          // pa0002.sync_id is UUID typed, so do not use the vendor number here.
+          SYNC_ID: source.SYNC_ID ?? source.sync_id ?? randomUUID(),
+          SYNC_UPDATED_AT:
+            source.SYNC_UPDATED_AT ?? source.sync_updated_at ?? new Date().toISOString(),
+          DEPARTMENT: source.DEPARTMENT ?? source.department ?? null,
+          INTERNAL_ROLE_ID: source.INTERNAL_ROLE_ID ?? source.internal_role_id ?? null,
+        }];
       });
+
+      const client = await poolClient();
+      let response;
+      try {
+        await client.query("BEGIN");
+        response = await client.query(multipleUserInsertQ.q, multipleUserInsertQ.val);
+
+        if (pa0002Payload.length) {
+          const pa0002InsertQ = await generateQueryForMultipleData(
+            pa0002Payload,
+            EMPLAYEE_MASTER_PA0002,
+            ["PERNR"],
+          );
+          await client.query(pa0002InsertQ.q, pa0002InsertQ.val);
+        }
+
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
       responseSend(
         res,
         "S",
