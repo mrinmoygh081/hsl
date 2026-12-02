@@ -7,7 +7,6 @@ const {
   UPDATE,
   MAIL_SEND_MAX_RETRY_COUNT,
   LAN_SERVER,
-  LOCAL_SERVER,
 } = require("../lib/constant");
 const { poolQuery, poolClient } = require("../config/pgDbConfig");
 const { EMAILS } = require("../lib/tableName");
@@ -29,11 +28,8 @@ async function sendEmail(mail) {
 
   if (process.env.SERVER_ENV === LAN_SERVER) {
     return SENDMAIL(mailDetails);
-  } else if (process.env.SERVER_ENV === LOCAL_SERVER) {
-    return SENDMAIL(mailDetails);
-  } else {
-    return SENDMAILFROMNIC(fromMail, email_to, email_subject, html, true);
   }
+  return SENDMAILFROMNIC(fromMail, email_to, email_subject, html, true);
 }
 
 // ---------------- Helper: Delete Email ----------------
