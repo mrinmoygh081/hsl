@@ -122,8 +122,41 @@ const lfa1 = async (req, res) => {
 
       const client = await poolClient();
       let response;
+      let transactionStarted = false;
       try {
+        // Resolve each pa0002 department using the vendor LIFNR mapped to PERNR.
+        // Validate before writing either table so a missing department leaves no partial insert.
+        for (const pa0002User of pa0002Payload) {
+          const pernr = pa0002User.PERNR;
+
+          if (!pernr) {
+            return responseSend(
+              res,
+              "F",
+              400,
+              "Employee PERNR is missing",
+              null,
+              null,
+            );
+          }
+
+          const department = await getDepartmentByPernr(client, pernr);
+          if (!department) {
+            return responseSend(
+              res,
+              "F",
+              400,
+              "Department not found for employee",
+              { PERNR: pernr },
+              null,
+            );
+          }
+
+          pa0002User.DEPARTMENT = department;
+        }
+
         await client.query("BEGIN");
+        transactionStarted = true;
         response = await client.query(multipleUserInsertQ.q, multipleUserInsertQ.val);
 
         if (pa0002Payload.length) {
@@ -136,8 +169,11 @@ const lfa1 = async (req, res) => {
         }
 
         await client.query("COMMIT");
+        transactionStarted = false;
       } catch (error) {
-        await client.query("ROLLBACK");
+        if (transactionStarted) {
+          await client.query("ROLLBACK");
+        }
         throw error;
       } finally {
         client.release();
