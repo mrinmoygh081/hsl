@@ -12,7 +12,7 @@ import { checkTypeArr } from "../utils/smallFun";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import { clrLegend } from "../utils/clrLegend";
 import { USER_VENDOR } from "../constants/userConstants";
-import { QR_STATUS_REJECTED, QR_STATUS_RELEASED, QR_STATUS_REQUESTED } from "../constants/dispatchConstants";
+import { DISPATCH_FILE_ACCEPT, QR_STATUS_REJECTED, QR_STATUS_RELEASED, QR_STATUS_REQUESTED } from "../constants/dispatchConstants";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 import { groupedByRefNo } from "../utils/groupedByReq";
 
@@ -343,7 +343,7 @@ const DispatchQr = () => {
                   <label className="form-label fw-semibold">
                     Draft Invoice <span className="mandatorystart">*</span>
                   </label>
-                  <input type="file" className="form-control" accept=".pdf" ref={draftFileRef} />
+                  <input type="file" className="form-control" accept={DISPATCH_FILE_ACCEPT} ref={draftFileRef} />
                 </div>
 
                 <div className="col-12 mb-3">

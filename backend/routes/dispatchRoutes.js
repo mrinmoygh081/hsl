@@ -22,7 +22,15 @@ dispatchQrRoutes.post(
    JRI INTIMATION (To-Be 6.10) - mounted at /po/jri
 -------------------------------------------------------------- */
 const jriRoutes = express.Router();
-jriRoutes.post("/jriSubmit", verifyAccessToken, dynamicallyUpload.single("file"), jriController.submit);
+jriRoutes.post(
+  "/jriSubmit",
+  verifyAccessToken,
+  dynamicallyUpload.fields([
+    { name: "file", maxCount: 1 },
+    { name: "supporting_file", maxCount: 1 },
+  ]),
+  jriController.submit
+);
 jriRoutes.get("/list", verifyAccessToken, jriController.list);
 
 module.exports = { dispatchQrRoutes, jriRoutes };

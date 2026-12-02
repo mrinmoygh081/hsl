@@ -6,9 +6,9 @@ const Message = require("../utils/messages");
 // eslint-disable-next-line no-undef
 const SERVER_ENV = process.env.SERVER_ENV;
 // eslint-disable-next-line no-undef
-const MAIL_SEND_MAIL_ID = process.env.MAIL_SEND_MAIL_ID
+const MAIL_SEND_MAIL_ID = process.env.MAIL_SEND_MAIL_ID;
 // eslint-disable-next-line no-undef
-const OTP_MAX_VALIDITY = process.env.OTP_MAX_VALIDITY
+const OTP_MAX_VALIDITY = process.env.OTP_MAX_VALIDITY;
 
 // --- OTP HELPER FUNCTIONS ---
 const verifyOtpFromDb = async (client, userCode, otpInput) => {
@@ -40,7 +40,7 @@ const verifyOtpFromDb = async (client, userCode, otpInput) => {
     await poolQuery({
       client,
       query: "UPDATE registration_otp SET status = 'EXPIRED' WHERE id = $1",
-      values: [record.id]
+      values: [record.id],
     });
     return { valid: false, message: "OTP has expired." };
   }
@@ -49,7 +49,7 @@ const verifyOtpFromDb = async (client, userCode, otpInput) => {
   await poolQuery({
     client,
     query: "UPDATE registration_otp SET status = 'USED' WHERE id = $1",
-    values: [record.id]
+    values: [record.id],
   });
 
   return { valid: true };
@@ -57,7 +57,8 @@ const verifyOtpFromDb = async (client, userCode, otpInput) => {
 
 const fetchUserEmail = async (client, vendor_code, user_type) => {
   let email = null;
-  if (user_type === USER_TYPE_VENDOR) { // Replace with your constant USER_TYPE_VENDOR
+  if (user_type === USER_TYPE_VENDOR) {
+    // Replace with your constant USER_TYPE_VENDOR
     const vendorQ = `SELECT EMAIL FROM lfa1 WHERE LIFNR = $1`;
     const vRows = await poolQuery({ client, query: vendorQ, values: [vendor_code] });
     if (vRows.length) email = vRows[0].email;
@@ -86,7 +87,6 @@ const handleFailedAttempt = async (client, vendor_code) => {
       const insertQ = `INSERT INTO auth_login_attempts (vendor_code, attempt_count, last_attempt_at, is_locked) 
                        VALUES ($1, 1, NOW(), 0)`;
       await poolQuery({ client, query: insertQ, values: [vendor_code] });
-
     } else {
       // 3. Record exists: Increment count
       const currentCount = parseInt(rows[0].attempt_count);
@@ -115,10 +115,9 @@ const handleFailedAttempt = async (client, vendor_code) => {
 
     // Return true if the account is NOW locked, so the controller can send the right message
     return shouldLock;
-
   } catch (error) {
     console.error("Error in handleFailedAttempt:", error);
-    // Even if tracking fails, we generally don't want to stop the login flow error, 
+    // Even if tracking fails, we generally don't want to stop the login flow error,
     // but here we throw so the main try/catch handles it.
     throw error;
   }
@@ -127,11 +126,10 @@ const handleFailedAttempt = async (client, vendor_code) => {
 // ✅ Function to reset attempts after a SUCCESSFUL login
 const resetAttempts = async (client, vendor_code) => {
   try {
-    // We can either delete the row or reset count to 0. 
+    // We can either delete the row or reset count to 0.
     // Deleting is usually cleaner if you don't need historical logs of every login.
     const deleteQ = `DELETE FROM auth_login_attempts WHERE vendor_code = $1`;
     await poolQuery({ client, query: deleteQ, values: [vendor_code] });
-
   } catch (error) {
     console.error("Error in resetAttempts:", error);
   }
@@ -155,7 +153,7 @@ async function isAccountLocked(client, vendorCode) {
 
   const lockTime = new Date(checkAccountLock[0].lock_time).getTime();
   const now = new Date().getTime();
-  
+
   const THIRTY_MINUTES_MS = 30 * 60 * 1000;
   const lockExpiry = lockTime + THIRTY_MINUTES_MS;
 
@@ -169,9 +167,9 @@ const generateOtpCode = () => {
   return Math.floor(100000 + Math.random() * 900000).toString();
 };
 
-const saveOtpToDb = async (client, userCode, userType, otp, actionType = 'LOGIN') => {
+const saveOtpToDb = async (client, userCode, userType, otp, actionType = "LOGIN") => {
   const currentTime = Date.now();
-  const status = 'PENDING';
+  const status = "PENDING";
 
   const query = `
         INSERT INTO registration_otp 
@@ -182,7 +180,7 @@ const saveOtpToDb = async (client, userCode, userType, otp, actionType = 'LOGIN'
   await poolQuery({
     client,
     query,
-    values: [userType, userCode, otp, currentTime, status, actionType]
+    values: [userType, userCode, otp, currentTime, status, actionType],
   });
 };
 
@@ -197,25 +195,25 @@ const sendOtpEmail = async (email, otp) => {
   if (SERVER_ENV === LAN_SERVER) {
     // eslint-disable-next-line no-unused-vars
     const mail_response = await SENDMAIL(mailOptions);
-
   } else if (SERVER_ENV === NIC_SERVER) {
     // eslint-disable-next-line no-unused-vars
     const mail_response = await SENDMAILFROMNIC(MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
-
+  } else {
+    const mail_response = await SENDMAIL(mailOptions);
+    console.log("mail_response", mail_response);
   }
-
 };
 
 // ✅ THE NEW COMMON FUNCTION
-const processAndSendOtp = async (client, vendor_code, user_type, email, action_type = 'LOGIN') => {
+const processAndSendOtp = async (client, vendor_code, user_type, email, action_type = "LOGIN") => {
   // 1. Generate
   const otp = generateOtpCode();
-  console.log("masked-number -> ", "10"+otp);
+  console.log("masked-number -> ", "10" + otp);
 
   // 2. Save
   await saveOtpToDb(client, vendor_code, user_type, otp, action_type);
 
-  sendOtpEmail(email, otp).catch(error => {
+  sendOtpEmail(email, otp).catch((error) => {
     console.error(`[sendOtpEmail ERROR] Failed to send OTP to ${email}:`, error.message);
   });
 

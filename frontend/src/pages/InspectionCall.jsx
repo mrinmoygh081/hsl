@@ -12,7 +12,8 @@ import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
-import { INSP_DESIGN_ACTIONS, INSP_DESIGN_COMMENT } from "../constants/dispatchConstants";
+import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES, INSP_DESIGN_ACTIONS, INSP_DESIGN_COMMENT } from "../constants/dispatchConstants";
+import usePoIsDO from "../hooks/usePoIsDO";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 
 // Vendor uploads inspection documents; Design dept comments and gives dispatch clearance (To-Be 6.7)
@@ -31,7 +32,9 @@ const InspectionCall = () => {
   const { user, token } = useSelector((state) => state.auth);
   const isVendor = Number(user?.user_type) === USER_VENDOR;
   const isDesign = !isVendor && Number(user?.department_id) === DEPT_DESIGN;
-  const canAct = isVendor || isDesign;
+  // Vendor uploads; the PO's Dealing Officer replies (Design department can also respond)
+  const isDO = usePoIsDO(id);
+  const canAct = isVendor || isDesign || isDO;
   const actionOptions = isVendor ? VENDOR_ACTIONS : INSP_DESIGN_ACTIONS;
   const { clearance, reload: reloadClearance } = useDispatchClearance(id, token);
   const [formData, setFormData] = useState({
@@ -96,7 +99,7 @@ const InspectionCall = () => {
 
       if (isDesign) {
         formDataToSend.append("action_type", actionType || INSP_DESIGN_COMMENT);
-      } else {
+      } else if (isVendor) {
         formDataToSend.append("action_type", actionType);
         formDataToSend.append("from_date", fromDate);
         formDataToSend.append("to_date", toDate);
@@ -337,7 +340,7 @@ const InspectionCall = () => {
                       <label className="form-label d-flex align-items-center gap-2">
                         File Info
                         {isVendor && <span className="mandatorystart">*</span>}
-                        <FileUploadInfoIcon />
+                        <FileUploadInfoIcon allowedTypes={DISPATCH_FILE_TYPES} />
                       </label>
                       <input
                         type="file"
@@ -349,7 +352,7 @@ const InspectionCall = () => {
                           })
                         }
                         ref={inputFileRef}
-                        accept=".pdf"
+                        accept={DISPATCH_FILE_ACCEPT}
                       />
                     </div>
                   </div>

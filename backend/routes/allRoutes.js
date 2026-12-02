@@ -29,7 +29,6 @@ const { dispatchQrRoutes, jriRoutes } = require("./dispatchRoutes");
 const materialRoutes = require("./materialRouter");
 const { taskController } = require("../controllers/taskControllers");
 const { getMyNotifications } = require("../controllers/notificationController");
-const { testMail } = require("../controllers/testMail.controller");
 const { browsingLimiter } = require("../config/rateLimiter");
 
 // --------------------- START ROUTES ---------------------------------------------- //
@@ -45,9 +44,7 @@ router.get("/ping", async (req, res) => {
 
 // GENERAL GET API
 
-router.get("/getFilteredData",
-  verifyAccessToken,
-  getFilteredData);
+router.get("/getFilteredData", verifyAccessToken, getFilteredData);
 
 /**
  * PO APIS - - - START
@@ -58,11 +55,14 @@ router.use(poPrefix + "/drawing", drawingRoutes);
 router.use(poPrefix + "/wdc", wdcRoutes);
 router.use(poPrefix + "/ilms", ilmsRoutes);
 
-router.use("/nonPo", (req, res, next) => {
+router.use(
+  "/nonPo",
+  (req, res, next) => {
     //console.log("NON PO REQUEST:", req.method, req.originalUrl);
     next();
-}, nonPoRoutes);
-
+  },
+  nonPoRoutes,
+);
 
 router.use(poPrefix + "/dashboard", dashboardRoutes);
 router.use(poPrefix + "/download", downloadRoutes);
@@ -101,69 +101,35 @@ router.use(poPrefix + "/btn", btnRoutes);
  * PO GENERAL ROUTES
  -------------------------------------------------------------------------------*/
 
-router.get(poPrefix + "/poList",
-  browsingLimiter,
-  verifyAccessToken,
-  generalController.poList);
+router.get(poPrefix + "/poList", browsingLimiter, verifyAccessToken, generalController.poList);
 
-router.get(poPrefix + "/details",
-  browsingLimiter,
-  verifyAccessToken,
-  generalController.details);
+router.get(poPrefix + "/details", browsingLimiter, verifyAccessToken, generalController.details);
 
 /**-------------------------------------------------------------------------------
  * SHIPPING DETAILS
  -------------------------------------------------------------------------------*/
-router.post(poPrefix + "/shippingDocuments",
-  verifyAccessToken,
-  [dynamicallyUpload.single("file")],
-  shippingDocumentsController.shippingDocuments
-);
-router.get(
-  poPrefix + "/ListOfShippingDocuments",
-  verifyAccessToken,
-  shippingDocumentsController.List
-);
+router.post(poPrefix + "/shippingDocuments", verifyAccessToken, [dynamicallyUpload.single("file")], shippingDocumentsController.shippingDocuments);
+router.get(poPrefix + "/ListOfShippingDocuments", verifyAccessToken, shippingDocumentsController.List);
 
 /**-------------------------------------------------------------------------------
  * QAP ROUTES
  -------------------------------------------------------------------------------*/
 
-router.post(poPrefix + "/qap",
-  verifyAccessToken,
-  qapController.submitQAP);
-  
-router.get(poPrefix + "/qapList",
-  verifyAccessToken,
-  qapController.list
-);
+router.post(poPrefix + "/qap", verifyAccessToken, qapController.submitQAP);
+
+router.get(poPrefix + "/qapList", verifyAccessToken, qapController.list);
 
 // QAP SAVE getQapSave deleteQapSave
-router.post(poPrefix + "/insertQapSave",
-  verifyAccessToken,
-  dynamicallyUpload.single("file"),
-  qapController.insertQapSave
-);
+router.post(poPrefix + "/insertQapSave", verifyAccessToken, dynamicallyUpload.single("file"), qapController.insertQapSave);
 
-router.get(poPrefix + "/deleteQapSave",
-  verifyAccessToken,
-  qapController.deleteQapSave
-);
+router.get(poPrefix + "/deleteQapSave", verifyAccessToken, qapController.deleteQapSave);
 
-router.get(poPrefix + "/getQapSave",
-  verifyAccessToken,
-  qapController.getQapSave);
+router.get(poPrefix + "/getQapSave", verifyAccessToken, qapController.getQapSave);
 
 //internalDepartmentList
-router.get(poPrefix + "/internalDepartmentList",
-  verifyAccessToken,
-  qapController.internalDepartmentList
-);
+router.get(poPrefix + "/internalDepartmentList", verifyAccessToken, qapController.internalDepartmentList);
 
-router.get(poPrefix + "/internalDepartmentEmpList",
-  verifyAccessToken,
-  qapController.internalDepartmentEmpList
-);
+router.get(poPrefix + "/internalDepartmentEmpList", verifyAccessToken, qapController.internalDepartmentEmpList);
 
 /**-------------------------------------------------------------------------------
  * MY TASK
@@ -175,22 +141,9 @@ router.get(poPrefix + "/task", [verifyAccessToken], (req, res) => {
 /**-------------------------------------------------------------------------------
  * NOTIFICATION
  -------------------------------------------------------------------------------*/
-router.get(
-  poPrefix + "/notifications",
-  [verifyAccessToken],
-  (req, res) => {
-    getMyNotifications(req, res);
-  }
-);
-
-/**-------------------------------------------------------------------------------
- * TEST MAIL
- -------------------------------------------------------------------------------*/
-router.post(
-  "/test-mail",
-  verifyAccessToken,
-  testMail
-);
+router.get(poPrefix + "/notifications", [verifyAccessToken], (req, res) => {
+  getMyNotifications(req, res);
+});
 
 /**---------------------------------------------------------------------------------------
  * BG EXTENSION

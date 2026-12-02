@@ -194,6 +194,8 @@ const inspectionReleaseNotePayload = (payload) => {
     file_path: payload.filePath ? payload.filePath : null,
     action_type: payload.action_type ? payload.action_type : null,
     remarks: payload.remarks ? payload.remarks : null,
+    action_from: payload.action_from || null,
+    action_to: payload.action_to || null, // Design Officer selected by the vendor
     updated_by: payload.updated_by,
     vendor_code: payload.vendor_code ? payload.vendor_code : null,
     created_at: payload.created_at,
