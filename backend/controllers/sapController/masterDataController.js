@@ -81,47 +81,57 @@ const lfa1 = async (req, res) => {
     let payload = [];
     if (req.body && Array.isArray(req.body)) {
       payload = req.body;
-    } else if (payload && typeof req.body === "object") {
+    } else if (req.body && typeof req.body === "object") {
       payload.push(req.body);
     }
 
-    if (!payload || !Array.isArray(payload)) {
+    if (!Array.isArray(payload) || payload.length === 0) {
       return responseSend(res, "F", 400, Message.INVALID_PAYLOAD, null, null);
     }
 
     try {
-      const payloadObj = await lfa1Payload(payload);
-      const multipleUserInsertQ = await generateQueryForMultipleData(
-        payloadObj,
-        VENDOR_MASTER_LFA1,
-        ["LIFNR"],
-      );
+      const lfa1SourcePayload = payload.filter((item) => item?.BU_GROUP === "ZVEN");
+      const pa0002SourcePayload = payload.filter((item) => item?.BU_GROUP !== "ZVEN");
 
-      // Also write all normalized vendor fields to pa0002 for non-ZVEN groups.
-      // NAME is stored in pa0002.CNAME, and PERNR is sourced from LIFNR.
-      const pa0002Payload = payloadObj.flatMap((vendor, index) => {
-        if (vendor.BU_GROUP === "ZVEN") return [];
+      let lfa1InsertQ = null;
+      if (lfa1SourcePayload.length) {
+        const lfa1InsertPayload = await lfa1Payload(lfa1SourcePayload);
+        lfa1InsertQ = await generateQueryForMultipleData(
+          lfa1InsertPayload,
+          VENDOR_MASTER_LFA1,
+          ["LIFNR"],
+        );
+      }
 
-        const source = payload[index] || {};
-        const { NAME, ...vendorFields } = vendor;
-        return [{
-          ...vendorFields,
-          PERNR: vendor.LIFNR ?? null,
-          CNAME: source.CNAME ?? NAME ?? null,
-          EMAIL: vendor.EMAIL ?? null,
-          PHONE: vendor.PHONE ?? null,
-          PERSG: source.PERSG ?? null,
-          // pa0002.sync_id is UUID typed, so do not use the vendor number here.
-          SYNC_ID: source.SYNC_ID ?? source.sync_id ?? randomUUID(),
-          SYNC_UPDATED_AT:
-            source.SYNC_UPDATED_AT ?? source.sync_updated_at ?? new Date().toISOString(),
-          DEPARTMENT: source.DEPARTMENT ?? source.department ?? null,
-          INTERNAL_ROLE_ID: source.INTERNAL_ROLE_ID ?? source.internal_role_id ?? null,
-        }];
-      });
+      // Non-ZVEN vendors go to pa0002 only. NAME is stored as CNAME,
+      // and PERNR is sourced from LIFNR.
+      let pa0002Payload = [];
+      let pa0002InsertQ = null;
+      if (pa0002SourcePayload.length) {
+        const normalizedVendors = await lfa1Payload(pa0002SourcePayload);
+        pa0002Payload = normalizedVendors.map((vendor, index) => {
+          const source = pa0002SourcePayload[index] || {};
+          const { NAME, ...vendorFields } = vendor;
+          return {
+            ...vendorFields,
+            PERNR: vendor.LIFNR ?? null,
+            CNAME: source.CNAME ?? NAME ?? null,
+            EMAIL: vendor.EMAIL ?? null,
+            PHONE: vendor.PHONE ?? null,
+            PERSG: source.PERSG ?? null,
+            // pa0002.sync_id is UUID typed, so do not use the vendor number here.
+            SYNC_ID: source.SYNC_ID ?? source.sync_id ?? randomUUID(),
+            SYNC_UPDATED_AT:
+              source.SYNC_UPDATED_AT ?? source.sync_updated_at ?? new Date().toISOString(),
+            DEPARTMENT: source.DEPARTMENT ?? source.department ?? null,
+            INTERNAL_ROLE_ID: source.INTERNAL_ROLE_ID ?? source.internal_role_id ?? null,
+          };
+        });
+      }
 
       const client = await poolClient();
-      let response;
+      let lfa1Response = { rows: [] };
+      let pa0002Response = { rows: [] };
       let transactionStarted = false;
       try {
         // Resolve each pa0002 department using the vendor LIFNR mapped to PERNR.
@@ -155,21 +165,29 @@ const lfa1 = async (req, res) => {
           pa0002User.DEPARTMENT = department;
         }
 
-        await client.query("BEGIN");
-        transactionStarted = true;
-        response = await client.query(multipleUserInsertQ.q, multipleUserInsertQ.val);
-
+        // Build the SQL after setting DEPARTMENT so its value is included in the parameters.
         if (pa0002Payload.length) {
-          const pa0002InsertQ = await generateQueryForMultipleData(
+          pa0002InsertQ = await generateQueryForMultipleData(
             pa0002Payload,
             EMPLAYEE_MASTER_PA0002,
             ["PERNR"],
           );
-          await client.query(pa0002InsertQ.q, pa0002InsertQ.val);
         }
 
-        await client.query("COMMIT");
-        transactionStarted = false;
+        if (lfa1InsertQ || pa0002InsertQ) {
+          await client.query("BEGIN");
+          transactionStarted = true;
+
+          if (lfa1InsertQ) {
+            lfa1Response = await client.query(lfa1InsertQ.q, lfa1InsertQ.val);
+          }
+          if (pa0002InsertQ) {
+            pa0002Response = await client.query(pa0002InsertQ.q, pa0002InsertQ.val);
+          }
+
+          await client.query("COMMIT");
+          transactionStarted = false;
+        }
       } catch (error) {
         if (transactionStarted) {
           await client.query("ROLLBACK");
@@ -183,7 +201,10 @@ const lfa1 = async (req, res) => {
         "S",
         200,
         Message.DATA_SEND_SUCCESSFULL,
-        response.rows,
+        {
+          lfa1: lfa1Response.rows,
+          pa0002: pa0002Response.rows,
+        },
         null,
       );
     } catch (error) {
