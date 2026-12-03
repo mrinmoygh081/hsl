@@ -337,6 +337,7 @@ const setPassword = async (req, res) => {
   let client;
   try {
     const { ...obj } = req.body;
+
     if (!obj.password || !obj.user_code || !obj.otp || !obj.status) {
       return resSend(res, false, 200, Message.INVALID_PAYLOAD, null, null);
     }
@@ -352,7 +353,7 @@ const setPassword = async (req, res) => {
                 LEFT JOIN
                 depertment_master AS t2
                 ON
-                    t1.functional_area = t2.id WHERE t1.user_code = $1 AND t1.status = $2 AND t1.otp = $3`;
+                  t1.functional_area = t2.id WHERE t1.user_code = $1 AND t1.status = $2 AND t1.otp = $3`;
 
     const otpVefifyQueryRes = await poolQuery({
       client,
@@ -363,15 +364,20 @@ const setPassword = async (req, res) => {
     if (otpVefifyQueryRes && otpVefifyQueryRes.length == 0) {
       return resSend(res, false, 200, `OTP is incorrect!`, null, null);
     }
-    const tableName = otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ? VENDOR_MASTER_LFA1 : EMPLAYEE_MASTER_PA0002;
-    const fieldName = otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ? "lifnr" : "pernr";
+    const tableName =
+      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT
+        ? VENDOR_MASTER_LFA1
+        : EMPLAYEE_MASTER_PA0002;
+    const fieldName =
+      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT
+        ? "lifnr"
+        : "pernr";
     const checkValidUserQuery = `SELECT * FROM ${tableName} where ${fieldName} = $1`;
     const validUser = await poolQuery({
       client,
       query: checkValidUserQuery,
       values: [obj.user_code],
     });
-
     if (validUser.length == 0) {
       return resSend(res, false, 200, Message.USER_NOT_APPROVED, null, null);
     }
@@ -390,7 +396,10 @@ const setPassword = async (req, res) => {
     let decreptedPasseword = decryptData(obj.password);
     const encrytedPassword = bcrypt.hashSync(decreptedPasseword, salt);
     const regData = {
-      user_type: otpVefifyQueryRes[0].user_type == USER_TYPE_VENDOR_TEXT ? USER_TYPE_VENDOR : 2,
+      user_type:
+        otpVefifyQueryRes[0].user_type == USER_TYPE_VENDOR_TEXT
+          ? USER_TYPE_VENDOR
+          : 2,
       department_id: otpVefifyQueryRes[0].functional_area,
       internal_role_id: otpVefifyQueryRes[0].role,
       username: username,
@@ -401,7 +410,11 @@ const setPassword = async (req, res) => {
     };
 
     let resMsg;
-    if (otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT || otpVefifyQueryRes[0].role == 2 || obj.status === "UPDATE") {
+    if (
+      otpVefifyQueryRes[0].user_type === USER_TYPE_VENDOR_TEXT ||
+      // otpVefifyQueryRes[0].role == 2 ||
+      obj.status === "UPDATE"
+    ) {
       regData.is_active = 1;
       resMsg = "You are authorised! Please login to get access.";
     } else {
@@ -414,11 +427,31 @@ const setPassword = async (req, res) => {
     // Insert new user record in auth table.
     const { q, val } = generateQuery(INSERT, AUTH, regData);
     await poolQuery({ client, query: q, values: val });
+    /*
+    Update internal_role_id in PA0002 for HSL employees
+    */
+    if (otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT) {
+      const updateRoleQuery = `
+    UPDATE ${EMPLAYEE_MASTER_PA0002}
+    SET internal_role_id = $1
+    WHERE pernr = $2
+  `;
+      await poolQuery({
+        client,
+        query: updateRoleQuery,
+        values: [regData.internal_role_id, obj.user_code],
+      });
+    }
 
-    if (otpVefifyQueryRes[0].user_type == USER_TYPE_HSL_TEXT && otpVefifyQueryRes[0].role === ASSIGNER) {
+    if (
+      otpVefifyQueryRes[0].user_type == USER_TYPE_HSL_TEXT &&
+      otpVefifyQueryRes[0].role === ASSIGNER
+    ) {
       // SEND MAIL TO NODAL OFFICERS //
 
-      let emails = localData.registrationApprovedAuthority.map((user) => user.email).join(",");
+      let emails = localData.registrationApprovedAuthority
+        .map((user) => user.email)
+        .join(",");
 
       if (emails != "") {
         let mailOptions = {
@@ -433,7 +466,12 @@ const setPassword = async (req, res) => {
         if (process.env.SERVER_ENV == LAN_SERVER) {
           await SENDMAIL(mailOptions);
         } else if (process.env.SERVER_ENV == NIC_SERVER) {
-          const mail_response = await SENDMAILFROMNIC(process.env.MAIL_SEND_MAIL_ID, mailOptions.to, mailOptions.subject, mailOptions.html);
+          const mail_response = await SENDMAILFROMNIC(
+            process.env.MAIL_SEND_MAIL_ID,
+            mailOptions.to,
+            mailOptions.subject,
+            mailOptions.html,
+          );
           console.log("mail_response", mailOptions.to, mail_response);
         } else {
           await SENDMAIL(mailOptions);
@@ -443,11 +481,16 @@ const setPassword = async (req, res) => {
       }
     }
 
-    if (otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT && otpVefifyQueryRes[0].role === STAFF) {
+    if (
+      otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT &&
+      otpVefifyQueryRes[0].role === STAFF
+    ) {
       const empDLQ = {
         dept_id: otpVefifyQueryRes[0].functional_area,
         internal_role_id: otpVefifyQueryRes[0].role,
-        sub_dept_id: otpVefifyQueryRes[0].sub_dept_id ? otpVefifyQueryRes[0].sub_dept_id : 0,
+        sub_dept_id: otpVefifyQueryRes[0].sub_dept_id
+          ? otpVefifyQueryRes[0].sub_dept_id
+          : 0,
         emp_id: obj.user_code,
       };
       // delete existing record on same user code
