@@ -74,6 +74,7 @@ const TaskList = lazy(() => import("./pages/dashboard/TaskList"));
 
 const SyncComponent = lazy(() => import("./pages/SyncComponent"));
 const Authorisation = lazy(() => import("./pages/settings/Authorisation"));
+const UserStatus = lazy(() => import("./pages/settings/UserStatus"));
 const ForgatePassword = lazy(() => import("./pages/ForgatePassword"));
 const NonPoBills = lazy(() => import("./pages/NonPoBills"));
 const GstUpload = lazy(() => import("./pages/GstUpload"));
@@ -137,6 +138,7 @@ function Layout() {
           <Route path="/" element={<Navigate to="/dashboard/task-list" replace />} />
           <Route path="/po" element={<POs />} />
           <Route path="/non-po" element={<NonPoBills />} />
+          <Route path="/user-status" element={<UserStatus />} />
           <Route path="/gst-upload" element={<GstUpload />} />
           <Route path="/notifications" element={<MissedMilestones />} />
           <Route path="/missed-milestones" element={<MissedMilestones />} />
