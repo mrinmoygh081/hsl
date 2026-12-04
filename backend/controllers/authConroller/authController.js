@@ -734,6 +734,7 @@ const getEmpList = async (req, res) => {
         t1.vendor_code as user_code,
         t1.is_active,
         t2.name AS depertment_name,
+        t3.id AS internal_role_id,
         t3.name AS internal_role,
         t4.email,
         t4.cname AS name
