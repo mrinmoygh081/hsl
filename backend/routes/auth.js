@@ -19,7 +19,26 @@ router.post("/setPassword", verifyOtpLimiter, authController.setPassword);
 router.post("/updatePassword", updatePasswordLimiter, verifyAccessToken, authController.updatePassword);
 
 router.get("/department-master-list", browsingLimiter, authController.getDepartmetList);
-router.get("/getListPendingEmp", browsingLimiter, verifyAccessToken, authController.getListPendingEmp);
+
+router.get(
+  "/getEmpList",
+  browsingLimiter,
+  verifyAccessToken,
+  authController.getEmpList,
+);
+router.post(
+  "/updateEmpStatus",
+  browsingLimiter,
+  verifyAccessToken,
+  authController.updateEmpStatus,
+);
+
+router.get(
+  "/getListPendingEmp",
+  browsingLimiter,
+  verifyAccessToken,
+  authController.getListPendingEmp,
+);
 router.post("/acceptedPendingEmp", actionLimiter, verifyAccessToken, authController.acceptedPendingEmp);
 
 router.post("/logout", authController.logout);
