@@ -647,6 +647,188 @@ const getDepartmetList = async (req, res) => {
   }
 };
 
+
+const getEmpList = async (req, res) => {
+  try {
+    const tokenData = { ...req.tokenData };
+
+    // Authorization check -- Only IT deptt Nodal and SadaSiva Sir can see and take action
+    if (
+      tokenData.department_id !== 1 &&
+      tokenData.internal_role_id != ASSIGNER
+    ) {
+      return resSend(
+        res,
+        false,
+        200,
+        Message.YOU_ARE_UN_AUTHORIZED,
+        null,
+        null,
+      );
+    }
+
+    // Get filters from query params
+    const { search, emp_code, department_id, internal_role_id, is_active } =
+      req.query;
+
+    let conditions = [];
+    let values = [];
+    let paramIndex = 1;
+
+    // Search employee by name or employee code
+    if (search) {
+      conditions.push(`
+        (
+          t4.cname ILIKE $${paramIndex}
+          OR t1.vendor_code::text ILIKE $${paramIndex}
+        )
+      `);
+      values.push(`%${search.trim()}%`);
+      paramIndex++;
+    }
+
+    // Search by employee code
+    if (emp_code) {
+      conditions.push(`t1.vendor_code::text ILIKE $${paramIndex}`);
+      values.push(`%${emp_code.trim()}%`);
+      paramIndex++;
+    }
+
+    // Filter by department
+    if (department_id) {
+      conditions.push(`t1.department_id = $${paramIndex}`);
+      values.push(department_id);
+      paramIndex++;
+    }
+
+    // Filter by internal role
+    if (internal_role_id) {
+      conditions.push(`t1.internal_role_id = $${paramIndex}`);
+      values.push(internal_role_id);
+      paramIndex++;
+    }
+
+    // Filter by active status
+    if (is_active !== undefined && is_active !== "") {
+      conditions.push(`t1.is_active = $${paramIndex}`);
+      values.push(is_active);
+      paramIndex++;
+    }
+
+    // Filter by user type
+    conditions.push(`t1.user_type = $${paramIndex}`);
+    values.push(2);
+    paramIndex++;
+
+    // Final WHERE condition
+    const whereCondition = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    const vefifyQuery = `
+      SELECT 
+        t1.vendor_code as user_code,
+        t1.is_active,
+        t2.name AS depertment_name,
+        t3.name AS internal_role,
+        t4.email,
+        t4.cname AS name
+      FROM auth AS t1
+      LEFT JOIN depertment_master AS t2 
+        ON t1.department_id = t2.id  
+      LEFT JOIN internal_role_master AS t3 
+        ON t1.internal_role_id = t3.id
+      LEFT JOIN pa0002 AS t4 
+        ON t1.vendor_code = t4.pernr::character varying
+      ${whereCondition}
+      ORDER BY t4.cname ASC
+    `;
+
+    const otpVefifyQueryRes = await getQuery({
+      query: vefifyQuery,
+      values,
+    });
+
+    console.log(99, otpVefifyQueryRes);
+    const count = otpVefifyQueryRes.length;
+
+    return resSend(
+      res,
+      true,
+      200,
+      "User data fetched successfully.",
+      otpVefifyQueryRes,
+      null,
+      count,
+    );
+  } catch (error) {
+    console.error("[error] list of pending employee", error);
+
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  }
+};
+
+const updateEmpStatus = async (req, res) => {
+  let client;
+  try {
+    client = await poolClient();
+    const tokenData = { ...req.tokenData };
+    const employees = req.body;
+
+    if (
+      !Array.isArray(employees) ||
+      employees.length === 0 ||
+      !employees.every(
+        (emp) =>
+          emp.user_code &&
+          typeof emp.status === "number" &&
+          (emp.status === 0 || emp.status === 1),
+      )
+    ) {
+      return resSend(res, false, 200, Message.INVALID_PAYLOAD, null, null);
+    }
+
+    // Authorization check -- Only IT deptt Nodal and SadaSiva Sir can see and take action
+    if (
+      tokenData.department_id !== 1 &&
+      tokenData.internal_role_id != ASSIGNER
+    ) {
+      return resSend(
+        res,
+        false,
+        200,
+        Message.YOU_ARE_UN_AUTHORIZED,
+        null,
+        null,
+      );
+    }
+
+    const checkDeptQ = `SELECT department_id FROM ${AUTH} WHERE vendor_code = $1`;
+    await poolQuery({
+      client,
+      query: checkDeptQ,
+      values: [req.body.user_code],
+    });
+
+    const updateQuery = `Update ${AUTH} set is_active = $1 WHERE vendor_code = $2`;
+
+    for (const emp of employees) {
+      await poolQuery({
+        client,
+        query: updateQuery,
+        values: [emp.status, emp.user_code],
+      });
+    }
+
+    resSend(res, true, 200, `user approved.`, null, null);
+  } catch (error) {
+    console.error("[error] acceptedPendingEmp", error);
+    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
 /**---------------------------------------------------------------------------------
                           LOGIN API START
  ------------------------------------------------------------------------------------*/
@@ -665,7 +847,10 @@ const login = async (req, res) => {
     // ✅ UPDATE 1: Captcha Verification (Session based)
     // Check if session has captcha (it might have expired) and if it matches
 
-    if (!req.session.captcha || req.session.captcha !== captchaValue?.toLowerCase()) {
+    if (
+      !req.session.captcha ||
+      req.session.captcha !== captchaValue?.toLowerCase()
+    ) {
       return resSend(res, false, 200, Message.INVALID_CAPTCHA);
     }
 
@@ -676,7 +861,8 @@ const login = async (req, res) => {
 
     // Check Lock Status
     const isAccLocked = await isAccountLocked(client, vendor_code);
-    if (isAccLocked) return resSend(res, false, 200, Message.TOO_MANY_ATTEMPTS_ACCOUNT_LOCKED);
+    if (isAccLocked)
+      return resSend(res, false, 200, Message.TOO_MANY_ATTEMPTS_ACCOUNT_LOCKED);
 
     // Verify User Credentials
     const login_Q = `SELECT vendor_code, user_type, password, is_active FROM auth WHERE vendor_code = $1`;
@@ -686,10 +872,12 @@ const login = async (req, res) => {
       values: [vendor_code],
     });
 
-    if (!users.length) return resSend(res, false, 200, Message.REGISTRATION_MSG);
+    if (!users.length)
+      return resSend(res, false, 200, Message.REGISTRATION_MSG);
     let user = users[0];
 
-    if (user.is_active !== 1) return resSend(res, false, 200, Message.USER_NOT_APPROVED);
+    if (user.is_active !== 1)
+      return resSend(res, false, 200, Message.USER_NOT_APPROVED);
 
     // Password Check
     let decreptedPasseword = decryptData(password);
@@ -697,7 +885,10 @@ const login = async (req, res) => {
     console.log("Decrypted Password:", decreptedPasseword);
     console.log("Password Hash:", user.password.substring(0, 7));
 
-    const match = await bcrypt.compare(decreptedPasseword.toString(), user.password);
+    const match = await bcrypt.compare(
+      decreptedPasseword.toString(),
+      user.password,
+    );
     if (!match) {
       // faild count record save . . . . .
       await handleFailedAttempt(client, vendor_code);
@@ -711,7 +902,13 @@ const login = async (req, res) => {
     if (!email) return resSend(res, false, 200, "Email not found.");
 
     // 2. Use Common Function (Generate, Save, Send)
-    const otp = await processAndSendOtp(client, vendor_code, user.user_type, email, "LOGIN");
+    const otp = await processAndSendOtp(
+      client,
+      vendor_code,
+      user.user_type,
+      email,
+      "LOGIN",
+    );
 
     // ✅ UPDATE 2: Store User in Temporary Session
     // This allows verify-otp to know WHO is logging in without trusting the client
@@ -723,11 +920,17 @@ const login = async (req, res) => {
 
     console.log(`OTP:${otp}`);
     // 3. Response
-    resSend(res, true, 200, `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`, {
-      vendor_code,
-      user_type: user.user_type,
-      next_step: "otp_verification",
-    });
+    resSend(
+      res,
+      true,
+      200,
+      `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`,
+      {
+        vendor_code,
+        user_type: user.user_type,
+        next_step: "otp_verification",
+      },
+    );
   } catch (err) {
     console.error("Login error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
@@ -744,8 +947,16 @@ const verifyLoginOtp = async (req, res) => {
 
     // ✅ CHANGE 2: Check Session Security
     // Ensure the user actually passed Step 1 (Password Check)
-    if (!req.session.login_otp || req.session.login_otp.stage !== SESSION_STAGE_AWAITING_OTP) {
-      return resSend(res, false, 401, "Session expired or invalid flow. Please login again.");
+    if (
+      !req.session.login_otp ||
+      req.session.login_otp.stage !== SESSION_STAGE_AWAITING_OTP
+    ) {
+      return resSend(
+        res,
+        false,
+        401,
+        "Session expired or invalid flow. Please login again.",
+      );
     }
 
     // ✅ CHANGE 3: Get Vendor Code from Server Memory (Safe)
@@ -807,7 +1018,14 @@ const verifyLoginOtp = async (req, res) => {
     req.session.destroy();
 
     // --- 6. Final Response ---
-    resSend(res, true, 200, Message.USER_AUTHENTICATION_SUCCESS, { user }, { accessToken, refreshToken });
+    resSend(
+      res,
+      true,
+      200,
+      Message.USER_AUTHENTICATION_SUCCESS,
+      { user },
+      { accessToken, refreshToken },
+    );
   } catch (err) {
     console.error("Verify OTP error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);
@@ -871,7 +1089,11 @@ const sendOtp2 = async (req, res) => {
     // 1. Check if User Exists & Fetch Email
     // We reuse the logic to find user details
     const userQ = `SELECT vendor_code, user_type FROM auth WHERE vendor_code = $1`;
-    const userRows = await poolQuery({ client, query: userQ, values: [vendor_code] });
+    const userRows = await poolQuery({
+      client,
+      query: userQ,
+      values: [vendor_code],
+    });
 
     if (!userRows.length) {
       return resSend(res, false, 200, Message.INVALID_CREDINTIAL);
@@ -886,9 +1108,18 @@ const sendOtp2 = async (req, res) => {
     }
 
     // 3. CALL THE COMMON FUNCTION
-    await processAndSendOtp(client, vendor_code, user.user_type, email, validAction);
+    await processAndSendOtp(
+      client,
+      vendor_code,
+      user.user_type,
+      email,
+      validAction,
+    );
 
-    resSend(res, true, 200, "OTP sent successfully", { vendor_code, action_type: validAction });
+    resSend(res, true, 200, "OTP sent successfully", {
+      vendor_code,
+      action_type: validAction,
+    });
   } catch (err) {
     console.error("Send OTP Error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG);
@@ -902,24 +1133,35 @@ const refreshToken = async (req, res) => {
   try {
     const { refreshToken } = req.body;
 
-    if (!refreshToken) return resSend(res, false, 401, "Refresh Token is required");
+    if (!refreshToken)
+      return resSend(res, false, 401, "Refresh Token is required");
 
     // 1. Verify Signature
     const decodedUser = verifiedRefreshTokenData(refreshToken);
 
-    if (!decodedUser) return resSend(res, false, 403, "Refresh Token Expired or Invalid");
+    if (!decodedUser)
+      return resSend(res, false, 403, "Refresh Token Expired or Invalid");
 
     client = await poolClient();
 
     // 2. Check DB: Does this refresh token exist?
     const sessionQuery = `SELECT * FROM user_sessions WHERE refresh_token = $1`;
-    const sessionRows = await poolQuery({ client, query: sessionQuery, values: [refreshToken] });
+    const sessionRows = await poolQuery({
+      client,
+      query: sessionQuery,
+      values: [refreshToken],
+    });
 
     if (!sessionRows.length) {
       // SECURITY ALERT: If a token is valid (signature wise) but not in DB,
       // it means it was already used/rotated. This might be a reuse attack!
       // Optional: You could delete ALL sessions for this user here to force re-login.
-      return resSend(res, false, 403, "Token already used. Please Login Again.");
+      return resSend(
+        res,
+        false,
+        403,
+        "Token already used. Please Login Again.",
+      );
     }
 
     // 3. Generate NEW Tokens (Both Access & Refresh)
@@ -937,7 +1179,11 @@ const refreshToken = async (req, res) => {
     // 4. Update DB: Replace OLD Refresh Token with NEW Refresh Token
     // We update the record where the old token matched
     const updateQuery = `UPDATE user_sessions SET refresh_token = $1, created_at = NOW() WHERE refresh_token = $2`;
-    await poolQuery({ client, query: updateQuery, values: [newRefreshToken, refreshToken] });
+    await poolQuery({
+      client,
+      query: updateQuery,
+      values: [newRefreshToken, refreshToken],
+    });
 
     // 5. Send BOTH tokens back
     resSend(res, true, 200, "Token Rotated Successfully", null, {
@@ -1018,5 +1264,6 @@ module.exports = {
   sendOtp2,
   verifyLoginOtp,
   logout,
-  // getUserList,
+  getEmpList,
+  updateEmpStatus,
 };
