@@ -18,9 +18,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  height: 72px;
-  gap: 12px;
+  padding: 6px 14px;
+  min-height: 68px;
+  height: auto;
+  gap: 10px;
   overflow: visible;
   box-sizing: border-box;
   width: 100%;
@@ -64,10 +65,11 @@
 .mh-nav {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   flex: 1 1 auto;
   overflow: visible;
-  gap: 3px;
-  padding: 0 4px;
+  gap: 3px 4px;
+  padding: 2px 4px;
   min-width: 0;
 }
 
@@ -75,10 +77,10 @@
 .mh-nav-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 4px;
+  padding: 5px 7px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #4a5568;
   text-decoration: none !important;
@@ -156,6 +158,9 @@
 .mh-nav-item--gst .mh-nav-icon {
   color: #107c41;
 }
+.mh-nav-item--users .mh-nav-icon {
+  color: #2b6cb0;
+}
 .mh-notification-badge {
   position: absolute;
   top: -7px;
@@ -216,6 +221,10 @@
   background: #f0fdf4;
   color: #107c41;
 }
+.mh-nav-item--users:hover {
+  background: #ebf8ff;
+  color: #2b6cb0;
+}
 
 /* ---- Setting Dropdown ---- */
 .mh-dropdown {
@@ -249,7 +258,8 @@
   display: none;
   position: absolute;
   top: calc(100% + 2px);
-  right: 0;
+  left: 0;
+  right: auto;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
@@ -348,10 +358,7 @@
   font-weight: 800;
   color: #1a365d;
   white-space: nowrap;
-  line-height: 1.2;
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .mh-user-name {
@@ -474,7 +481,7 @@
 /* ---- Responsive ---- */
 @media (max-width: 1450px) {
   .mh-inner {
-    padding: 0 12px;
+    padding: 6px 12px;
     gap: 8px;
   }
   .mh-brand {
@@ -486,15 +493,15 @@
   }
   .mh-title {
     font-size: 14px;
-    max-width: 140px;
+    max-width: 150px;
   }
   .mh-nav {
-    gap: 2px;
-    padding: 0 4px;
+    gap: 3px 4px;
+    padding: 2px 4px;
   }
   .mh-nav-item {
     padding: 5px 6px;
-    font-size: 11.5px;
+    font-size: 11.2px;
     gap: 4px;
   }
   .mh-nav-icon {
@@ -505,8 +512,7 @@
     gap: 8px;
   }
   .mh-user-code {
-    font-size: 12px;
-    max-width: 140px;
+    font-size: 12.5px;
   }
   .mh-logout-btn {
     padding: 5px 10px;
@@ -516,7 +522,7 @@
 
 @media (max-width: 1260px) {
   .mh-inner {
-    padding: 0 8px;
+    padding: 6px 10px;
     gap: 6px;
   }
   .mh-brand {
@@ -528,11 +534,11 @@
   }
   .mh-title {
     font-size: 13px;
-    max-width: 120px;
+    max-width: 130px;
   }
   .mh-nav-item {
-    padding: 5px 5px;
-    font-size: 10.8px;
+    padding: 4px 6px;
+    font-size: 11px;
     gap: 3px;
     letter-spacing: 0;
   }
@@ -544,8 +550,7 @@
     gap: 6px;
   }
   .mh-user-code {
-    font-size: 11.5px;
-    max-width: 120px;
+    font-size: 12px;
   }
   .mh-logout-btn {
     padding: 5px 8px;
@@ -554,7 +559,7 @@
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .mh-nav-item span,
   .mh-chevron {
     display: none;
@@ -569,20 +574,23 @@
     font-size: 13px;
     max-width: 110px;
   }
-  .mh-user-code {
-    max-width: 110px;
-  }
 }
 
 @media (max-width: 768px) {
   .mh-inner {
-    height: 60px;
-    padding: 0 8px;
+    min-height: 60px;
+    height: auto;
+    padding: 4px 8px;
     gap: 4px;
   }
   .mh-user-name,
   .mh-user-label {
     display: none;
+  }
+  .mh-user-code {
+    white-space: normal;
+    text-align: right;
+    max-width: 160px;
   }
   .mh-logo {
     height: 40px;

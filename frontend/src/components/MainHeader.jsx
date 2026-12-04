@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { reConfirm } from "../utils/reConfirm";
 import { logoutHandler } from "../redux/slices/loginSlice";
 import { poRemoveHandler } from "../redux/slices/poSlice";
-import { DEPT_DESIGN, DEPT_FI, DEPT_IT, DEPT_QAP, USER_HSL_CONTRACT, USER_HSL_HR, USER_HSL_PURCHASE, USER_VENDOR } from "../constants/userConstants";
+import { ASSIGNER, DEPT_DESIGN, DEPT_FI, DEPT_IT, DEPT_QAP, USER_HSL_CONTRACT, USER_HSL_HR, USER_HSL_PURCHASE, USER_VENDOR } from "../constants/userConstants";
 import { toast } from "react-toastify";
 import { apiCallBack } from "../utils/fetchAPIs";
 import {
@@ -29,6 +29,7 @@ import {
   FaFileInvoice,
   FaFileExcel,
   FaBell,
+  FaUsersCog,
 } from "react-icons/fa";
 import { MdDashboard } from "react-icons/md";
 import { checkPasswordStrength, validatePassword } from "../utils/registrationUtils";
@@ -264,6 +265,11 @@ const MainHeader = ({ title }) => {
     user?.vendor_code === "199609";
   // GST Upload strictly visible only to Finance department users (department_id === 15)
   const showFinance = Number(user?.user_type) !== USER_VENDOR && Number(user?.department_id) === DEPT_FI;
+  // User Active/Inactive strictly visible only to IT Dept Nodal (department_id === 1 && internal_role_id === 1) or K375 (Sadasiva Sir)
+  const showUserStatus =
+    Number(user?.user_type) !== USER_VENDOR &&
+    ((Number(user?.department_id) === DEPT_IT && Number(user?.internal_role_id) === ASSIGNER) ||
+      String(user?.vendor_code || "").trim() === "K375");
 
   return (
     <>
@@ -395,6 +401,14 @@ const MainHeader = ({ title }) => {
               <FaFileInvoice className="mh-nav-icon" />
               <span>NON PO</span>
             </Link>
+
+            {/* USER STATUS (Visible only to IT Nodal & K375) */}
+            {showUserStatus && (
+              <Link to="/user-status" className="mh-nav-item mh-nav-item--users" title="User Active / Inactive">
+                <FaUsersCog className="mh-nav-icon" />
+                <span>USER STATUS</span>
+              </Link>
+            )}
 
             {/* NOTIFICATION (Bell Icon) */}
             <Link
