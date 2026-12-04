@@ -653,9 +653,13 @@ const getEmpList = async (req, res) => {
     const tokenData = { ...req.tokenData };
 
     // Authorization check -- Only IT deptt Nodal and SadaSiva Sir can see and take action
+
     if (
-      tokenData.department_id !== 1 &&
-      tokenData.internal_role_id != ASSIGNER
+      !(
+        (tokenData.department_id == 1 &&
+          tokenData.internal_role_id == ASSIGNER) ||
+        tokenData.vendor_code == "K375" // SADASIVA sir
+      )
     ) {
       return resSend(
         res,
@@ -790,8 +794,11 @@ const updateEmpStatus = async (req, res) => {
 
     // Authorization check -- Only IT deptt Nodal and SadaSiva Sir can see and take action
     if (
-      tokenData.department_id !== 1 &&
-      tokenData.internal_role_id != ASSIGNER
+      !(
+        (tokenData.department_id == 1 &&
+          tokenData.internal_role_id == ASSIGNER) ||
+        tokenData.vendor_code == "K375"
+      )
     ) {
       return resSend(
         res,
