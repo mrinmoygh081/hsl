@@ -27,7 +27,6 @@ const FINANCE_PROCESS_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED"];
 
 const Checklist = () => {
   const { id } = useParams();
-  const { isDO } = useSelector((state) => state.selectedPO);
   const { user, token } = useSelector((state) => state.auth);
   const [data, setData] = useState(null);
   const [groupedBG, setGroupedBG] = useState([]);
@@ -171,6 +170,33 @@ const Checklist = () => {
       }
     } catch (error) {
       console.error("Error creating invoice number:", error);
+    }
+  };
+
+  // Upload visibility comes from the API's PO-owner check, not only Redux isDO state.
+  const canUploadPaymentAdvice =
+    checkTypeArr(paymentData) && paymentData.some((item) => item?.can_upload === true);
+
+  const uploadPaymentAdvice = async (btnNum, file) => {
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("purchasing_doc_no", id);
+    formData.append("btn_num", btnNum);
+
+    const response = await apiCallBack(
+      "POST",
+      "po/download/paymentAdvices/upload",
+      formData,
+      token,
+    );
+
+    if (response?.status) {
+      toast.success(response.message || "Payment advice uploaded successfully.");
+      await createPayment();
+    } else {
+      toast.error(response?.message || "Payment advice upload failed.");
     }
   };
 
@@ -691,6 +717,7 @@ const Checklist = () => {
                                 <tr className="border-0">
                                   <th>BTN Number</th>
                                   <th>VIEW DOCUMENT</th>
+                                  {canUploadPaymentAdvice && <th>UPLOAD PAYMENT ADVICE</th>}
                                 </tr>
                               </thead>
                               <tbody style={{ maxHeight: "100%" }}>
@@ -707,18 +734,35 @@ const Checklist = () => {
                                   <>
                                     {checkTypeArr(paymentData) &&
                                       paymentData.map((item, index) => (
-                                        <Fragment key={index}>
-                                          {item?.file_path && (
-                                            <tr>
-                                              <td>{item.btn_num}</td>
-                                              <td>
-                                                <a href={`${process.env.REACT_APP_ROOT_URL}${item?.file_path}`} target="_blank" rel="noreferrer">
-                                                  VIEW
-                                                </a>
-                                              </td>
-                                            </tr>
+                                        <tr key={item.btn_num || index}>
+                                          <td>{item.btn_num}</td>
+                                          <td>
+                                            {item?.file_path ? (
+                                              <a href={`${process.env.REACT_APP_ROOT_URL}${item.file_path}`} target="_blank" rel="noreferrer">
+                                                VIEW
+                                              </a>
+                                            ) : (
+                                              <span>Not uploaded</span>
+                                            )}
+                                          </td>
+                                          {canUploadPaymentAdvice && (
+                                            <td>
+                                              <label className="btn btn-sm btn-primary mb-0">
+                                                {item?.file_path ? "Replace" : "Upload"}
+                                                <input
+                                                  type="file"
+                                                  accept="application/pdf,.pdf"
+                                                  hidden
+                                                  onChange={(event) => {
+                                                    const file = event.target.files?.[0];
+                                                    uploadPaymentAdvice(item.btn_num, file);
+                                                    event.target.value = "";
+                                                  }}
+                                                />
+                                              </label>
+                                            </td>
                                           )}
-                                        </Fragment>
+                                        </tr>
                                       ))}
                                   </>
                                 )}
