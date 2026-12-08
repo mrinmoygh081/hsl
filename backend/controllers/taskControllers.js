@@ -140,7 +140,9 @@ const getDrawingTaskData = async (client, tokenData) => {
         'drawing' as doc_type
       FROM drawing
       ORDER BY reference_no, created_at DESC)
-    SELECT LastRows.* FROM LastRows as LastRows`;
+    SELECT LastRows.*, ekko.ernam
+      FROM LastRows AS LastRows
+      LEFT JOIN ekko ON ekko.ebeln = LastRows.purchasing_doc_no`;
 
     let conditionQuery = " WHERE 1 = 1 ";
     let value = [];
@@ -150,15 +152,21 @@ const getDrawingTaskData = async (client, tokenData) => {
     conditionQuery += ` AND status IN(${placeholders})`;
     value = [...value, ...checkStatus];
 
-    if (tokenData.internal_role_id === STAFF || tokenData.department_id !== DRAWING) {
-      conditionQuery += ` AND assign_to = $${variableCount++} `;
-      value = [...value, tokenData.vendor_code];
+    const userParam = `$${variableCount++}`;
+    if (Number(tokenData.department_id) === Number(DO)) {
+      conditionQuery += ` AND (assign_to = ${userParam} OR ekko.ernam = ${userParam}) `;
+    } else {
+      conditionQuery += ` AND assign_to = ${userParam} `;
     }
+    value.push(tokenData.vendor_code);
 
     baseQuery += conditionQuery;
 
     const result = await poolQuery({ client, query: baseQuery, values: value });
-    return result;
+    return result.map((row) => ({
+      ...row,
+      isDO: String(row.ernam) === String(tokenData.vendor_code),
+    }));
   } catch (error) {
     throw error;
   }
@@ -179,7 +187,9 @@ const getQAPTaskData = async (client, tokenData) => {
         'qap' as doc_type
       FROM qap_submission
       ORDER BY reference_no, created_at DESC)
-    SELECT LastRows.* FROM LastRows as LastRows`;
+    SELECT LastRows.*, ekko.ernam
+      FROM LastRows AS LastRows
+      LEFT JOIN ekko ON ekko.ebeln = LastRows.purchasing_doc_no`;
 
     let conditionQuery = " WHERE 1 = 1 ";
     let value = [];
@@ -190,15 +200,21 @@ const getQAPTaskData = async (client, tokenData) => {
     conditionQuery += ` AND status IN(${placeholders})`;
     value = [...value, ...checkStatus];
 
-    if (tokenData.internal_role_id === STAFF || tokenData.department_id !== QAP) {
-      conditionQuery += ` AND assigned_to = $${variableCount++} `;
-      value = [...value, tokenData.vendor_code];
+    const userParam = `$${variableCount++}`;
+    if (Number(tokenData.department_id) === Number(DO)) {
+      conditionQuery += ` AND (assigned_to = ${userParam} OR ekko.ernam = ${userParam}) `;
+    } else {
+      conditionQuery += ` AND assigned_to = ${userParam} `;
     }
+    value.push(tokenData.vendor_code);
 
     baseQuery += conditionQuery;
 
     const result = await poolQuery({ client, query: baseQuery, values: value });
-    return result;
+    return result.map((row) => ({
+      ...row,
+      isDO: String(row.ernam) === String(tokenData.vendor_code),
+    }));
   } catch (error) {
     throw error;
   }
