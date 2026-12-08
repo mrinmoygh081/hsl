@@ -3,6 +3,8 @@ const { resSend } = require("../../lib/resSend");
 const { query, getQuery, withTransaction, poolQuery } = require("../../config/pgDbConfig");
 const path = require("path");
 const fs = require("fs").promises;
+const { FINANCE, DO } = require("../../lib/depertmentMaster");
+const { USER_TYPE_VENDOR } = require("../../lib/constant");
 const { POfileFilter, POfileFilterOrderBy, paymentAdviceFiles } = require("../../lib/fetchFileDirectory");
 const Message = require("../../utils/messages");
 const QueryBuilder = require("../../utils/QueryBuilder");
@@ -168,6 +170,21 @@ const getPaymentAdvController = async (req, res) => {
       return resSend(res, false, 200, "You dont have access", null, null);
     }
 
+    const [po] = await getQuery({
+      query: "SELECT lifnr, ernam FROM ekko WHERE ebeln = $1",
+      values: [purchasing_doc_no],
+    });
+    const tokenData = req.tokenData || {};
+    const isVendor = Number(tokenData.user_type) === USER_TYPE_VENDOR &&
+      String(po?.lifnr) === String(tokenData.vendor_code);
+    const isFinance = Number(tokenData.department_id) === Number(FINANCE);
+    const isPoDo = Number(tokenData.department_id) === Number(DO) &&
+      String(po?.ernam) === String(tokenData.vendor_code);
+
+    if (!po || (!isVendor && !isFinance && !isPoDo)) {
+      return resSend(res, false, 403, "You are not authorized to view payment advice for this PO.", null, null);
+    }
+
     const q = `SELECT distinct(btn_num) FROM btn_list WHERE purchasing_doc_no = $1`;
     const { rows } = await query({ query: q, values: [purchasing_doc_no] });
 
@@ -178,7 +195,10 @@ const getPaymentAdvController = async (req, res) => {
         ...item,
       };
       const folderName = item.btn_num.substring(0, 8);
-      payload.file_path = await checkPdfFile(path.join("uploads/paymentadvice", folderName, `${item?.btn_num}.pdf`));
+      const diskPath = path.join(__dirname, "..", "..", "uploads", "paymentadvice", folderName, `${item.btn_num}.pdf`);
+      payload.file_path = await checkPdfFile(diskPath)
+        ? `/uploads/paymentadvice/${folderName}/${item.btn_num}.pdf`
+        : null;
 
       result.push(payload);
     }
@@ -191,6 +211,53 @@ const getPaymentAdvController = async (req, res) => {
   } catch (error) {
     console.error("[error]", error);
     resSend(res, false, 500, "INTERNL SERVER ERROR", null, null);
+  }
+};
+
+const uploadPaymentAdvice = async (req, res) => {
+  try {
+    const { purchasing_doc_no, btn_num } = req.body || {};
+    const tokenData = req.tokenData || {};
+
+    if (!req.file) {
+      return resSend(res, false, 400, "Please select a PDF payment advice file.", null, null);
+    }
+    if (!purchasing_doc_no || !btn_num) {
+      return resSend(res, false, 400, "Purchasing document number and BTN number are required.", null, null);
+    }
+    if (Number(tokenData.department_id) !== Number(DO) || Number(tokenData.user_type) === USER_TYPE_VENDOR) {
+      return resSend(res, false, 403, "Only the PO Dealing Officer can upload payment advice.", null, null);
+    }
+
+    const [po] = await getQuery({
+      query: "SELECT ebeln, ernam FROM ekko WHERE ebeln = $1",
+      values: [purchasing_doc_no],
+    });
+    if (!po || String(po.ernam) !== String(tokenData.vendor_code)) {
+      return resSend(res, false, 403, "Only the Dealing Officer of this PO can upload payment advice.", null, null);
+    }
+
+    const [btn] = await getQuery({
+      query: "SELECT btn_num FROM btn_list WHERE purchasing_doc_no = $1 AND btn_num = $2 LIMIT 1",
+      values: [purchasing_doc_no, btn_num],
+    });
+    if (!btn) {
+      return resSend(res, false, 400, "BTN does not belong to this purchasing document.", null, null);
+    }
+
+    const safeBtnNum = String(btn.btn_num);
+    const folderName = safeBtnNum.substring(0, 8);
+    const directory = path.join(__dirname, "..", "..", "uploads", "paymentadvice", folderName);
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(path.join(directory, `${safeBtnNum}.pdf`), req.file.buffer);
+
+    return resSend(res, true, 200, "Payment advice uploaded successfully.", {
+      btn_num: safeBtnNum,
+      file_path: `/uploads/paymentadvice/${folderName}/${safeBtnNum}.pdf`,
+    }, null);
+  } catch (error) {
+    console.error("uploadPaymentAdvice error:", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
   }
 };
 
@@ -236,4 +303,5 @@ module.exports = {
   getPoFileList,
   getPaymentAdvliceList,
   getPaymentAdvController,
+  uploadPaymentAdvice,
 };
