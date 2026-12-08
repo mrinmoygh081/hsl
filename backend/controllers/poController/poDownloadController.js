@@ -199,6 +199,7 @@ const getPaymentAdvController = async (req, res) => {
       payload.file_path = await checkPdfFile(diskPath)
         ? `/uploads/paymentadvice/${folderName}/${item.btn_num}.pdf`
         : null;
+      payload.can_upload = isPoDo;
 
       result.push(payload);
     }
