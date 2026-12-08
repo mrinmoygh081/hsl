@@ -22,15 +22,43 @@ const dateToIso = (value) => {
   }
 
   const text = String(value ?? "").trim();
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
+  let match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let year;
+  let month;
+  let day;
 
-  const [, year, month, day] = match;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return date.getUTCFullYear() === Number(year) &&
-    date.getUTCMonth() === Number(month) - 1 &&
-    date.getUTCDate() === Number(day)
-    ? text
+  if (match) {
+    [, year, month, day] = match;
+  } else {
+    // GST portal exports commonly use DD-MM-YYYY or DD/MM/YYYY.
+    match = text.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (match) {
+      [, day, month, year] = match;
+    } else {
+      match = text.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[-\s](\d{2}|\d{4})$/);
+      if (!match) return null;
+      const [, dayText, monthText, yearText] = match;
+      const monthNumber = {
+        jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+        jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      }[monthText.toLowerCase()];
+      if (!monthNumber) return null;
+      day = dayText;
+      month = monthNumber;
+      year = yearText.length === 2
+        ? String(Number(yearText) < 50 ? 2000 + Number(yearText) : 1900 + Number(yearText))
+        : yearText;
+    }
+  }
+
+  year = Number(year);
+  month = Number(month);
+  day = Number(day);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+    ? `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
     : null;
 };
 
@@ -49,11 +77,41 @@ const readExcelRows = async (buffer) => {
   const sheet = workbook.worksheets[0];
   if (!sheet) return [];
 
-  const headers = sheet.getRow(1).values.slice(1).map((value) => String(value ?? "").trim());
+  // Some GST portal workbooks have a report title above the actual column headers.
+  // Find the row containing the expected GST columns rather than assuming row 1.
+  let headerRowNumber = 1;
+  let bestHeaderScore = 0;
+  sheet.eachRow((row, rowNumber) => {
+    const normalizedHeaders = row.values
+      .slice(1)
+      .map(normalizeHeader)
+      .filter(Boolean);
+    const score = [
+      "type",
+      "gstinofsupplier",
+      "invoicenumbernotenumber",
+      "invoicenotenotedate",
+    ].filter((header) => normalizedHeaders.includes(header)).length;
+
+    if (score > bestHeaderScore) {
+      bestHeaderScore = score;
+      headerRowNumber = rowNumber;
+    }
+  });
+
+  const headers = sheet
+    .getRow(headerRowNumber)
+    .values
+    .slice(1)
+    .map((value) => String(value ?? "").trim());
   const rows = [];
   sheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
-    rows.push(Object.fromEntries(headers.map((header, index) => [header, row.getCell(index + 1).value])));
+    if (rowNumber <= headerRowNumber) return;
+    const source = Object.fromEntries(
+      headers.map((header, index) => [header, row.getCell(index + 1).value])
+    );
+    source.__rowNumber = rowNumber;
+    rows.push(source);
   });
   return rows;
 };
@@ -295,7 +353,7 @@ const uploadGstRecords = async (req, res) => {
     // Normalize composite unique key
     const getDuplicateKey = (record) => {
       return [
-        record.gstin.trim().toUpperCase(),
+        record.gstin?.trim().toUpperCase() ?? "",
         record.invoiceNumber.trim().toUpperCase(),
         record.financialYear,
       ].join("|");
@@ -317,13 +375,23 @@ const uploadGstRecords = async (req, res) => {
         ])
       );
 
+      // Skip section labels and rows that contain no record values.
+      const hasRecordValue = Object.entries(values).some(
+        ([key, value]) =>
+          key !== "type" &&
+          key !== "rownumber" &&
+          value !== null &&
+          value !== undefined &&
+          String(value).trim() !== ""
+      );
+      if (!hasRecordValue) return;
+
       const gstType = getValue(values, "type");
 
-      const gstin = String(
-        getValue(values, "gstinofsupplier", "gstin") ?? ""
-      ).trim();
-
-      console.log(51,gstin);
+      const gstinValue = getValue(values, "gstinofsupplier", "gstin");
+      const gstin = gstinValue === null
+        ? null
+        : String(gstinValue).trim() || null;
       const invoiceNumber = String(
         getValue(
           values,
@@ -331,23 +399,18 @@ const uploadGstRecords = async (req, res) => {
           "invoice_number"
         ) ?? ""
       ).trim();
-      console.log(52,invoiceNumber);
       const invoiceDate = dateToIso(
-        getValue(values, "invoicenotenotedate", "invoice_date")
+        getValue(values, "invoicenotedate", "invoicenotenotedate", "invoice_date")
       );
-      console.log(53,invoiceDate);
       const invoiceValue = parseAmount(
         getValue(values, "invoicenotevaluerupees", "invoice_value")
       );
-      console.log(54,invoiceValue);
-      // const taxableValue = parseAmount(
-      //   getValue(values, "taxablevaluerupees", "taxable_value")
-      // );
-      // console.log(55,taxableValue);
+      const taxableValue = parseAmount(
+        getValue(values, "taxablevaluerupees", "taxable_value")
+      );
       const integratedTax = parseAmount(
         getValue(values, "integratedtax", "integrated_tax")
       );
-      console.log(56,integratedTax);
       const centralTax = parseAmount(
         getValue(values, "centraltax", "central_tax")
       );
@@ -355,39 +418,26 @@ const uploadGstRecords = async (req, res) => {
       const stateTax = parseAmount(
         getValue(values, "stateuttax", "state_tax")
       );
-      console.log(57,stateTax);
-      const cess = parseAmount(
-        getValue(values, "cess", "cess")
+      const cess = parseAmount(getValue(values, "cess"));
+      const gstr1FilingStatus = getValue(
+        values,
+        "gstr1iffgstr1agstr15filingstatus"
       );
-      console.log(58,cess);
-      // const gstr1FilingStatus = getValue(
-      //   values,
-      //   "gstr1iffgstr1agstr15filingstatus",
-      //   "gstr1_filing_status"
-      // );
-      // console.log(59,gstr1FilingStatus);
-      // const gstr1FilingDate = dateToIso(
-      //   getValue(
-      //     values,
-      //     "gstr1iffgstr1agstr15filingdate",
-      //     "gstr1_filing_date"
-      //   )
-      // );
-      // console.log(60,gstr1FilingDate);
-      // const gstr1FilingPeriod = getValue(
-      //   values,
-      //   "gstr1iffgstr1agstr15filingperiod",
-      //   "gstr1_filing_period"
-      // );
-      // console.log(61,gstr1FilingPeriod);
-      // const gstr3bFilingStatus = getValue(
-      //   values,
-      //   "gstr3b_filing_status"
-      // );
-      // console.log(62,gstr3bFilingStatus);
+      const gstr1FilingDateValue = getValue(
+        values,
+        "gstr1iffgstr1agstr15filingdate"
+      );
+      const gstr1FilingDate = gstr1FilingDateValue
+        ? dateToIso(gstr1FilingDateValue)
+        : null;
+      const gstr1FilingPeriod = getValue(
+        values,
+        "gstr1iffgstr1agstr15filingperiod"
+      );
+      const gstr3bFilingStatus = getValue(values, "gstr3bfilingstatus");
       const numericValues = [
-        // invoiceValue,
-        // taxableValue,
+        invoiceValue,
+        taxableValue,
         integratedTax,
         centralTax,
         stateTax,
@@ -401,43 +451,40 @@ const uploadGstRecords = async (req, res) => {
       // Required field validation
       if (
         !gstType ||
-        !gstin ||
         !invoiceNumber ||
         !invoiceDate ||
+        (!gstin &&
+          !["IMPG", "IMPG SEZ"].includes(String(gstType).trim().toUpperCase())) ||
+        (gstr1FilingDateValue && !gstr1FilingDate) ||
         invalidNumeric
       ) {
-        invalidRows.push(index + 2);
+        invalidRows.push(source.__rowNumber ?? index + 2);
         return;
       }
 
       const record = {
-        rowNumber: index + 2,
+        rowNumber: source.__rowNumber ?? index + 2,
 
         gstType: String(gstType).trim(),
         gstin,
         invoiceNumber,
         invoiceDate,
-
-        // invoiceValue,
-        // taxableValue,
+        invoiceValue,
+        taxableValue,
         integratedTax,
         centralTax,
         stateTax,
         cess,
-
-        // gstr1FilingStatus: gstr1FilingStatus
-        //   ? String(gstr1FilingStatus).trim()
-        //   : null,
-
-        // gstr1FilingDate,
-
-        // gstr1FilingPeriod: gstr1FilingPeriod
-        //   ? String(gstr1FilingPeriod).trim()
-        //   : null,
-
-        // gstr3bFilingStatus: gstr3bFilingStatus
-        //   ? String(gstr3bFilingStatus).trim()
-        //   : null,
+        gstr1FilingStatus: gstr1FilingStatus
+          ? String(gstr1FilingStatus).trim()
+          : null,
+        gstr1FilingDate,
+        gstr1FilingPeriod: gstr1FilingPeriod
+          ? String(gstr1FilingPeriod).trim()
+          : null,
+        gstr3bFilingStatus: gstr3bFilingStatus
+          ? String(gstr3bFilingStatus).trim()
+          : null,
       };
 
       record.financialYear = getFinancialYear(record.invoiceDate);
@@ -454,7 +501,7 @@ const uploadGstRecords = async (req, res) => {
         res,
         "F",
         400,
-        `Invalid or missing required fields in Excel row(s): ${invalidRows.join(", ")}. Please check Type, GSTIN, Invoice Number, Invoice Date and numeric values.`,
+        `Invalid or missing required fields in Excel row(s): ${invalidRows.join(", ")}. Please check Type, Invoice Number, Invoice Date and numeric values. GSTIN is required except for IMPG rows.`,
         { invalidRows },
         null
       );
@@ -544,7 +591,8 @@ const uploadGstRecords = async (req, res) => {
         g.gstrec_id
       FROM uploaded_records u
       INNER JOIN gst_records g
-        ON UPPER(TRIM(g.gstin)) = UPPER(TRIM(u.gstin))
+        ON COALESCE(UPPER(TRIM(g.gstin)), '') =
+           COALESCE(UPPER(TRIM(u.gstin)), '')
         AND UPPER(TRIM(g.invoice_number)) =
             UPPER(TRIM(u.invoice_number))
         AND (
