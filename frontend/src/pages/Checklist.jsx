@@ -200,6 +200,12 @@ const Checklist = () => {
     }
   };
 
+  const getPaymentAdviceUrl = (filePath) => {
+    const baseUrl = String(process.env.REACT_APP_ROOT_URL || "").replace(/\/+$/, "");
+    const normalizedPath = String(filePath || "").replace(/^\/+/, "");
+    return `${baseUrl}/${normalizedPath}`;
+  };
+
   // ✅ Reusable helper - last item nikalne ke liye
   const getLastItem = (items) => {
     if (!items || items.length === 0) return null;
@@ -738,7 +744,7 @@ const Checklist = () => {
                                           <td>{item.btn_num}</td>
                                           <td>
                                             {item?.file_path ? (
-                                              <a href={`${process.env.REACT_APP_ROOT_URL}${item.file_path}`} target="_blank" rel="noreferrer">
+                                              <a href={getPaymentAdviceUrl(item.file_path)} target="_blank" rel="noreferrer">
                                                 VIEW
                                               </a>
                                             ) : (
