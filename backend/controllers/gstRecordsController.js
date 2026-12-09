@@ -2,8 +2,8 @@ const { randomUUID } = require("crypto");
 const { Readable } = require("stream");
 const csv = require("csv-parser");
 const ExcelJS = require("exceljs");
-const { poolClient, query } = require("../config/pgDbConfig");
-const { responseSend } = require("../lib/resSend");
+const { poolClient, query, getQuery } = require("../config/pgDbConfig");
+const { responseSend, resSend } = require("../lib/resSend");
 const { getEpochTime } = require("../lib/utils");
 const Message = require("../utils/messages");
 
@@ -39,15 +39,30 @@ const dateToIso = (value) => {
       if (!match) return null;
       const [, dayText, monthText, yearText] = match;
       const monthNumber = {
-        jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-        jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+        jan: 1,
+        feb: 2,
+        mar: 3,
+        apr: 4,
+        may: 5,
+        jun: 6,
+        jul: 7,
+        aug: 8,
+        sep: 9,
+        oct: 10,
+        nov: 11,
+        dec: 12,
       }[monthText.toLowerCase()];
       if (!monthNumber) return null;
       day = dayText;
       month = monthNumber;
-      year = yearText.length === 2
-        ? String(Number(yearText) < 50 ? 2000 + Number(yearText) : 1900 + Number(yearText))
-        : yearText;
+      year =
+        yearText.length === 2
+          ? String(
+              Number(yearText) < 50
+                ? 2000 + Number(yearText)
+                : 1900 + Number(yearText),
+            )
+          : yearText;
     }
   }
 
@@ -62,14 +77,15 @@ const dateToIso = (value) => {
     : null;
 };
 
-const readCsvRows = (buffer) => new Promise((resolve, reject) => {
-  const rows = [];
-  Readable.from([buffer])
-    .pipe(csv())
-    .on("data", (row) => rows.push(row))
-    .on("end", () => resolve(rows))
-    .on("error", reject);
-});
+const readCsvRows = (buffer) =>
+  new Promise((resolve, reject) => {
+    const rows = [];
+    Readable.from([buffer])
+      .pipe(csv())
+      .on("data", (row) => rows.push(row))
+      .on("end", () => resolve(rows))
+      .on("error", reject);
+  });
 
 const readExcelRows = async (buffer) => {
   const workbook = new ExcelJS.Workbook();
@@ -101,22 +117,19 @@ const readExcelRows = async (buffer) => {
 
   const headers = sheet
     .getRow(headerRowNumber)
-    .values
-    .slice(1)
+    .values.slice(1)
     .map((value) => String(value ?? "").trim());
   const rows = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRowNumber) return;
     const source = Object.fromEntries(
-      headers.map((header, index) => [header, row.getCell(index + 1).value])
+      headers.map((header, index) => [header, row.getCell(index + 1).value]),
     );
     source.__rowNumber = rowNumber;
     rows.push(source);
   });
   return rows;
 };
-
-
 
 // const uploadGstRecords = async (req, res) => {
 //   if (Number(req.tokenData?.department_id) !== FINANCE_DEPARTMENT_ID) {
@@ -228,7 +241,6 @@ const readExcelRows = async (buffer) => {
 //   }
 // };
 
-
 const uploadGstRecords = async (req, res) => {
   let client;
   let transactionStarted = false;
@@ -244,7 +256,7 @@ const uploadGstRecords = async (req, res) => {
         403,
         "Only Finance department users can upload GST records.",
         null,
-        null
+        null,
       );
     }
 
@@ -258,14 +270,11 @@ const uploadGstRecords = async (req, res) => {
         400,
         "Please upload a CSV or XLSX file in the 'file' field.",
         null,
-        null
+        null,
       );
     }
 
-    const extension = req.file.originalname
-      .toLowerCase()
-      .split(".")
-      .pop();
+    const extension = req.file.originalname.toLowerCase().split(".").pop();
 
     let sourceRows;
 
@@ -280,7 +289,7 @@ const uploadGstRecords = async (req, res) => {
         400,
         "Only CSV and XLSX files are supported.",
         null,
-        null
+        null,
       );
     }
 
@@ -291,7 +300,7 @@ const uploadGstRecords = async (req, res) => {
         400,
         "The uploaded file contains no GST records.",
         null,
-        null
+        null,
       );
     }
 
@@ -301,7 +310,6 @@ const uploadGstRecords = async (req, res) => {
 
     // Convert Excel headers into normalized keys
     const getValue = (values, ...keys) => {
-
       for (const key of keys) {
         if (
           values[key] !== undefined &&
@@ -367,12 +375,11 @@ const uploadGstRecords = async (req, res) => {
     const invalidRows = [];
 
     sourceRows.forEach((source, index) => {
-
       const values = Object.fromEntries(
         Object.entries(source).map(([key, value]) => [
           normalizeHeader(key),
           value,
-        ])
+        ]),
       );
 
       // Skip section labels and rows that contain no record values.
@@ -382,57 +389,55 @@ const uploadGstRecords = async (req, res) => {
           key !== "rownumber" &&
           value !== null &&
           value !== undefined &&
-          String(value).trim() !== ""
+          String(value).trim() !== "",
       );
       if (!hasRecordValue) return;
 
       const gstType = getValue(values, "type");
 
       const gstinValue = getValue(values, "gstinofsupplier", "gstin");
-      const gstin = gstinValue === null
-        ? null
-        : String(gstinValue).trim() || null;
+      const gstin =
+        gstinValue === null ? null : String(gstinValue).trim() || null;
       const invoiceNumber = String(
-        getValue(
-          values,
-          "invoicenumbernotenumber",
-          "invoice_number"
-        ) ?? ""
+        getValue(values, "invoicenumbernotenumber", "invoice_number") ?? "",
       ).trim();
       const invoiceDate = dateToIso(
-        getValue(values, "invoicenotedate", "invoicenotenotedate", "invoice_date")
+        getValue(
+          values,
+          "invoicenotedate",
+          "invoicenotenotedate",
+          "invoice_date",
+        ),
       );
       const invoiceValue = parseAmount(
-        getValue(values, "invoicenotevaluerupees", "invoice_value")
+        getValue(values, "invoicenotevaluerupees", "invoice_value"),
       );
       const taxableValue = parseAmount(
-        getValue(values, "taxablevaluerupees", "taxable_value")
+        getValue(values, "taxablevaluerupees", "taxable_value"),
       );
       const integratedTax = parseAmount(
-        getValue(values, "integratedtax", "integrated_tax")
+        getValue(values, "integratedtax", "integrated_tax"),
       );
       const centralTax = parseAmount(
-        getValue(values, "centraltax", "central_tax")
+        getValue(values, "centraltax", "central_tax"),
       );
 
-      const stateTax = parseAmount(
-        getValue(values, "stateuttax", "state_tax")
-      );
+      const stateTax = parseAmount(getValue(values, "stateuttax", "state_tax"));
       const cess = parseAmount(getValue(values, "cess"));
       const gstr1FilingStatus = getValue(
         values,
-        "gstr1iffgstr1agstr15filingstatus"
+        "gstr1iffgstr1agstr15filingstatus",
       );
       const gstr1FilingDateValue = getValue(
         values,
-        "gstr1iffgstr1agstr15filingdate"
+        "gstr1iffgstr1agstr15filingdate",
       );
       const gstr1FilingDate = gstr1FilingDateValue
         ? dateToIso(gstr1FilingDateValue)
         : null;
       const gstr1FilingPeriod = getValue(
         values,
-        "gstr1iffgstr1agstr15filingperiod"
+        "gstr1iffgstr1agstr15filingperiod",
       );
       const gstr3bFilingStatus = getValue(values, "gstr3bfilingstatus");
       const numericValues = [
@@ -445,7 +450,7 @@ const uploadGstRecords = async (req, res) => {
       ];
 
       const invalidNumeric = numericValues.some(
-        (value) => value !== null && !Number.isFinite(value)
+        (value) => value !== null && !Number.isFinite(value),
       );
 
       // Required field validation
@@ -454,7 +459,9 @@ const uploadGstRecords = async (req, res) => {
         !invoiceNumber ||
         !invoiceDate ||
         (!gstin &&
-          !["IMPG", "IMPG SEZ"].includes(String(gstType).trim().toUpperCase())) ||
+          !["IMPG", "IMPG SEZ"].includes(
+            String(gstType).trim().toUpperCase(),
+          )) ||
         (gstr1FilingDateValue && !gstr1FilingDate) ||
         invalidNumeric
       ) {
@@ -503,7 +510,7 @@ const uploadGstRecords = async (req, res) => {
         400,
         `Invalid or missing required fields in Excel row(s): ${invalidRows.join(", ")}. Please check Type, Invoice Number, Invoice Date and numeric values. GSTIN is required except for IMPG rows.`,
         { invalidRows },
-        null
+        null,
       );
     }
 
@@ -514,7 +521,7 @@ const uploadGstRecords = async (req, res) => {
         400,
         "The uploaded file contains no valid GST records.",
         null,
-        null
+        null,
       );
     }
 
@@ -533,10 +540,7 @@ const uploadGstRecords = async (req, res) => {
           gstin: record.gstin,
           invoiceNumber: record.invoiceNumber,
           financialYear: record.financialYear,
-          rows: [
-            uploadedKeys.get(key).rowNumber,
-            record.rowNumber,
-          ],
+          rows: [uploadedKeys.get(key).rowNumber, record.rowNumber],
           duplicateType: "DUPLICATE_IN_FILE",
         });
       } else {
@@ -554,7 +558,7 @@ const uploadGstRecords = async (req, res) => {
           totalDuplicates: fileDuplicates.length,
           duplicates: fileDuplicates,
         },
-        null
+        null,
       );
     }
 
@@ -617,9 +621,9 @@ const uploadGstRecords = async (req, res) => {
             invoice_date: record.invoiceDate,
             financial_year: record.financialYear,
             row_number: record.rowNumber,
-          }))
+          })),
         ),
-      ]
+      ],
     );
 
     // -----------------------------------------
@@ -648,7 +652,7 @@ const uploadGstRecords = async (req, res) => {
           totalDuplicates: duplicates.length,
           duplicates,
         },
-        null
+        null,
       );
     }
 
@@ -737,7 +741,7 @@ const uploadGstRecords = async (req, res) => {
         gstr1_filing_period,
         gstr3b_filing_status
       `,
-      values
+      values,
     );
 
     // -----------------------------------------
@@ -753,9 +757,8 @@ const uploadGstRecords = async (req, res) => {
       200,
       `${result.rowCount} GST record(s) uploaded successfully.`,
       result.rows,
-      null
+      null,
     );
-
   } catch (error) {
     if (client && transactionStarted) {
       try {
@@ -773,9 +776,8 @@ const uploadGstRecords = async (req, res) => {
       400,
       Message.DATA_INSERT_FAILED,
       error.message,
-      null
+      null,
     );
-
   } finally {
     if (client) {
       client.release();
@@ -783,4 +785,222 @@ const uploadGstRecords = async (req, res) => {
   }
 };
 
-module.exports = { uploadGstRecords };
+const getGstRecordList = async (req, res) => {
+  try {
+    const tokenData = { ...req.tokenData };
+
+    // -----------------------------------------
+    // Finance Department Authorization
+    // -----------------------------------------
+
+    if (Number(tokenData?.department_id) !== FINANCE_DEPARTMENT_ID) {
+      return responseSend(
+        res,
+        "F",
+        403,
+        "Only Finance department users can upload GST records.",
+        null,
+        null,
+      );
+    }
+
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 10;
+    const offset = (page - 1) * limit;
+
+    const {
+      gstin,
+      invoice_number,
+      from_date,
+      to_date,
+      gstr1_filing_status,
+      min_invoice_value,
+      max_invoice_value,
+      gstr3b_filing_status,
+    } = req.query;
+
+    const whereConditions = [];
+    const queryParams = [];
+
+    let getGstRecordQuery = `SELECT 
+                                  gstrec_id,
+                                  gst_type,
+                                  gstin,
+                                  invoice_number,
+                                  invoice_date,
+                                  invoice_value,
+                                  taxable_value,
+                                  integrated_tax,
+                                  central_tax,
+                                  state_tax,
+                                  cess,
+                                  gstr1_filing_status,
+                                  gstr1_filing_date,
+                                  gstr1_filing_period,
+                                  gstr3b_filing_status
+                                FROM gst_records `;
+
+    // filters
+
+    // GSTIN - Exact Match
+    if (gstin?.trim()) {
+      whereConditions.push(`gstin =  $${queryParams.length + 1}`);
+      queryParams.push(gstin.trim());
+    }
+
+    // Invoice Number - Partial Match
+    if (invoice_number?.trim()) {
+      whereConditions.push(`invoice_number ILIKE  $${queryParams.length + 1}`);
+      queryParams.push(`%${invoice_number.trim()}%`);
+    }
+
+    // Invoice Date - From Date
+    if (from_date) {
+      whereConditions.push(`invoice_date >= ?`);
+      queryParams.push(from_date);
+    }
+
+    // Invoice Date - To Date (Inclusive)
+    if (to_date) {
+      whereConditions.push(`invoice_date < DATE_ADD(?, INTERVAL 1 DAY)`);
+      queryParams.push(to_date);
+    }
+
+    // GSTR-1 Filing Status
+    if (gstr1_filing_status?.trim()) {
+      whereConditions.push(`gstr1_filing_status = ?`);
+      queryParams.push(gstr1_filing_status.trim());
+    }
+
+    if (whereConditions.length > 0) {
+      getGstRecordQuery += `
+          WHERE ${whereConditions.join(" AND ")}
+        `;
+    }
+
+    getGstRecordQuery += ` ORDER BY invoice_date DESC
+    LIMIT $${queryParams.length + 1}
+    OFFSET $${queryParams.length + 2}`;
+
+    queryParams.push(limit, offset);
+
+    let countQuery = `
+      SELECT COUNT(*) AS totalRecords
+      FROM gst_records`;
+
+    const countConditions = [];
+    const countParams = [];
+
+    if (gstin?.trim()) {
+      countConditions.push(`gstin =  $${countParams.length + 1}`);
+      countParams.push(gstin.trim());
+    }
+
+    // Invoice Number - Partial Match
+    if (invoice_number?.trim()) {
+      countConditions.push(`invoice_number ILIKE  $${countParams.length + 1}`);
+      countParams.push(`%${invoice_number.trim()}%`);
+    }
+
+    // Invoice Date - From Date
+    if (from_date) {
+      countConditions.push(`invoice_date >= ?`);
+      countParams.push(from_date);
+    }
+
+    // Invoice Date - To Date (Inclusive)
+    if (to_date) {
+      countConditions.push(`invoice_date < DATE_ADD(?, INTERVAL 1 DAY)`);
+      countParams.push(to_date);
+    }
+
+    // GSTR-1 Filing Status
+    if (gstr1_filing_status?.trim()) {
+      countConditions.push(`gstr1_filing_status = ?`);
+      countParams.push(gstr1_filing_status.trim());
+    }
+
+    if (countConditions.length > 0) {
+      countQuery += `
+          WHERE ${countConditions.join(" AND ")}
+        `;
+    }
+    console.log(6);
+    const getGstRecordRes = await getQuery({
+      query: getGstRecordQuery,
+      values: queryParams,
+    });
+    console.log(11, getGstRecordRes);
+
+    // const countResult = await getQuery({ countQuery, countParams });
+
+    // console.log(12, gstRes);
+    // console.log(15, countResult);
+
+    resSend(res, true, 200, `Data fetch Succesfully.`, getGstRecordRes, null);
+  } catch (error) {
+    console.error("[error] list of pending employee", error);
+    resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  }
+};
+
+const getGstRecordList2 = async (req, res) => {
+  let client;
+
+  try {
+    client = await pool.connect();
+
+    // Get pagination parameters
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+
+    const offset = (page - 1) * limit;
+
+    // Fetch total records count
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM gst_records
+    `;
+
+    const countResult = await client.query(countQuery);
+    const totalRecords = parseInt(countResult.rows[0].total);
+
+    // Fetch paginated records
+    const dataQuery = `
+      SELECT *
+      FROM gst_records
+      ORDER BY id DESC
+      LIMIT $1 OFFSET $2
+    `;
+
+    const dataResult = await client.query(dataQuery, [limit, offset]);
+
+    const totalPages = Math.ceil(totalRecords / limit);
+
+    return res.status(200).json({
+      success: true,
+      message: "GST records fetched successfully",
+      pagination: {
+        totalRecords,
+        currentPage: page,
+        limit,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+      data: dataResult.rows,
+    });
+  } catch (error) {
+    console.error("Error fetching GST records:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message,
+    });
+  } finally {
+    if (client) client.release();
+  }
+};
+
+module.exports = { uploadGstRecords, getGstRecordList };

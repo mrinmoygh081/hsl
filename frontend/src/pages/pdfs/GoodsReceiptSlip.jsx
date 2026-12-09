@@ -54,12 +54,27 @@ function GoodsReceiptSlip() {
   }, [token]);
 
   return (
-    <div className="container-fluid">
+    <div className="container-fluid d-flex flex-column justify-content-center align-items-center">
+      {/* Print Button  */}
+      <div className="row d-flex justify-content-center my-10">
+        <button
+          className="print_btn"
+          style={{ position: "relative", top: "30px" }}
+          onClick={handlePrint}
+        >
+          Print
+        </button>
+      </div>
+
       <section className="Table-1" style={{ minHeight: "970px" }}>
         <div className="row table_heading_container m-0 p-0 pt-2 mb-2 ">
           <div className="col-10">
-            <h3 className="m-0 goodreceptslip" style={{ width: "90%", fontFamily: "monospace" }}>
-              <span className="goodreceptslip-font">GOODS RECEIPT SLIP </span> <span>No: {apiData.matDocNo}</span>
+            <h3
+              className="m-0 goodreceptslip"
+              style={{ width: "90%", fontFamily: "monospace" }}
+            >
+              <span className="goodreceptslip-font">GOODS RECEIPT SLIP </span>{" "}
+              <span>No: {apiData.matDocNo}</span>
             </h3>
           </div>
         </div>
@@ -79,11 +94,14 @@ function GoodsReceiptSlip() {
                     </td>
                     <td width={"30%"}>
                       {apiData.entryDate &&
-                        new Date(apiData.entryDate).toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                        })}
+                        new Date(apiData.entryDate).toLocaleDateString(
+                          "en-GB",
+                          {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                          },
+                        )}
                     </td>
                   </tr>
                   <tr>
@@ -92,31 +110,41 @@ function GoodsReceiptSlip() {
                     <td>
                       {" "}
                       {apiData.entryDate &&
-                        new Date(apiData.entryDate).toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                        })}
+                        new Date(apiData.entryDate).toLocaleDateString(
+                          "en-GB",
+                          {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                          },
+                        )}
                     </td>
                   </tr>
-                  <tr>
+                  {/* <tr>
                     <td className="fw-bold">Gate Entry Number</td>
                     <td className="text-start">:</td>
                     <td>{apiData?.gateEntryNo}</td>
-                  </tr>
+                  </tr> */}
                   <tr>
                     <td className="fw-bold">Invoice No</td>
                     <td className="text-start">:</td>
                     <td>{apiData.invoiceNo}</td>
                   </tr>
                   <tr>
+                    <td className="fw-bold">Financial Year</td>
+                    <td className="text-start">:</td>
+                    <td>{apiData?.fiscalYear}</td>
+                  </tr>
+                  {/* <tr>
                     <td className="fw-bold">Invoice Date</td>
                     <td className="text-start">:</td>
                     <td>
                       {" "}
-                      {apiData?.invoiceDate ? formatDate(apiData.invoiceDate) : ""}
+                      {apiData?.invoiceDate
+                        ? formatDate(apiData.invoiceDate)
+                        : ""}
                     </td>
-                  </tr>
+                  </tr> */}
                 </tbody>
               </table>
             </div>
@@ -162,7 +190,7 @@ function GoodsReceiptSlip() {
                 </tbody>
               </table>
             </div>
-            <div className="col-6 d-flex justify-content-end top_info_table">
+            {/* <div className="col-6 d-flex justify-content-end top_info_table">
               <table className="h-75 w-100" style={{ fontSize: "14px" }}>
                 <tbody>
                   <tr>
@@ -181,58 +209,59 @@ function GoodsReceiptSlip() {
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </div> */}
           </div>
         </div>
         <hr className="section-divider" />
 
         {/* Section 3 */}
         <div className="section-container">
-          <div className="row mt-4">
-            <div className="col-6 d-flex justify-content-end top_info_table">
-              <table className="h-75 w-100 custom-table" style={{ fontSize: "14px" }}>
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th>Material </th>
-                    <th>Description</th>
-                    <th>Accounting Assignment</th>
-                    <th>Quantity</th>
-                    <th>UOM</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {apiData?.lineItem &&
-                    apiData?.lineItem.map((item, index) => (
-                      <tr key={index}>
-                        <td>{item.matDocNoLineItem}</td>
-                        <td>{item.materialNumber}</td>
-                        <td>{item.materialDesc}</td>
-                        <td>{item.accountingAssegnment}</td>
-                        <td>{item.quantity}</td>
-                        <td>{item.unit}</td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
+          {/* <div className="row mt-4"> */}
+          <div className="col-12 d-flex justify-content-end top_info_table">
+            <table
+              className="h-75 w-100 custom-table"
+              style={{ fontSize: "14px" }}
+            >
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Material </th>
+                  <th>Description</th>
+                  <th>Accounting Assignment</th>
+                  <th>Quantity</th>
+                  <th>UOM</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {apiData?.lineItem &&
+                  apiData?.lineItem.map((item, index) => (
+                    <tr key={index}>
+                      <td>{item.matDocNoLineItem}</td>
+                      <td>{item.materialNumber}</td>
+                      <td>{item.materialDesc}</td>
+                      <td>{item.accountingAssegnment}</td>
+                      <td>{item.quantity}</td>
+                      <td>{item.unit}</td>
+                      <td>{item.totalAmount}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
           </div>
+          {/* </div> */}
         </div>
 
         <hr className="section-divider" />
         <div className="col-12 text-center">
-          <Link className="no_print btn-primary btn" to={`/display-store-actions/${poNumber}`}>
+          <Link
+            className="no_print btn-primary btn"
+            to={`/display-store-actions/${poNumber}`}
+          >
             BACK
           </Link>
         </div>
       </section>
-
-      {/* Print Button  */}
-      <div className="row diflex justify-content-center mt-5">
-        <button className="print_btn" style={{ position: "absolute", top: "30px", right: "50px" }} onClick={handlePrint}>
-          Print
-        </button>
-      </div>
 
       {/* Date Time And Page No  */}
     </div>
