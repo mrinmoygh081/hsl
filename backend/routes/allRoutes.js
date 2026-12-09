@@ -2,7 +2,10 @@ const express = require("express");
 const multer = require("multer");
 const router = express.Router();
 const { getFilteredData } = require("../controllers/genralControlles");
-const { uploadGstRecords } = require("../controllers/gstRecordsController");
+const {
+  uploadGstRecords,
+  getGstRecordList,
+} = require("../controllers/gstRecordsController");
 const qapController = require("../controllers/poController/qapController");
 const generalController = require("../controllers/poController/poGeneralController");
 const shippingDocumentsController = require("../controllers/poController/shippingDocumentsController");
@@ -64,6 +67,7 @@ router.post(
   gstRecordsUpload.single("file"),
   uploadGstRecords,
 );
+router.get("/gst-records/list", verifyAccessToken, getGstRecordList);
 
 /**
  * PO APIS - - - START

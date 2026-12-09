@@ -104,7 +104,7 @@ const grnReport = async (req, res) => {
                     ON(vendor_details.LIFNR = mseg.LIFNR)
                     WHERE 1 = 1 AND  ( mseg.BWART IN ('101') )`;
 
-    grnQuery = `SELECT 
+      grnQuery = `SELECT 
                         mseg.MBLNR as "matDocNo",
                         mseg.ZEILE as "matDocNoLineItem",
                         mseg.MATNR as "materialNumber",
@@ -140,46 +140,85 @@ const grnReport = async (req, res) => {
                         LEFT JOIN zmm_gate_entry_h as zmm_gate_entry_h 
                         	ON(zmm_gate_entry_h.ENTRY_NO = zmm_gate_entry_d.ENTRY_NO)`;
 
-    if (!req.body.matDocNo) {
-      return resSend(res, false, 200, "plese send matDocNo No", [], null);
-    }
-    let val = [];
+      grnQuery = `SELECT 
+                        mseg.MBLNR as "matDocNo",
+                        mseg.ZEILE as "matDocNoLineItem",
+                        mseg.MATNR as "materialNumber",
+                        mseg.BWART as "momentType",
+                        mseg.EBELN as "purchasing_doc_no",
+                        mseg.EBELP as "poItemNumber",
+                        mseg.LIFNR as "vendor_code",
+                        mseg.WERKS as "plant",
+                        mseg.ERFMG as "quantity",
+                        mseg.ERFME as "unit",
+                        mseg.MAT_PSPNR as "accountingAssegnment",
 
-    let whereClause = " WHERE 1 = 1 AND  ( mseg.BWART IN ('101') )";
+                        mseg.MJAHR as "fiscalYear",
+                        mseg.INV_NO as "invoiceNo",
+                       -- mseg.CPUDT_MKPF as "documentDate",
+                       mseg.DMBTR as "totalAmount",
 
-    let count = 0;
-    if (req.body.matDocNo) {
-      whereClause += ` AND mseg.MBLNR = $${++count}`;
-      val.push(req.body.matDocNo);
-    }
+                        vendor_details.name as "vendor_name",
+                        
+                       
+                        mseg.BUDAT_MKPF as "entryDate",    
+                        ekpo.TXZ01 as "materialDesc",
+                        ekko.ekgrp as "purchaseGroup"
+                      
+                    FROM mseg AS mseg
+                        
+                         LEFT JOIN ekpo AS ekpo
+                            ON( mseg.EBELN = ekpo.EBELN AND mseg.EBELP = ekpo.EBELP)
+                         LEFT JOIN ekko
+                            ON( mseg.EBELN = ekko.EBELN)
+                        LEFT JOIN lfa1 as vendor_details
+                            ON(vendor_details.LIFNR = mseg.LIFNR)
+						`;
 
-    const finalQuery = grnQuery + whereClause;
+      if (!req.body.matDocNo) {
+        return resSend(res, false, 200, "plese send matDocNo No", [], null);
+      }
+      let val = [];
 
-    const result = await getQuery({ query: finalQuery, values: val });
+      let whereClause = " WHERE 1 = 1 AND  ( mseg.BWART IN ('101') )";
 
-    if (result.length) {
-      const responseObj = {
-        matDocNo: result[0].matDocNo,
-        entryDate: result[0].entryDate,
-        invoiceNo: result[0].invoiceNo,
-        invoiceDate: result[0].invoiceDate,
-        gateEntryNo: result[0].gateEntryNo,
-        plant: result[0].plant,
-        vendor_code: result[0].vendor_code,
-        vendor_name: result[0].vendor_name,
-        purchasing_doc_no: result[0].purchasing_doc_no,
-        headerText: result[0].headerText,
-        chalanNo: result[0].chalanNo,
-        lineItem: result.map((el) => ({
-          ...el,
-          materialNumber: removeZeroFn(el.materialNumber),
-        })),
-      };
+      let count = 0;
+      if (req.body.matDocNo) {
+        whereClause += ` AND mseg.MBLNR = $${++count}`;
+        val.push(req.body.matDocNo);
+      }
 
-      resSend(res, true, 200, "Data fetched successfully", responseObj, null);
-    } else {
-      resSend(res, false, 200, "No Record Found", {}, null);
-    }
+      const finalQuery = grnQuery + whereClause;
+
+      const result = await getQuery({ query: finalQuery, values: val });
+
+      if (result.length) {
+        const responseObj = {
+          matDocNo: result[0].matDocNo,
+          entryDate: result[0].entryDate,
+          invoiceNo: result[0].invoiceNo,
+          // invoiceDate: result[0].invoiceDate,
+
+          fiscalYear: result[0].fiscalYear,
+          purchaseGroup: result[0].purchaseGroup,
+
+          // gateEntryNo: result[0].gateEntryNo,
+          plant: result[0].plant,
+          vendor_code: result[0].vendor_code,
+          vendor_name: result[0].vendor_name,
+          purchasing_doc_no: result[0].purchasing_doc_no,
+          // headerText: result[0].headerText,
+          // chalanNo: result[0].chalanNo,
+          lineItem: result.map((el) => ({
+            ...el,
+            materialNumber: removeZeroFn(el.materialNumber),
+          })),
+        };
+
+        resSend(res, true, 200, "Data fetched successfully", responseObj, null);
+      } else {
+        resSend(res, false, 200, "No Record Found", {}, null);
+      }
   } catch (error) {
     console.error("[error]", error);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
