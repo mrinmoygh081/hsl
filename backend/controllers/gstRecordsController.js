@@ -768,7 +768,7 @@ const uploadGstRecords = async (req, res) => {
       res,
       "S",
       200,
-      `${result.rowCount} GST record(s) uploaded successfully.`,
+      result.rowCount + " GST record(s) uploaded successfully.",
       result.rows,
       null,
     );
