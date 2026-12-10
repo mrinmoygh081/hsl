@@ -320,35 +320,35 @@ const addUser = async (req, res) => {
     // -----------------------------------------
     // 1. READ EXCEL AND VALIDATE DEPARTMENT
     // -----------------------------------------
-    for (const employee of payload) {
-      const pernr = employee.PERNR;
+    // for (const employee of payload) {
+    //   const pernr = employee.PERNR;
 
-      if (!pernr) {
-        return responseSend(
-          res,
-          "F",
-          400,
-          "Employee PERNR is missing",
-          null,
-          null,
-        );
-      }
-      const department = await getDepartmentByPernr(client, pernr);
-      if (!department) {
-        return responseSend(
-          res,
-          "F",
-          400,
-          "Department not found for employee",
-          { PERNR: pernr },
-          null,
-        );
-      }
+    //   if (!pernr) {
+    //     return responseSend(
+    //       res,
+    //       "F",
+    //       400,
+    //       "Employee PERNR is missing",
+    //       null,
+    //       null,
+    //     );
+    //   }
+    //   const department = await getDepartmentByPernr(client, pernr);
+    //   if (!department) {
+    //     return responseSend(
+    //       res,
+    //       "F",
+    //       400,
+    //       "Department not found for employee",
+    //       { PERNR: pernr },
+    //       null,
+    //     );
+    //   }
 
-      // Attach department ID for subsequent validation/use
-      employee.DEPARTMENT_ID = department;
-      console.log("Employee Department ID:", employee.DEPARTMENT_ID);
-    }
+    //   // Attach department ID for subsequent validation/use
+    //   employee.DEPARTMENT_ID = department;
+    //   console.log("Employee Department ID:", employee.DEPARTMENT_ID);
+    // }
 
     // -----------------------------------------
     // 2. INSERT EMPLOYEE DATA
