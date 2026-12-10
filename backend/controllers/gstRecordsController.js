@@ -805,7 +805,7 @@ const getGstRecordList = async (req, res) => {
     }
 
     const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
+    const limit = parseInt(req.query.limit, 10) || 50;
     const offset = (page - 1) * limit;
 
     const {
@@ -964,65 +964,6 @@ const getGstRecordList = async (req, res) => {
   } catch (error) {
     console.error("[error]  GST record list :", error);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
-  }
-};
-
-const getGstRecordList2 = async (req, res) => {
-  let client;
-
-  try {
-    client = await pool.connect();
-
-    // Get pagination parameters
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-
-    const offset = (page - 1) * limit;
-
-    // Fetch total records count
-    const countQuery = `
-      SELECT COUNT(*) AS total
-      FROM gst_records
-    `;
-
-    const countResult = await client.query(countQuery);
-    const totalRecords = parseInt(countResult.rows[0].total);
-
-    // Fetch paginated records
-    const dataQuery = `
-      SELECT *
-      FROM gst_records
-      ORDER BY id DESC
-      LIMIT $1 OFFSET $2
-    `;
-
-    const dataResult = await client.query(dataQuery, [limit, offset]);
-
-    const totalPages = Math.ceil(totalRecords / limit);
-
-    return res.status(200).json({
-      success: true,
-      message: "GST records fetched successfully",
-      pagination: {
-        totalRecords,
-        currentPage: page,
-        limit,
-        totalPages,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
-      },
-      data: dataResult.rows,
-    });
-  } catch (error) {
-    console.error("Error fetching GST records:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-      error: error.message,
-    });
-  } finally {
-    if (client) client.release();
   }
 };
 
