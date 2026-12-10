@@ -814,8 +814,6 @@ const getGstRecordList = async (req, res) => {
       from_date,
       to_date,
       gstr1_filing_status,
-      min_invoice_value,
-      max_invoice_value,
       gstr3b_filing_status,
     } = req.query;
 
@@ -855,21 +853,29 @@ const getGstRecordList = async (req, res) => {
     }
 
     // Invoice Date - From Date
+
     if (from_date) {
-      whereConditions.push(`invoice_date >= ?`);
+      whereConditions.push(`invoice_date >= $${queryParams.length + 1}::date`);
       queryParams.push(from_date);
     }
 
     // Invoice Date - To Date (Inclusive)
     if (to_date) {
-      whereConditions.push(`invoice_date < DATE_ADD(?, INTERVAL 1 DAY)`);
+      whereConditions.push(
+        `invoice_date < ($${queryParams.length + 1}::date + INTERVAL '1 day')`,
+      );
       queryParams.push(to_date);
     }
 
     // GSTR-1 Filing Status
     if (gstr1_filing_status?.trim()) {
-      whereConditions.push(`gstr1_filing_status = ?`);
+      whereConditions.push(`gstr1_filing_status = $${queryParams.length + 1}`);
       queryParams.push(gstr1_filing_status.trim());
+    }
+    // GSTR-3b Filing Status
+    if (gstr3b_filing_status?.trim()) {
+      whereConditions.push(`gstr3b_filing_status = $${queryParams.length + 1}`);
+      queryParams.push(gstr3b_filing_status.trim());
     }
 
     if (whereConditions.length > 0) {
@@ -885,7 +891,7 @@ const getGstRecordList = async (req, res) => {
     queryParams.push(limit, offset);
 
     let countQuery = `
-      SELECT COUNT(*) AS totalRecords
+      SELECT COUNT(*) AS totalrecords
       FROM gst_records`;
 
     const countConditions = [];
@@ -902,22 +908,29 @@ const getGstRecordList = async (req, res) => {
       countParams.push(`%${invoice_number.trim()}%`);
     }
 
-    // Invoice Date - From Date
     if (from_date) {
-      countConditions.push(`invoice_date >= ?`);
+      countConditions.push(`invoice_date >= $${countParams.length + 1}::date`);
       countParams.push(from_date);
     }
 
     // Invoice Date - To Date (Inclusive)
     if (to_date) {
-      countConditions.push(`invoice_date < DATE_ADD(?, INTERVAL 1 DAY)`);
+      countConditions.push(
+        `invoice_date < ($${countParams.length + 1}::date + INTERVAL '1 day')`,
+      );
       countParams.push(to_date);
     }
 
     // GSTR-1 Filing Status
     if (gstr1_filing_status?.trim()) {
-      countConditions.push(`gstr1_filing_status = ?`);
+      countConditions.push(`gstr1_filing_status = $${countParams.length + 1}`);
       countParams.push(gstr1_filing_status.trim());
+    }
+
+    // GSTR-3b Filing Status
+    if (gstr3b_filing_status?.trim()) {
+      countConditions.push(`gstr3b_filing_status = $${countParams.length + 1}`);
+      countParams.push(gstr3b_filing_status.trim());
     }
 
     if (countConditions.length > 0) {
@@ -925,21 +938,31 @@ const getGstRecordList = async (req, res) => {
           WHERE ${countConditions.join(" AND ")}
         `;
     }
-    console.log(6);
+
     const getGstRecordRes = await getQuery({
       query: getGstRecordQuery,
       values: queryParams,
     });
-    console.log(11, getGstRecordRes);
 
-    // const countResult = await getQuery({ countQuery, countParams });
+    const countResult = await getQuery({
+      query: countQuery,
+      values: countParams,
+    });
 
-    // console.log(12, gstRes);
-    // console.log(15, countResult);
+    const totalCount = parseInt(countResult[0].totalrecords);
 
-    resSend(res, true, 200, `Data fetch Succesfully.`, getGstRecordRes, null);
+    return resSend(
+      res,
+      true,
+      200,
+      "Data fetched successfully.",
+      getGstRecordRes,
+      null,
+      totalCount,
+      page,
+    );
   } catch (error) {
-    console.error("[error] list of pending employee", error);
+    console.error("[error]  GST record list :", error);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
   }
 };
