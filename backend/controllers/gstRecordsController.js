@@ -410,10 +410,20 @@ const uploadGstRecords = async (req, res) => {
         ),
       );
       const invoiceValue = parseAmount(
-        getValue(values, "invoicenotevaluerupees", "invoice_value"),
+        getValue(
+          values,
+          "invoicenotevalue",
+          "invoicenotevaluerupees",
+          "invoice_value",
+        ),
       );
       const taxableValue = parseAmount(
-        getValue(values, "taxablevaluerupees", "taxable_value"),
+        getValue(
+          values,
+          "taxablevalue",
+          "taxablevaluerupees",
+          "taxable_value",
+        ),
       );
       const integratedTax = parseAmount(
         getValue(values, "integratedtax", "integrated_tax"),
@@ -426,10 +436,12 @@ const uploadGstRecords = async (req, res) => {
       const cess = parseAmount(getValue(values, "cess"));
       const gstr1FilingStatus = getValue(
         values,
+        "gstr1iffgstr1a5filingstatus",
         "gstr1iffgstr1agstr15filingstatus",
       );
       const gstr1FilingDateValue = getValue(
         values,
+        "gstr1iffgstr1a5filingdate",
         "gstr1iffgstr1agstr15filingdate",
       );
       const gstr1FilingDate = gstr1FilingDateValue
@@ -437,6 +449,7 @@ const uploadGstRecords = async (req, res) => {
         : null;
       const gstr1FilingPeriod = getValue(
         values,
+        "gstr1iffgstr1a5filingperiod",
         "gstr1iffgstr1agstr15filingperiod",
       );
       const gstr3bFilingStatus = getValue(values, "gstr3bfilingstatus");
