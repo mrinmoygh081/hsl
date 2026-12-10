@@ -307,21 +307,21 @@ const GstUpload = () => {
     <div className="d-flex flex-column min-vh-100 bg-light">
       <MainHeader title="GST Upload" />
 
-      <div className="content d-flex flex-column flex-column-fluid">
-        <div className="container-fluid px-3 px-md-4 py-4 flex-grow-1">
+      <div className="d-flex flex-column flex-grow-1">
+        <div className="container-fluid px-3 px-md-4 pt-2 pb-3 flex-grow-1">
           {/* Header Bar */}
-          <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+          <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
             <div className="d-flex align-items-center">
               <button
-                className="btn btn-sm btn-outline-secondary me-3 d-inline-flex align-items-center"
+                className="btn btn-sm btn-outline-secondary me-2 d-inline-flex align-items-center"
                 type="button"
                 onClick={() => navigate("/po")}
                 title="Back to PO List"
               >
-                <FaCaretLeft className="fs-5 me-1" /> Back
+                <FaCaretLeft className="fs-6 me-1" /> Back
               </button>
               <div>
-                <h3 className="mb-0 fw-bold text-dark">GST Records - Excel Upload</h3>
+                <h5 className="mb-0 fw-bold text-dark">GST Records - Excel Upload</h5>
                 <small className="text-muted">Finance Department Portal for Bulk GST Records Management</small>
               </div>
             </div>
@@ -342,7 +342,7 @@ const GstUpload = () => {
               </button>
             </div>
 
-            <div className="card-body p-3">
+            <div className="card-body py-2 px-3">
               <div className="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center justify-content-between gap-3">
                 {/* Drag and Drop / Selected File Strip */}
                 <div className="flex-grow-1">
