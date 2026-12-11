@@ -38,16 +38,16 @@ export default function Login() {
   });
 
   // Test encryption on component mount
-  useEffect(() => {
-    const testPassword = "test123";
-    const encrypted = getEncryptedPasswordForAPI(testPassword, "AES_CBC");
-    console.log("🔐 Crypto-JS Encryption Test:", {
-      original: testPassword,
-      encrypted: encrypted.substring(0, 40) + "...",
-      keyLength: process.env.REACT_APP_ENCRYPTION_KEY?.length || 32,
-      algorithm: "AES-CBC-PKCS7",
-    });
-  }, []);
+  // useEffect(() => {
+  //   const testPassword = "test123";
+  //   const encrypted = getEncryptedPasswordForAPI(testPassword, "AES_CBC");
+  //   console.log("🔐 Crypto-JS Encryption Test:", {
+  //     original: testPassword,
+  //     encrypted: encrypted.substring(0, 40) + "...",
+  //     keyLength: process.env.REACT_APP_ENCRYPTION_KEY?.length || 32,
+  //     algorithm: "AES-CBC-PKCS7",
+  //   });
+  // }, []);
 
   // Timer effect for OTP
   useEffect(() => {
@@ -136,11 +136,11 @@ export default function Login() {
         password: encryptedPassword,
       };
 
-      console.log("📤 Send OTP Payload:", {
-        user_code: payload.vendor_code,
-        passwordPreview: payload.password.substring(0, 30) + "...",
-        isResend: payload.is_resend,
-      });
+      // console.log("📤 Send OTP Payload:", {
+      //   user_code: payload.vendor_code,
+      //   passwordPreview: payload.password.substring(0, 30) + "...",
+      //   isResend: payload.is_resend,
+      // });
 
       const res = await apiCallBack("POST", "auth2/login", payload, null);
 
