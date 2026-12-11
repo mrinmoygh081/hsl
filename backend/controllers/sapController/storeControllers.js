@@ -27,23 +27,13 @@ const insertGateEntryData = async (req, res) => {
       // console.log(payload[0]);
       const { ITEM_TAB, ...obj } = payload[index];
 
-      if (
-        !obj ||
-        typeof obj !== "object" ||
-        !Object.keys(obj).length ||
-        !obj.ENTRY_NO ||
-        !obj.W_YEAR
-      ) {
+      if (!obj || typeof obj !== "object" || !Object.keys(obj).length || !obj.ENTRY_NO || !obj.W_YEAR) {
         return responseSend(res, "F", 400, Message.INVALID_PAYLOAD, null, null);
       }
       // insert data in header table zmm_gate_entry_h
       try {
         insertPayload = await gateEntryHeaderPayload(obj);
-        const gate_entry_h_Insert = await generateInsertUpdateQuery(
-          insertPayload,
-          GATE_ENTRY_HEADER,
-          ["ENTRY_NO", "W_YEAR"],
-        );
+        const gate_entry_h_Insert = await generateInsertUpdateQuery(insertPayload, GATE_ENTRY_HEADER, ["ENTRY_NO", "W_YEAR"]);
         await poolQuery({
           client,
           query: gate_entry_h_Insert.q,
@@ -62,11 +52,7 @@ const insertGateEntryData = async (req, res) => {
         try {
           const zmilestonePayload = await gateEntryDataPayload(ITEM_TAB);
           insertedItems = zmilestonePayload;
-          const zmm_ge_line_item_q = await generateQueryForMultipleData(
-            zmilestonePayload,
-            GATE_ENTRY_DATA,
-            ["ENTRY_NO", "EBELN", "EBELP", "W_YEAR"],
-          );
+          const zmm_ge_line_item_q = await generateQueryForMultipleData(zmilestonePayload, GATE_ENTRY_DATA, ["ENTRY_NO", "EBELN", "EBELP", "W_YEAR"]);
           await poolQuery({
             client,
             query: zmm_ge_line_item_q.q,
@@ -99,14 +85,7 @@ const insertGateEntryData = async (req, res) => {
         await client.query("ROLLBACK");
       }
       if (transactionSuccessful === TRUE) {
-        responseSend(
-          res,
-          "S",
-          200,
-          "data insert succeed with",
-          insertedData,
-          null,
-        );
+        responseSend(res, "S", 200, "data insert succeed with", insertedData, null);
       }
       client.release();
     }
@@ -270,27 +249,21 @@ GROUP BY
 }
 
 async function getGrn(client, data) {
-  const grnQuery = `
+  let grnQuery = `
     SELECT MSEG.MBLNR AS "matDocNo",
-    	MSEG.EBELN AS "purchasing_doc_no",
-    	MSEG.BUDAT_MKPF AS "dateTime",
+      MSEG.EBELN AS "purchasing_doc_no",
+      MSEG.BUDAT_MKPF AS "dateTime",
       MSEG.LGORT AS "storageLocation",
-    	GE_D.INVNO  AS "invoice_no",
-    	GE_D.INV_DATE AS "invoice_date",
-    	GE_D.ENTRY_NO,
-      'grn_report' AS "documentType"
+      MSEG.inv_no   AS "invoice_no"
     FROM MSEG AS MSEG
-    LEFT JOIN ZMM_GATE_ENTRY_D AS GE_D 
-    	ON(GE_D.EBELN = MSEG.EBELN	AND GE_D.EBELP = MSEG.EBELP	AND GE_D.ZMBLNR = MSEG.MBLNR)
-    WHERE BWART IN ('101', '102')
-    	AND MSEG.EBELN = $1
+    LEFT JOIN ZMM_GATE_ENTRY_D AS GE_D
+      ON(GE_D.EBELN = MSEG.EBELN  AND GE_D.EBELP = MSEG.EBELP AND GE_D.ZMBLNR = MSEG.MBLNR)
+    WHERE MSEG.EBELN = $1
     GROUP BY(MSEG.MBLNR,
-    		 MSEG.EBELN,
+         MSEG.EBELN,
          MSEG.LGORT,
-    		 GE_D.ENTRY_NO,
-    		 GE_D.INV_DATE,
-    		 GE_D.INVNO,
-    		 MSEG.BUDAT_MKPF)`;
+         MSEG.BUDAT_MKPF, MSEG.inv_no)`;
+
   const result = await poolQuery({ client, query: grnQuery, values: data });
   return result;
 }
