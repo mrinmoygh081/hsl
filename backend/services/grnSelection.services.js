@@ -19,11 +19,18 @@ const parseGrnNos = (raw) => {
   if (!raw) return [];
   try {
     const v = typeof raw === "string" ? JSON.parse(raw) : raw;
-    if (Array.isArray(v)) return v.map((g) => (typeof g === "object" ? g?.grn_no : g)).filter(Boolean).map(String);
+    if (Array.isArray(v))
+      return v
+        .map((g) => (typeof g === "object" ? g?.grn_no : g))
+        .filter(Boolean)
+        .map(String);
   } catch {
     /* not JSON */
   }
-  return String(raw).split(",").map((s) => s.trim()).filter(Boolean);
+  return String(raw)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 };
 
 /**
@@ -45,9 +52,7 @@ async function getBilledGrnMap(client, purchasing_doc_no, excludeBtnNum) {
     values: [purchasing_doc_no],
   });
   const billed = new Map();
-  rows
-    .filter((r) => r.status !== REJECTED && r.btn_num !== excludeBtnNum)
-    .forEach((r) => parseGrnNos(r.grn_nos).forEach((g) => billed.set(g, r.btn_num)));
+  rows.filter((r) => r.status !== REJECTED && r.btn_num !== excludeBtnNum).forEach((r) => parseGrnNos(r.grn_nos).forEach((g) => billed.set(g, r.btn_num)));
   return billed;
 }
 
@@ -122,7 +127,7 @@ const sameInvoice = (a, b) => Boolean(a && b) && String(a).trim().toUpperCase() 
 async function listPoGrns(client, purchasing_doc_no, { unusedOnly = false, invoiceNo, excludeBtnNum } = {}) {
   const grnRows = await poolQuery({
     client,
-    query: `SELECT DISTINCT mblnr FROM mseg WHERE ebeln = $1 AND bwart = '101'`,
+    query: `SELECT DISTINCT mblnr FROM mseg WHERE ebeln = $1`,
     values: [purchasing_doc_no],
   });
   const grnNos = grnRows.map((r) => r.mblnr);
