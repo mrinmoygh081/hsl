@@ -623,8 +623,8 @@ const DemandManagement = () => {
                                 </td>
                                 <td>
                                   {index === dynamicFields.length - 1 && (
-                                    <FaPlus
-                                      onClick={() =>
+                                    <FaPlus aria-label="Add row"
+                                      className="cursor-pointer" onClick={() =>
                                         setDynamicFields([
                                           ...dynamicFields,
                                           {
@@ -745,8 +745,8 @@ const DemandManagement = () => {
                                 </td>
                                 <td>
                                   {index === dynamicFields.length - 1 && (
-                                    <FaPlus
-                                      onClick={() =>
+                                    <FaPlus aria-label="Add row"
+                                      className="cursor-pointer" onClick={() =>
                                         setDynamicFields([
                                           ...dynamicFields,
                                           {

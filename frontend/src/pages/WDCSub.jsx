@@ -1756,9 +1756,9 @@ const WDCSub = () => {
                               </td>
                               <td>
                                 {dynamicFields.length > 1 && (
-                                  <FaMinus className="me-3 cursor-pointer" onClick={() => setDynamicFields(dynamicFields.filter((_, i) => i !== index))} />
+                                  <FaMinus aria-label="Remove row" className="me-3 cursor-pointer" onClick={() => setDynamicFields(dynamicFields.filter((_, i) => i !== index))} />
                                 )}
-                                {index === dynamicFields.length - 1 && <FaPlus className="cursor-pointer" onClick={() => setDynamicFields([...dynamicFields, line_item_fields])} />}
+                                {index === dynamicFields.length - 1 && <FaPlus aria-label="Add row" className="cursor-pointer" onClick={() => setDynamicFields([...dynamicFields, line_item_fields])} />}
                               </td>
                             </tr>
                           </Fragment>
@@ -2303,8 +2303,8 @@ const WDCSub = () => {
                           </td>
                           <td className="p-4 align-top">
                             <div className="flex items-center space-x-4 pt-8">
-                              {formData.damage_array.length > 1 && <FaMinus className="me-3 cursor-pointer" onClick={() => removeDamageField(index)} />}
-                              {index === formData.damage_array.length - 1 && <FaPlus className="cursor-pointer" onClick={addDamageField} />}
+                              {formData.damage_array.length > 1 && <FaMinus aria-label="Remove row" className="me-3 cursor-pointer" onClick={() => removeDamageField(index)} />}
+                              {index === formData.damage_array.length - 1 && <FaPlus aria-label="Add row" className="cursor-pointer" onClick={addDamageField} />}
                             </div>
                           </td>
                         </tr>

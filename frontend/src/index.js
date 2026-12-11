@@ -8,13 +8,21 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { PersistGate } from "redux-persist/integration/react";
 import LoadingView from "./components/LoadingView";
+import { initPreferences } from "./a11y/preferences";
+import { watchControls } from "./a11y/labelControls";
+import { installPopupTranslation } from "./i18n/popups";
+
+installPopupTranslation();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
-root.render(
-  <Provider store={store}>
-    <PersistGate loading={<LoadingView />} persistor={persistor}>
-      <App />
-      <ToastContainer />
-    </PersistGate>
-  </Provider>
-);
+initPreferences().then(() => {
+  root.render(
+    <Provider store={store}>
+      <PersistGate loading={<LoadingView />} persistor={persistor}>
+        <App />
+        <ToastContainer />
+      </PersistGate>
+    </Provider>
+  );
+  watchControls();
+});

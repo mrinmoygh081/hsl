@@ -142,11 +142,11 @@ const RaiseDemand = () => {
               <div className="col-md-1 col-1 align-self-center">
                 {dynamicFields.length > 1 && (
                   <>
-                    <FaTrash className="cursor-pointer" onClick={() => handleRemoveField(index)} />
+                    <FaTrash aria-label="Remove row" className="cursor-pointer" onClick={() => handleRemoveField(index)} />
                     &nbsp;&nbsp;
                   </>
                 )}
-                <FaPlus className="cursor-pointer" onClick={handleAddField} />
+                <FaPlus aria-label="Add row" className="cursor-pointer" onClick={handleAddField} />
               </div>
             </div>
           ))}

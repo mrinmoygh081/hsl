@@ -74,7 +74,7 @@ const MultiSearchableSelect = ({ options = [], value = [], onChange, placeholder
         </span>
         <span style={{ position: "absolute", right: "10px" }}>
           {value.length > 0 && (
-            <span onClick={handleClearAll} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
+            <span aria-label="Clear selection" onClick={handleClearAll} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
               ✕
             </span>
           )}

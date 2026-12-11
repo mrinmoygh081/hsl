@@ -13,7 +13,7 @@ label {
   width: 90%;
 }
 .card_headline {
-  font-size: 24px;
+  font-size: calc(24px * var(--a11y-font-scale, 1));
   text-align: center;
 }
 .res_height {
@@ -25,7 +25,7 @@ label {
   cursor: pointer;
 }
 .table_styled tr td {
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
 }
 .table_styled tr td a {
   text-decoration: none;
@@ -41,7 +41,7 @@ label {
 }
 .card_header_data {
   margin-bottom: 7px;
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
 }
 .card_header_data .label {
   font-weight: 600;
@@ -109,5 +109,5 @@ label {
   align-items: center;
 }
 .log_in {
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
 }
