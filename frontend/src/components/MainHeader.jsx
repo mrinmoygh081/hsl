@@ -458,7 +458,7 @@ const MainHeader = ({ title }) => {
               <h3 className="modal-title">
                 <FaKey className="me-2" /> Change Password
               </h3>
-              <button className="modal-close-btn" onClick={closePasswordPopup}>
+              <button className="modal-close-btn" aria-label="Close" onClick={closePasswordPopup}>
                 <FaTimes />
               </button>
             </div>
@@ -481,7 +481,7 @@ const MainHeader = ({ title }) => {
                       required
                       autoFocus
                     />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowOldPassword(!showOldPassword)}>
+                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowOldPassword(!showOldPassword)} aria-label={showOldPassword ? "Hide password" : "Show password"}>
                       {showOldPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>
@@ -490,7 +490,7 @@ const MainHeader = ({ title }) => {
                   <label className="form-label">New Password</label>
                   <div className="input-group">
                     <input type={showNewPassword ? "text" : "password"} name="new_pw" className="form-control" value={passwordForm.new_pw} onChange={handleInputChange} required />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowNewPassword(!showNewPassword)}>
+                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowNewPassword(!showNewPassword)} aria-label={showNewPassword ? "Hide password" : "Show password"}>
                       {showNewPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>
@@ -508,7 +508,7 @@ const MainHeader = ({ title }) => {
                       onChange={handleInputChange}
                       required
                     />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowConfirmPassword(!showConfirmPassword)} aria-label={showConfirmPassword ? "Hide password" : "Show password"}>
                       {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>

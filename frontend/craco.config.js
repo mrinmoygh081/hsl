@@ -36,6 +36,21 @@ module.exports = {
         },
       });
 
+      // Screens get their JSX functions from src/i18n, which translates text (see src/i18n/translate.js).
+      // PDF / print pages keep React's own, so they stay in English.
+      webpackConfig.module.rules.push({
+        test: /\.jsx?$/,
+        include: path.resolve(__dirname, "src"),
+        exclude: [path.resolve(__dirname, "src/i18n"), path.resolve(__dirname, "src/pages/pdfs")],
+        resolve: {
+          alias: {
+            "react/jsx-runtime$": path.resolve(__dirname, "src/i18n/jsx-runtime.js"),
+            "react/jsx-dev-runtime$": path.resolve(__dirname, "src/i18n/jsx-dev-runtime.js"),
+          },
+        },
+      });
+      if (webpackConfig.cache) webpackConfig.cache.version = `${webpackConfig.cache.version}-i18n`;
+
       return webpackConfig;
     },
   },

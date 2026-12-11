@@ -123,7 +123,7 @@ export default function Header({ title, id }) {
 
                     {/* Label + value */}
                     <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.3 }}>
-                      <span style={{ fontSize: "10px", color: "#8a96a8", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" }}>PO Number</span>
+                      <span style={{ fontSize: "10px", color: "#5b6777", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" }}>PO Number</span>
                       <span style={{ fontSize: "12px", color: "#1a3c5e", fontWeight: 700 }}>{id}</span>
                     </div>
                   </div>
@@ -160,7 +160,7 @@ export default function Header({ title, id }) {
 
                   {/* Name */}
                   <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.3 }}>
-                    <span style={{ fontSize: "10px", color: "#8a96a8", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" }}>Logged In</span>
+                    <span style={{ fontSize: "10px", color: "#5b6777", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" }}>Logged In</span>
                     <span style={{ fontSize: "12px", color: "#1a3c5e", fontWeight: 600 }}>{user?.user?.name ? user.user.name : ""}</span>
                   </div>
 

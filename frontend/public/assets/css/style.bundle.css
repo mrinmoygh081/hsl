@@ -44383,7 +44383,7 @@ html {
   height: 100%;
   margin: 0;
   padding: 0;
-  font-size: 13px !important;
+  font-size: calc(13px * var(--a11y-font-scale, 1)) !important;
   font-weight: 400;
   font-family: Poppins, Helvetica, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -44392,13 +44392,13 @@ html {
 @media (max-width: 991.98px) {
   body,
   html {
-    font-size: 13px !important;
+    font-size: calc(13px * var(--a11y-font-scale, 1)) !important;
   }
 }
 @media (max-width: 767.98px) {
   body,
   html {
-    font-size: 12px !important;
+    font-size: calc(12px * var(--a11y-font-scale, 1)) !important;
   }
 }
 body a:active,
@@ -48032,7 +48032,7 @@ body {
 }
 .logo_link span {
   text-decoration: none;
-    font-size: 38px;
+    font-size: calc(38px * var(--a11y-font-scale, 1));
     margin-left: 5px;
     font-weight: 700;
     letter-spacing: 1px;

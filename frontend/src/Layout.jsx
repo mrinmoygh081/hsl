@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { ASSIGNER, DEPT_DESIGN, DEPT_FI, DEPT_IT, DEPT_QAP, USER_VENDOR } from "./constants/userConstants";
 import ChakraLoader from "./components/ChakraLoader";
@@ -105,7 +105,7 @@ function Layout() {
 
   if (!token || !isLoggedIn) {
     return (
-      <BrowserRouter>
+      <>
         <Suspense fallback={<ChakraLoader />}>
           <Routes>
             <Route path="/" element={<Login />} />
@@ -114,25 +114,25 @@ function Layout() {
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </Suspense>
-      </BrowserRouter>
+      </>
     );
   }
 
   if (user?.department_id === 19) {
     return (
-      <BrowserRouter>
+      <>
         <Suspense fallback={<ChakraLoader />}>
           <Routes>
             <Route path="*" element={<Navigate to="/synci-data" replace />} />
             <Route path="/synci-data" element={<SyncComponent />} />
           </Routes>
         </Suspense>
-      </BrowserRouter>
+      </>
     );
   }
 
   return (
-    <BrowserRouter>
+    <>
       <Suspense fallback={<ChakraLoader />}>
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard/task-list" replace />} />
@@ -273,7 +273,7 @@ function Layout() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-    </BrowserRouter>
+    </>
   );
 }
 
