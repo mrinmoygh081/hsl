@@ -127,7 +127,7 @@ const sameInvoice = (a, b) => Boolean(a && b) && String(a).trim().toUpperCase() 
 async function listPoGrns(client, purchasing_doc_no, { unusedOnly = false, invoiceNo, excludeBtnNum } = {}) {
   const grnRows = await poolQuery({
     client,
-    query: `SELECT DISTINCT mblnr FROM mseg WHERE ebeln = $1`,
+    query: `SELECT DISTINCT mblnr FROM mseg WHERE ebeln = $1 AND bwart = '101' OR bwart = '105'`,
     values: [purchasing_doc_no],
   });
   const grnNos = grnRows.map((r) => r.mblnr);
