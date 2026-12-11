@@ -254,6 +254,7 @@ async function getGrn(client, data) {
       MSEG.EBELN AS "purchasing_doc_no",
       MSEG.BUDAT_MKPF AS "dateTime",
       MSEG.LGORT AS "storageLocation",
+      'grn_report' AS "documentType",
       MSEG.inv_no   AS "invoice_no"
     FROM MSEG AS MSEG
     LEFT JOIN ZMM_GATE_ENTRY_D AS GE_D

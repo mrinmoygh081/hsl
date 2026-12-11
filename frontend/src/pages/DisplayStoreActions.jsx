@@ -198,6 +198,8 @@ const DisplayStoreActions = () => {
                                                     })}
                                                 </td>
                                                 <td>
+                                                  {console.log("hf", item.documentType)}
+                                                  {console.log(`${doc_routes[item.documentType]}/${JSON.stringify(CheckFileHandler(item))}?po=${id}`)}
                                                   {item.documentType === "icgrn_report" ? (
                                                     user.department_id === 15 ? (
                                                       <Link to={`${doc_routes[item.documentType]}/${JSON.stringify(CheckFileHandler(item))}?po=${id}`} rel="noreferrer">
