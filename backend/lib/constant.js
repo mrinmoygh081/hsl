@@ -150,6 +150,7 @@ exports.BTN_DEDUCTION_RATES = { BG_INTEREST: 8.75, GST_TDS: 2, BUILDER_CESS: 1, 
 exports.GST_TDS_PO_THRESHOLD = 250000;
 exports.LD_RATE_PER_WEEK = 0.5;
 exports.LD_MATERIAL_GRACE_DAYS = 7;
+exports.LD_DEFAULT_MAX_PERCENT = 5; // Max LD % when the PO (zpo_milestone.ld_max) has none
 
 // To-Be 6.16 payment mode flag set by Finance
 exports.PAYMENT_MODE_REGULAR = "REGULAR";

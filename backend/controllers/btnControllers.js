@@ -36,8 +36,9 @@ const {
 const { resolveSubmitter, notifyOnBehalf, isDealingOfficer } = require("../services/onBehalf.services");
 const { notifyPoUsers } = require("../services/poMail.services");
 const { getSelectedGrns, listPoGrns, toStoredGrns, isGrnValueMatched, parseGrnNos } = require("../services/grnSelection.services");
-const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions } = require("../services/btnDeduction.services");
-const { postBillToZfbc, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
+const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions, getPoMaxLd } = require("../services/btnDeduction.services");
+const { checkGstCompliance, getBgRetention } = require("../services/btnRetention.services");
+const { postBillToSap, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
 const { calculateMaterialLd } = require("../services/ldCalculation.services");
 const { resSend } = require("../lib/resSend");
 const {
@@ -472,6 +473,20 @@ const submitBTN = async (req, res) => {
       net_with_gst = parseFloat(net_with_gst.toFixed(2));
     }
 
+    // 4b. RETENTIONS: GST on the bill when the invoice is not GST-compliant (GSTR-1 and GSTR-3B = Y in gst_records),
+    //     and ekko.bg_value while the BG is not submitted and approved
+    const gstCheck = await checkGstCompliance(client, {
+      purchasing_doc_no,
+      invoice_no,
+      invoice_date,
+      gst_no,
+      net_claim_amount,
+      net_with_gst,
+    });
+    const bgRetention = await getBgRetention(client, purchasing_doc_no);
+    const gstRetentionAmt = gstCheck.retention_amount;
+    const payableAmt = parseFloat((Number(net_with_gst) - gstRetentionAmt - bgRetention.bg_retention_amt).toFixed(2));
+
     // 5. FETCH DATA SEQUENTIALLY
     const getDoQuery = getUserDetailsQuery("do", "$1");
     const c_dates = await getContractualDates(client, purchasing_doc_no);
@@ -514,11 +529,13 @@ const submitBTN = async (req, res) => {
       declaration1,
       declaration2,
       associated_po,
-      gst_no,
+      gst_no: gst_no || gstCheck.gstin,
       company_name,
-      gst_retention_percent,
-      gst_retention_amt,
-      payable_amt,
+      gst_filed: gstCheck.filed,
+      gst_retention_percent: gstCheck.filed ? 0 : totalGST,
+      gst_retention_amt: gstRetentionAmt,
+      bg_retention_amt: bgRetention.bg_retention_amt,
+      payable_amt: payableAmt,
       created_at: getEpochTime(),
     };
 
@@ -939,6 +956,8 @@ const submitBTNByDO = async (req, res) => {
     // 5a-2. LD per GRN line from SAP dates (PO line EINDT vs GRN document date); the DO cannot change the
     //       contractual date, so LD fields always come from the server calculation.
     if (btnRow) {
+      // Max LD comes from the PO terms (5% when none); the DO does not choose it
+      payload.max_ld = String(await getPoMaxLd(client, purchasing_doc_no));
       const ld = await calculateMaterialLd(
         client,
         purchasing_doc_no,
@@ -1000,6 +1019,16 @@ const submitBTNByDO = async (req, res) => {
         null,
       );
     }
+
+    // BG retention: ekko.bg_value while the BG is not submitted and approved (not entered by the DO)
+    const bgRetention = await getBgRetention(client, purchasing_doc_no);
+    if (Math.abs(Number(payload.bg_retention_amt || 0) - bgRetention.bg_retention_amt) > 1) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, `BG retention has changed to ${bgRetention.bg_retention_amt}. Please refresh the page.`, null, null);
+    }
+    payload.bg_retention_amt = bgRetention.bg_retention_amt;
+    payload.other_deduction = bgRetention.bg_retention_amt;
+    payload.o_ret_per = "0";
 
     payload.net_claim_amount = btnListPayload?.net_claim_amount;
     payload.btn_type = btnListPayload?.btn_type;
@@ -2031,6 +2060,38 @@ const getBtnDeductionDefaults = async (req, res) => {
 };
 
 /**
+ * GST compliance of a material bill invoice (invoice no + supplier GSTIN + financial year in gst_records,
+ * GSTR-1 and GSTR-3B status = Y). GET /po/btn/gstCompliance?poNo=&btn_num=
+ *   or, before the bill exists: ?poNo=&invoice_no=&invoice_date=&gst_no=&net_claim_amount=&net_with_gst=
+ */
+const getBtnGstCompliance = async (req, res) => {
+  let client;
+  try {
+    const { poNo, btn_num } = req.query;
+    if (!poNo) return resSend(res, false, 200, "Please send poNo", null, null);
+    client = await poolClient();
+    let params = { ...req.query, purchasing_doc_no: poNo };
+    if (btn_num) {
+      const row = (
+        await poolQuery({
+          client,
+          query: `SELECT invoice_no, invoice_date, gst_no, net_claim_amount, net_with_gst FROM ${BTN_MATERIAL} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+          values: [btn_num, poNo],
+        })
+      )[0];
+      if (!row) return resSend(res, false, 200, "Bill not found", null, null);
+      params = { ...row, purchasing_doc_no: poNo };
+    }
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await checkGstCompliance(client, params), null);
+  } catch (error) {
+    console.error("[ERROR] getBtnGstCompliance", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
+/**
  * LD of a material bill per GRN line (contractual date = ekpo.eindt, actual = GRN document date).
  * GET /po/btn/ldCalculation?poNo=&btn_num=&grn_nos=g1,g2&max_ld=
  *   grn_nos  GRNs being selected by the DO; without it the bill's saved GRNs are used
@@ -2038,7 +2099,7 @@ const getBtnDeductionDefaults = async (req, res) => {
 const getBtnLdCalculation = async (req, res) => {
   let client;
   try {
-    const { poNo, btn_num, grn_nos, max_ld } = req.query;
+    const { poNo, btn_num, grn_nos } = req.query;
     if (!poNo) return resSend(res, false, 200, "Please send poNo", null, null);
     client = await poolClient();
     let grnNos = String(grn_nos || "")
@@ -2049,7 +2110,7 @@ const getBtnLdCalculation = async (req, res) => {
       const row = (await poolQuery({ client, query: `SELECT grn_nos FROM ${BTN_MATERIAL} WHERE btn_num = $1 AND purchasing_doc_no = $2`, values: [btn_num, poNo] }))[0];
       grnNos = parseGrnNos(row?.grn_nos);
     }
-    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await calculateMaterialLd(client, poNo, grnNos, max_ld), null);
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, await calculateMaterialLd(client, poNo, grnNos, await getPoMaxLd(client, poNo)), null);
   } catch (error) {
     console.error("[ERROR] getBtnLdCalculation", error);
     return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
@@ -2093,7 +2154,8 @@ async function isFinanceNodalOfficer(client, userCode) {
  * Finance acts on a material bill pending with the caller: the Dealing Finance Officer (status RECEIVED) or the
  * Finance Nodal Officer directly (status SUBMITTED_BY_DO, assigned to him by the DO).
  *   APPROVE - statutory deductions + remarks saved, final net payable = DO net payable - statutory deductions,
- *             bill posted to SAP ZFBC (marked SAP pending while the API is not configured)
+ *             bill posted to SAP: MIRO then ZFBC (prod LAN only; elsewhere marked SAP pending). Any SAP failure
+ *             rolls the approval back with "SAP is not connected"; a MIRO already created is reused on retry.
  *   RETURN  - returned to the Dealing Officer with observations (remarks mandatory)
  * POST /po/btn/financeAction { btn_num, purchasing_doc_no, action, remarks, deductions: [{deduction_type, base_amount, rate, amount, remarks}] }
  */
@@ -2122,6 +2184,20 @@ const financeActionBtn = async (req, res) => {
       return resSend(res, false, 200, "This bill is not pending with you.", null, null);
     }
 
+    // A MIRO already posted in SAP (ZFBC failed) fixes the amounts: finish the SAP posting instead of returning the bill
+    if (isReturn) {
+      const miro = (
+        await poolQuery({
+          client,
+          query: `SELECT sap_miro_no FROM ${BTN_MATERIAL_DO} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+          values: [btn_num, purchasing_doc_no],
+        })
+      )[0];
+      if (miro?.sap_miro_no) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, `MIRO ${miro.sap_miro_no} is already posted in SAP for this bill. Please Submit again to complete the SAP posting.`, null, null);
+      }
+    }
     const doUser = isReturn ? (await poolQuery({ client, query: `SELECT ernam FROM ekko WHERE ebeln = $1`, values: [purchasing_doc_no] }))[0]?.ernam : null;
     const status = isReturn ? RETURN_TO_DO : APPROVED;
     let listRemarks = remarks;
@@ -2147,13 +2223,10 @@ const financeActionBtn = async (req, res) => {
       }
       await saveDeductions(client, { btn_num, purchasing_doc_no, created_by: tokenData.vendor_code }, deductionCheck.rows);
 
-      sap = await postBillToZfbc(client, {
+      sap = await postBillToSap(client, {
         btn_num,
         purchasing_doc_no,
         deductions: deductionCheck.rows,
-        statutory_deduction: deductionCheck.total,
-        final_net_payable: finalNet,
-        finance_by: tokenData.vendor_code,
         remarks,
       });
       if (!sap.success) {
@@ -2177,7 +2250,8 @@ const financeActionBtn = async (req, res) => {
       );
       await client.query(q, val);
       netPayable = finalNet;
-      if (sap.status === SAP_ZFBC_PENDING) listRemarks = `${remarks} [SAP ZFBC pending]`;
+      if (sap.status === SAP_ZFBC_PENDING) listRemarks = `${remarks} [SAP posting pending]`;
+      else if (sap.miro_no) listRemarks = `${remarks} [SAP MIRO ${sap.miro_no}/${sap.fiscal_year}]`;
     }
 
     await addToBTNListClient(
@@ -2203,8 +2277,8 @@ const financeActionBtn = async (req, res) => {
     const message = isReturn
       ? "Bill returned to the Dealing Officer."
       : sap.status === SAP_ZFBC_PENDING
-        ? "Bill processed by Finance. SAP ZFBC posting is pending (API not configured yet)."
-        : "Bill processed by Finance and posted to SAP.";
+        ? "Bill submitted successfully. SAP posting is pending (SAP is posted from the production LAN server only)."
+        : "Bill submitted successfully";
     return resSend(res, true, 200, message, null, null);
   } catch (error) {
     console.error("[ERROR] financeActionBtn", error);
@@ -2901,6 +2975,7 @@ const checkInvoceFile = async (req, res) => {
 };
 
 module.exports = {
+  getBtnGstCompliance,
   getBtnLdCalculation,
   financeActionBtn,
   setBtnPaymentMode,

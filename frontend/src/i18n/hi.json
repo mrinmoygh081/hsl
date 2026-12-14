@@ -707,7 +707,7 @@
     "GRN/WDC no": "GRN/WDC सं.",
     "GST % is as per PO": "GST % PO के अनुसार है",
     "GST not paid by vendor": "विक्रेता द्वारा GST का भुगतान नहीं",
-    "GST not paid by vendor (checked against GST return)": "विक्रेता द्वारा GST का भुगतान नहीं (GST रिटर्न से जाँचा गया)",
+    "GST Retension": "GST रिटेंशन",
     "GST percentage must be between 0 and 100": "GST प्रतिशत 0 से 100 के बीच होना चाहिए",
     "GST Records - Excel Upload": "GST रिकॉर्ड - Excel अपलोड",
     "GST Records List": "GST रिकॉर्ड सूची",
@@ -1568,7 +1568,6 @@
     "Status updated successfully": "स्थिति सफलतापूर्वक अद्यतन हुई",
     "Statutory Compliances": "सांविधिक अनुपालन",
     "Statutory Deductions": "सांविधिक कटौतियाँ",
-    "Statutory Deductions (To-Be 6.15)": "सांविधिक कटौतियाँ (To-Be 6.15)",
     "Store Issue Requisition": "भंडार निर्गम मांगपत्र",
     "Store Transport (05)": "भंडार परिवहन (05)",
     "Strong": "मज़बूत",
@@ -1833,7 +1832,25 @@
     "You're going to Reject the SDBG. Please confirm": "आप SDBG अस्वीकृत करने जा रहे हैं। कृपया पुष्टि करें",
     "You're going to remove this holiday. Please confirm": "आप यह अवकाश हटाने जा रहे हैं। कृपया पुष्टि करें",
     "You're going to return the SDBG Entry to Dealing Officer to recheck. Please confirm": "आप SDBG प्रविष्टि पुनः जाँच हेतु डीलिंग अधिकारी को लौटाने जा रहे हैं। कृपया पुष्टि करें",
-    "Zip File is mandatory": "Zip फ़ाइल अनिवार्य है"
+    "Zip File is mandatory": "Zip फ़ाइल अनिवार्य है",
+    "GST Return Status": "GST रिटर्न स्थिति",
+    "GST Retention": "GST प्रतिधारण",
+    "BG Retention": "BG प्रतिधारण",
+    "Payable Amount": "देय राशि",
+    "Maximum LD": "अधिकतम LD",
+    "As per PO terms": "PO शर्तों के अनुसार",
+    "Not in PO terms - default 5%": "PO शर्तों में नहीं - डिफ़ॉल्ट 5%",
+    "GST not filed yet": "GST अभी फाइल नहीं हुआ",
+    "GST filed (GSTR-1 and GSTR-3B)": "GST फाइल हो गया (GSTR-1 और GSTR-3B)",
+    "BG submitted and approved": "BG जमा और अनुमोदित",
+    "Enter the Invoice No. and Date to check the GST return": "GST रिटर्न जाँचने हेतु इनवॉइस संख्या और तिथि दर्ज करें",
+    "Proceed with GST retention": "GST प्रतिधारण के साथ आगे बढ़ें",
+    "Invoice not found in GST returns": "GST रिटर्न में इनवॉइस नहीं मिला",
+    "Vendor GSTIN not found": "विक्रेता GSTIN नहीं मिला",
+    "GST filed (GSTR-1 and GSTR-3B) - no retention": "GST फाइल हो गया (GSTR-1 और GSTR-3B) - कोई प्रतिधारण नहीं",
+    "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically": "GST अभी फाइल नहीं हुआ (GSTR-1 / GSTR-3B) - GST राशि स्वतः प्रतिधारित",
+    "Unable to check the GST return status. Please try again.": "GST रिटर्न स्थिति की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।",
+    "SAP MIRO No.": "SAP MIRO संख्या"
   },
   "patterns": {
     "\"{}\" exceeds 5MB limit.": "\"{}\" 5MB की सीमा से बड़ी है।",
@@ -1880,6 +1897,7 @@
     "{} is not a PDF file!": "{} PDF फ़ाइल नहीं है!",
     "{} supporting document(s) uploaded!": "{} सहायक दस्तावेज़ अपलोड हुए!",
     "{} user(s) activated successfully.": "{} उपयोगकर्ता सफलतापूर्वक सक्रिय किए गए।",
-    "{} user(s) deactivated successfully.": "{} उपयोगकर्ता सफलतापूर्वक निष्क्रिय किए गए।"
+    "{} user(s) deactivated successfully.": "{} उपयोगकर्ता सफलतापूर्वक निष्क्रिय किए गए।",
+    "BG not submitted and approved - BG value ₹ {} retained": "BG जमा और अनुमोदित नहीं - BG मूल्य ₹ {} प्रतिधारित"
   }
 }

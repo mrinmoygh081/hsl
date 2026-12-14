@@ -8,10 +8,11 @@ const Message = require("../utils/messages");
  * @param {String} url
  * @param {String} method
  * @param {JSON} postData
+ * @param {Number} timeoutMs optional: reject when SAP does not answer in time (0 = no timeout)
  * @returns Promise
  */
 
-function makeHttpRequest(url, method = "GET", postData = null) {
+function makeHttpRequest(url, method = "GET", postData = null, timeoutMs = 0) {
   return new Promise((resolve, reject) => {
     // Parse the URL
     const urlParts = new URL(url);
@@ -26,7 +27,8 @@ function makeHttpRequest(url, method = "GET", postData = null) {
     const options = {
       hostname: urlParts.hostname,
       port: urlParts.port,
-      path: urlParts.pathname,
+      // keep the query string (e.g. ?sap-client=200)
+      path: urlParts.pathname + urlParts.search,
       method: method.toUpperCase(),
       headers: {
         "Content-Type": "application/json",
@@ -61,6 +63,9 @@ function makeHttpRequest(url, method = "GET", postData = null) {
     req.on("error", (error) => {
       reject({ statusCode, error });
     });
+    if (timeoutMs > 0) {
+      req.setTimeout(timeoutMs, () => req.destroy(new Error(`SAP request timed out after ${timeoutMs} ms`)));
+    }
 
     // If it's a POST request, write the postData to the request
     if (method.toUpperCase() === "POST" && postData !== null) {

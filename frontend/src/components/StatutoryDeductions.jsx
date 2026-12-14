@@ -53,7 +53,9 @@ const PercentOrAmount = ({ value, onChange, base }) => (
   </div>
 );
 
-const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSdbgDate, onChange, onDefaults, initialRows }) => {
+/* gstNotFiled: result of the live GST return check (true = not filed, false = filed, null = unknown).
+   When known it decides "GST not paid by vendor" automatically and the checkbox is locked. */
+const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSdbgDate, onChange, onDefaults, initialRows, gstNotFiled = null }) => {
   const [defaults, setDefaults] = useState(null);
   const [bgInterest, setBgInterest] = useState({ on: false, bgAmount: "" });
   const [gstTdsOn, setGstTdsOn] = useState(false);
@@ -150,6 +152,11 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
     return list.filter((d) => d.amount > 0);
   }, [bgInterest, bgDelayDays, gstTdsOn, itTds, cessOn, pfEsiOn, gstNotPaidOn, tcs, advance, recoveries, base, gstAmount, rates]);
 
+  // GST compliance (gst_records: GSTR-1 and GSTR-3B = Y) applies the GST retention automatically
+  useEffect(() => {
+    if (gstNotFiled !== null && defaults) setGstNotPaidOn(gstNotFiled);
+  }, [gstNotFiled, defaults, initialRows]);
+
   const total = r2(rows.reduce((s, d) => s + d.amount, 0));
   useEffect(() => {
     onChange({ rows, total });
@@ -158,20 +165,15 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
 
   const amountOf = (type) => rows.filter((d) => d.deduction_type === type).reduce((s, d) => s + d.amount, 0);
   const Amt = ({ type }) => <b className="ms-3">&#8377; {r2(amountOf(type))}</b>;
-  const check = (checked, set, label) => (
+  const check = (checked, set, label, disabled = false) => (
     <div className="form-check form-check-inline mb-0">
-      <input className="form-check-input" type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+      <input className="form-check-input" type="checkbox" checked={checked} disabled={disabled} onChange={(e) => set(e.target.checked)} />
       <label className="form-check-label">{label}</label>
     </div>
   );
 
   return (
     <>
-      <tr>
-        <td colSpan={2} className="fw-bold bg-light">
-          Statutory Deductions (To-Be 6.15)
-        </td>
-      </tr>
       {/* <tr>
         <td>BG Interest ({rates.BG_INTEREST}% p.a.)</td>
         <td className="btn_value">
@@ -228,9 +230,14 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
         </td>
       </tr>
       <tr>
-        <td>GST not paid by vendor (checked against GST return)</td>
+        <td>GST Retension</td>
         <td className="btn_value">
-          {check(gstNotPaidOn, setGstNotPaidOn, `Deduct GST amount ₹ ${r2(gstAmount)}`)}
+          {check(gstNotPaidOn, setGstNotPaidOn, `Deduct GST amount ₹ ${r2(gstAmount)}`, gstNotFiled !== null)}
+          {gstNotFiled !== null && (
+            <small className={`d-block ${gstNotFiled ? "text-danger" : "text-success"}`}>
+              {gstNotFiled ? "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically" : "GST filed (GSTR-1 and GSTR-3B) - no retention"}
+            </small>
+          )}
           <Amt type="GST_NOT_PAID" />
         </td>
       </tr>

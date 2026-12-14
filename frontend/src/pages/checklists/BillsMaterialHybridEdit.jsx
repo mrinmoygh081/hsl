@@ -52,6 +52,11 @@ const parseLdLines = (raw) => {
   }
 };
 
+const ANY_OTHER_KINDS = [
+  { prefix: "any_other_deduction", label: "Any Other Deduction" },
+  { prefix: "any_other_retension", label: "Any Other Retention" },
+];
+
 const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileKey, filenameKey, filepathKey, fileidKey, doForm, setDoForm, netClaimAmount, token, id }) => {
   const [showInfo, setShowInfo] = useState(false);
   const currentType = doForm?.[typeKey];
@@ -224,6 +229,8 @@ const BillsMaterialHybridEdit = () => {
   const [savedDeductions, setSavedDeductions] = useState(null);
   const [financeRemarks, setFinanceRemarks] = useState("");
   const [ld, setLd] = useState(null);
+  // GST return check of the invoice (re-checked live): when not filed, Finance retains the GST amount
+  const [gstCheck, setGstCheck] = useState(null);
 
   const storedGrns = parseStoredGrns(data?.grn_nos);
   const needsGrnSelection = Boolean(data) && (data?.bill_mode === BILL_MODE_SIMPLE || !storedGrns.length);
@@ -239,6 +246,8 @@ const BillsMaterialHybridEdit = () => {
   const canFinanceEdit = isFinanceUser && isAssignedToMe && FINANCE_EDIT_STATUSES.includes(latest?.status);
   const showDoSection = canDoEdit || (Boolean(doSaved) && (Boolean(isDO) || isFinanceUser));
   const doNetPayable = num(doSaved?.net_payable_amount);
+  // BG retention = ekko.bg_value while the BG is not submitted and approved (from the server, not entered by the DO)
+  const bgRetention = canDoEdit ? num(deductionDefaults?.bg_retention_amt) : num(doSaved?.bg_retention_amt ?? doSaved?.other_deduction);
   const finalNetPayable = r2(doNetPayable - num(statutory?.total));
 
   const getBTNData = async () => {
@@ -277,26 +286,28 @@ const BillsMaterialHybridEdit = () => {
         doForm?.drg_penalty,
         doForm?.qap_penalty,
         doForm?.ilms_penalty,
-        doForm?.o_ret_per,
+        0,
         doForm?.p_estimate_amount,
       );
       const anyOtherDeduction = parseFloat(doForm?.any_other_deduction_amount) || 0;
       const anyOtherRetention = parseFloat(doForm?.any_other_retension_amount) || 0;
-      const totalDeduction = (parseFloat(report?.deduct) || 0) + anyOtherDeduction + anyOtherRetention;
-      const netPayable = (parseFloat(report?.net_pay) || 0) - anyOtherDeduction - anyOtherRetention;
+      const totalDeduction = r2((parseFloat(report?.deduct) || 0) + bgRetention + anyOtherDeduction + anyOtherRetention);
+      const netPayable = r2((parseFloat(report?.net_pay) || 0) - bgRetention - anyOtherDeduction - anyOtherRetention);
 
       setDoForm((prevForm) => ({
         ...prevForm,
         total_deduction: totalDeduction,
         net_payable_amount: netPayable,
-        other_deduction: report?.other,
+        o_ret_per: "0",
+        other_deduction: bgRetention,
+        bg_retention_amt: bgRetention,
       }));
     }
   }, [
     data?.net_claim_amount,
     data?.net_with_gst,
     doForm?.ld_amount,
-    doForm?.o_ret_per,
+    bgRetention,
     doForm?.p_estimate_amount,
     doForm?.any_other_deduction_amount,
     doForm?.any_other_retension_amount,
@@ -360,7 +371,17 @@ const BillsMaterialHybridEdit = () => {
     }
   };
 
+  const getGstCheck = async () => {
+    try {
+      const res = await apiCallBack("GET", `po/btn/gstCompliance?poNo=${id}&btn_num=${state}`, null, token);
+      if (res?.status) setGstCheck(res.data);
+    } catch (error) {
+      console.error("Error checking GST return:", error);
+    }
+  };
+
   useEffect(() => {
+    getGstCheck();
     getBTNData();
     getDataByBTN();
     getEmp();
@@ -376,7 +397,6 @@ const BillsMaterialHybridEdit = () => {
         ...prev,
         ...doSaved,
         ld_ge_date: epochToYmd(doSaved.ld_ge_date),
-        any_other_category: num(doSaved.any_other_deduction_amount) > 0 ? "deduction" : "",
       }));
     } else if (isReforward) {
       setDoForm((prev) => ({
@@ -384,7 +404,6 @@ const BillsMaterialHybridEdit = () => {
         contractual_ld: doSaved.contractual_ld || prev.contractual_ld,
         max_ld: doSaved.max_ld || prev.max_ld,
         max_penalty: doSaved.max_penalty || prev.max_penalty,
-        o_ret_per: doSaved.o_ret_per ?? prev.o_ret_per,
       }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -405,19 +424,25 @@ const BillsMaterialHybridEdit = () => {
       return;
     }
     let active = true;
-    const maxLd = doForm?.max_ld && doForm.max_ld !== "select" ? doForm.max_ld : "";
-    apiCallBack("GET", `po/btn/ldCalculation?poNo=${id}&btn_num=${state}&grn_nos=${encodeURIComponent(ldGrnKey)}&max_ld=${maxLd}`, null, token)
+    // Max LD comes from the PO terms (5% when none) on the server
+    apiCallBack("GET", `po/btn/ldCalculation?poNo=${id}&btn_num=${state}&grn_nos=${encodeURIComponent(ldGrnKey)}`, null, token)
       .then((res) => {
         if (!active || !res?.status) return;
         setLd(res.data);
-        setDoForm((prev) => ({ ...prev, ld_amount: res.data.total, contractual_ld: res.data.contractual_ld || "", ld_ge_date: res.data.ld_ge_date || "" }));
+        setDoForm((prev) => ({
+          ...prev,
+          ld_amount: res.data.total,
+          contractual_ld: res.data.contractual_ld || "",
+          ld_ge_date: res.data.ld_ge_date || "",
+          max_ld: res.data.max_ld != null ? String(res.data.max_ld) : prev.max_ld,
+        }));
       })
       .catch((error) => console.error("Error calculating LD:", error));
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ldGrnKey, doForm?.max_ld, canDoEdit]);
+  }, [ldGrnKey, canDoEdit]);
   const ldLines = canDoEdit ? ld?.lines || [] : parseLdLines(doSaved?.ld_details);
   const ldRate = deductionDefaults?.ld_rate_per_week ?? 0.5;
   const ldGrace = deductionDefaults?.ld_material_grace_days ?? 7;
@@ -454,6 +479,8 @@ const BillsMaterialHybridEdit = () => {
       if (res?.status) {
         toast.success(res.message);
         navigate(`/invoice-and-payment-process/${id}`);
+      } else if (res?.message === "SAP is not connected") {
+        toast.error(res.message);
       } else {
         toast.warn(res?.message || "Could not submit the bill.");
       }
@@ -465,10 +492,10 @@ const BillsMaterialHybridEdit = () => {
 
   const handleDeductionDefaults = (d) => {
     setDeductionDefaults(d);
-    // Max LD from the PO terms when the DO has not chosen one yet
-    if (d?.ld_max) setDoForm((prev) => (prev?.max_ld && prev.max_ld !== "select" ? prev : { ...prev, max_ld: String(parseFloat(d.ld_max)) }));
+    // Max LD from the PO terms (the server falls back to 5% when the PO has none); not chosen by the DO
+    if (d?.ld_max != null) setDoForm((prev) => ({ ...prev, max_ld: String(d.ld_max) }));
   };
-  const maxLdOptions = [...new Set(["0", "5", "10", deductionDefaults?.ld_max ? String(parseFloat(deductionDefaults.ld_max)) : null].filter(Boolean))];
+  const maxLdValue = canDoEdit ? deductionDefaults?.ld_max : doSaved?.max_ld;
 
   useEffect(() => {
     if (!canDoEdit) return;
@@ -646,33 +673,18 @@ const BillsMaterialHybridEdit = () => {
                                           </tr>
                                         )}
                                         <tr>
-                                          <td>
-                                            Liquidated damage{" "}
-                                            <div className="d-flex gap-2 align-items-center">
-                                              <span>Max LD </span>
-                                              <select
-                                                name="max_ld"
-                                                id=""
-                                                className="form-select"
-                                                style={{ maxWidth: "100px" }}
-                                                value={doForm?.max_ld ?? "select"}
-                                                onChange={(e) => {
-                                                  const val = e.target.value;
-                                                  setDoForm((prev) => ({
-                                                    ...prev,
-                                                    max_ld: val,
-                                                  }));
-                                                }}
-                                              >
-                                                <option value="select">Select LD</option>
-                                                {maxLdOptions.map((v) => (
-                                                  <option key={v} value={v}>
-                                                    {v}%
-                                                  </option>
-                                                ))}
-                                              </select>
-                                            </div>
+                                          <td>Maximum LD</td>
+                                          <td className="btn_value">
+                                            <b>{maxLdValue != null && maxLdValue !== "" ? `${num(maxLdValue)}%` : "--"}</b>
+                                            {canDoEdit && deductionDefaults && (
+                                              <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                                {deductionDefaults.ld_max_from_po ? "As per PO terms" : "Not in PO terms - default 5%"}
+                                              </span>
+                                            )}
                                           </td>
+                                        </tr>
+                                        <tr>
+                                          <td>Liquidated damage</td>
                                           <td className="btn_value">
                                             {ldLines.length ? (
                                               <table className="table table-sm table-bordered mb-2" style={{ fontSize: "12px" }}>
@@ -815,170 +827,96 @@ const BillsMaterialHybridEdit = () => {
                                           </td>
                                         </tr>
                                         <tr>
-                                          <td>Retension (BG)if any (%)</td>
+                                          <td>BG Retention</td>
                                           <td className="btn_value">
-                                            <input
-                                              type="number"
-                                              name="o_ret_per"
-                                              className="form-control"
-                                              value={doForm?.o_ret_per}
-                                              onChange={(e) => {
-                                                let value = e.target.value;
-                                                if (value > 100) value = 100;
-                                                if (value < 0) value = 0;
-                                                setDoForm((prev) => ({
-                                                  ...prev,
-                                                  o_ret_per: value,
-                                                }));
-                                              }}
-                                              onWheel={inputOnWheelPrevent}
-                                              min="0"
-                                              max="100"
-                                            />
-                                            <span className="ms-1">%</span>
-                                            <span className="ms-2">Retension Amount: {doForm?.other_deduction}</span>
+                                            <b>&#8377; {bgRetention.toFixed(2)}</b>
+                                            {canDoEdit && deductionDefaults && (
+                                              <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                                {deductionDefaults.bg_approved
+                                                  ? "BG submitted and approved"
+                                                  : `BG not submitted and approved - BG value ₹ ${num(deductionDefaults.bg_value).toFixed(2)} retained`}
+                                              </span>
+                                            )}
                                           </td>
                                         </tr>
-                                        {/* ===== ANY OTHER DEDUCTION - COMPLETE ROW ===== */}
-                                        {canDoEdit ? (
-                                          <tr>
-                                            <td>
-                                              Any Other Deduction / Retention
-                                              <div className="d-flex gap-2 align-items-center mt-1">
-                                                <span>Category</span>
-                                                <select
-                                                  className="form-select"
-                                                  style={{ maxWidth: "180px" }}
-                                                  value={doForm?.any_other_category || ""}
-                                                  onChange={(e) => {
-                                                    const cat = e.target.value;
-                                                    // Reset both when category changes
-                                                    setDoForm((prev) => ({
-                                                      ...prev,
-                                                      any_other_category: cat,
-                                                      // Reset deduction
-                                                      any_other_deduction_type: "",
-                                                      any_other_deduction_value: "",
-                                                      any_other_deduction_amount: 0,
-                                                      any_other_deduction_remarks: "",
-                                                      any_other_deduction_file: null,
-                                                      any_other_deduction_filename: "",
-                                                      any_other_deduction_file_path: "",
-                                                      any_other_deduction_file_id: "",
-                                                      // Reset retention
-                                                      any_other_retension_type: "",
-                                                      any_other_retension_value: "",
-                                                      any_other_retension_amount: 0,
-                                                      any_other_retension_remarks: "",
-                                                      any_other_retension_file: null,
-                                                      any_other_retension_filename: "",
-                                                      any_other_retension_file_path: "",
-                                                      any_other_retension_file_id: "",
-                                                    }));
-                                                  }}
-                                                >
-                                                  <option value="">Select Category</option>
-                                                  <option value="deduction">Any Other Deduction</option>
-                                                  <option value="retention">Any Other Retention</option>
-                                                </select>
-                                              </div>
-                                              {/* Type dropdown — category select hone ke baad dikhega */}
-                                              {doForm?.any_other_category && (
-                                                <div className="d-flex gap-2 align-items-center mt-2">
+                                        {/* ===== ANY OTHER DEDUCTION and ANY OTHER RETENTION (both can be applied) ===== */}
+                                        {ANY_OTHER_KINDS.map((k) =>
+                                          canDoEdit ? (
+                                            <tr key={k.prefix}>
+                                              <td>
+                                                {k.label}
+                                                <div className="d-flex gap-2 align-items-center mt-1">
                                                   <span>Type</span>
                                                   <select
                                                     className="form-select"
                                                     style={{ maxWidth: "130px" }}
-                                                    value={
-                                                      doForm?.any_other_category === "deduction" ? doForm?.any_other_deduction_type || "" : doForm?.any_other_retension_type || ""
-                                                    }
+                                                    value={doForm?.[`${k.prefix}_type`] || ""}
                                                     onChange={(e) => {
                                                       const newType = e.target.value;
-                                                      if (doForm?.any_other_category === "deduction") {
-                                                        setDoForm((prev) => ({
-                                                          ...prev,
-                                                          any_other_deduction_type: newType,
-                                                          any_other_deduction_value: "",
-                                                          any_other_deduction_amount: 0,
-                                                          any_other_deduction_remarks: "",
-                                                          any_other_deduction_file: null,
-                                                          any_other_deduction_filename: "",
-                                                          any_other_deduction_file_path: "",
-                                                          any_other_deduction_file_id: "",
-                                                        }));
-                                                      } else {
-                                                        setDoForm((prev) => ({
-                                                          ...prev,
-                                                          any_other_retension_type: newType,
-                                                          any_other_retension_value: "",
-                                                          any_other_retension_amount: 0,
-                                                          any_other_retension_remarks: "",
-                                                          any_other_retension_file: null,
-                                                          any_other_retension_filename: "",
-                                                          any_other_retension_file_path: "",
-                                                          any_other_retension_file_id: "",
-                                                        }));
-                                                      }
+                                                      setDoForm((prev) => ({
+                                                        ...prev,
+                                                        [`${k.prefix}_type`]: newType,
+                                                        [`${k.prefix}_value`]: "",
+                                                        [`${k.prefix}_amount`]: 0,
+                                                        [`${k.prefix}_remarks`]: "",
+                                                        [`${k.prefix}_file`]: null,
+                                                        [`${k.prefix}_filename`]: "",
+                                                        [`${k.prefix}_file_path`]: "",
+                                                        [`${k.prefix}_file_id`]: "",
+                                                      }));
                                                     }}
                                                   >
-                                                    <option value="">Select</option>
+                                                    <option value="">None</option>
                                                     <option value="percent">Percent (%)</option>
                                                     <option value="price">Price (₹)</option>
                                                   </select>
                                                 </div>
-                                              )}
-                                            </td>
-
-                                            <td className="btn_value">
-                                              {/* ───── DEDUCTION UI ───── */}
-                                              {doForm?.any_other_category === "deduction" && (
+                                              </td>
+                                              <td className="btn_value">
                                                 <AnyOtherDynamicFields
-                                                  typeKey="any_other_deduction_type"
-                                                  valueKey="any_other_deduction_value"
-                                                  amountKey="any_other_deduction_amount"
-                                                  remarksKey="any_other_deduction_remarks"
-                                                  fileKey="any_other_deduction_file"
-                                                  filenameKey="any_other_deduction_filename"
-                                                  filepathKey="any_other_deduction_file_path"
-                                                  fileidKey="any_other_deduction_file_id"
+                                                  typeKey={`${k.prefix}_type`}
+                                                  valueKey={`${k.prefix}_value`}
+                                                  amountKey={`${k.prefix}_amount`}
+                                                  remarksKey={`${k.prefix}_remarks`}
+                                                  fileKey={`${k.prefix}_file`}
+                                                  filenameKey={`${k.prefix}_filename`}
+                                                  filepathKey={`${k.prefix}_file_path`}
+                                                  fileidKey={`${k.prefix}_file_id`}
                                                   doForm={doForm}
                                                   setDoForm={setDoForm}
                                                   netClaimAmount={data?.net_claim_amount}
                                                   token={token}
                                                   id={id}
                                                 />
-                                              )}
-
-                                              {/* ───── RETENTION UI ───── */}
-                                              {doForm?.any_other_category === "retention" && (
-                                                <AnyOtherDynamicFields
-                                                  typeKey="any_other_retension_type"
-                                                  valueKey="any_other_retension_value"
-                                                  amountKey="any_other_retension_amount"
-                                                  remarksKey="any_other_retension_remarks"
-                                                  fileKey="any_other_retension_file"
-                                                  filenameKey="any_other_retension_filename"
-                                                  filepathKey="any_other_retension_file_path"
-                                                  fileidKey="any_other_retension_file_id"
-                                                  doForm={doForm}
-                                                  setDoForm={setDoForm}
-                                                  netClaimAmount={data?.net_claim_amount}
-                                                  token={token}
-                                                  id={id}
-                                                />
-                                              )}
-                                            </td>
-                                          </tr>
-                                        ) : (
-                                          <tr>
-                                            <td>Any Other Deduction</td>
-                                            <td className="btn_value">
-                                              <b>&#8377; {num(doForm?.any_other_deduction_amount)}</b>
-                                              {doForm?.any_other_deduction_remarks && <span className="ms-3 text-muted">{doForm.any_other_deduction_remarks}</span>}
-                                            </td>
-                                          </tr>
+                                              </td>
+                                            </tr>
+                                          ) : (
+                                            <tr key={k.prefix}>
+                                              <td>{k.label}</td>
+                                              <td className="btn_value">
+                                                <b>&#8377; {num(doForm?.[`${k.prefix}_amount`])}</b>
+                                                {doForm?.[`${k.prefix}_remarks`] && <span className="ms-3 text-muted">{doForm[`${k.prefix}_remarks`]}</span>}
+                                              </td>
+                                            </tr>
+                                          ),
                                         )}
-                                        {/* ===== ANY OTHER DEDUCTION END ===== */}
+                                        <tr>
+                                          <td>GST Return Status</td>
+                                          <td className="btn_value">
+                                            {!gstCheck ? (
+                                              "--"
+                                            ) : gstCheck.filed ? (
+                                              <span className="badge bg-success">GST filed (GSTR-1 and GSTR-3B)</span>
+                                            ) : (
+                                              <>
+                                                <span className="badge bg-danger">GST not filed yet</span>
+                                                <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                                  {gstCheck.reason} - GST amount &#8377; {num(gstCheck.gst_amount).toFixed(2)} will be retained by Finance
+                                                </span>
+                                              </>
+                                            )}
+                                          </td>
+                                        </tr>
                                         <tr>
                                           <td>Total deductions (Dealing Officer)</td>
                                           <td>
@@ -1059,7 +997,7 @@ const BillsMaterialHybridEdit = () => {
                       {(canFinanceEdit || (doSaved?.finance_at && (isDO || isFinanceUser))) && (
                         <div className="col-12">
                           <div className="card">
-                            <h3 className="m-3">FINANCE DEPARTMENT:</h3>
+                            <h3 className="m-3">ENTRY BY FINANCE DEPARTMENT:</h3>
                             <div className="card-body p-3">
                               <div className="table-responsive">
                                 <table className="table table-striped table-bordered table_height">
@@ -1074,6 +1012,7 @@ const BillsMaterialHybridEdit = () => {
                                         aSdbgDate={form?.a_sdbg_date}
                                         onChange={setStatutory}
                                         initialRows={savedDeductions}
+                                        gstNotFiled={gstCheck ? !gstCheck.filed : null}
                                       />
                                     ) : (
                                       <>
@@ -1130,6 +1069,15 @@ const BillsMaterialHybridEdit = () => {
                                             )}
                                           </td>
                                         </tr>
+                                        {doSaved?.sap_miro_no && (
+                                          <tr>
+                                            <td>SAP MIRO No.</td>
+                                            <td>
+                                              <b>{doSaved.sap_miro_no}</b>
+                                              {doSaved.sap_miro_fiscal_year && <span className="ms-2 text-muted">({doSaved.sap_miro_fiscal_year})</span>}
+                                            </td>
+                                          </tr>
+                                        )}
                                       </>
                                     )}
                                   </tbody>

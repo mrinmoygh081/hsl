@@ -3,16 +3,28 @@
  * Rows live in btn_deduction (one row per deduction type, OTHER_RECOVERY may repeat).
  */
 const { poolQuery } = require("../config/pgDbConfig");
-const { INSERT, BTN_DEDUCTION_TYPES, BTN_DEDUCTION_RATES, GST_TDS_PO_THRESHOLD, LD_RATE_PER_WEEK, LD_MATERIAL_GRACE_DAYS } = require("../lib/constant");
+const { INSERT, BTN_DEDUCTION_TYPES, BTN_DEDUCTION_RATES, GST_TDS_PO_THRESHOLD, LD_RATE_PER_WEEK, LD_MATERIAL_GRACE_DAYS, LD_DEFAULT_MAX_PERCENT } = require("../lib/constant");
+const { getBgRetention } = require("./btnRetention.services");
 const { BTN_DEDUCTION } = require("../lib/tableName");
 const { generateQuery, getEpochTime } = require("../lib/utils");
 
 const ALLOWED = new Set(Object.values(BTN_DEDUCTION_TYPES));
 const round2 = (n) => parseFloat((Number(n) || 0).toFixed(2));
 
+/** Max LD % of the PO (zpo_milestone.ld_max), LD_DEFAULT_MAX_PERCENT when the PO has none */
+async function getPoMaxLd(client, purchasing_doc_no) {
+  const rows = await poolQuery({
+    client,
+    query: `SELECT MAX(NULLIF(ld_max, '')) AS ld_max FROM zpo_milestone WHERE ebeln = $1`,
+    values: [purchasing_doc_no],
+  });
+  const v = parseFloat(rows[0]?.ld_max);
+  return Number.isFinite(v) ? v : LD_DEFAULT_MAX_PERCENT;
+}
+
 /** PO figures the DO screen needs to calculate deductions. */
 async function getDeductionDefaults(client, purchasing_doc_no) {
-  const [po, milestone, bg] = await Promise.all([
+  const [po, milestone, bg, bgRetention] = await Promise.all([
     poolQuery({
       client,
       query: `SELECT COALESCE(SUM(NULLIF(netwr, '')::numeric), 0) AS po_value FROM ekpo WHERE ebeln = $1 AND (loekz IS NULL OR loekz <> 'L')`,
@@ -32,18 +44,23 @@ async function getDeductionDefaults(client, purchasing_doc_no) {
               ) AS bg_amount`,
       values: [purchasing_doc_no],
     }),
+    getBgRetention(client, purchasing_doc_no),
   ]);
+  const ldMaxPo = parseFloat(milestone[0]?.ld_max);
   const po_value = round2(po[0]?.po_value);
   return {
     po_value,
     gst_tds_applicable: po_value > GST_TDS_PO_THRESHOLD,
     gst_tds_threshold: GST_TDS_PO_THRESHOLD,
     ld_min: milestone[0]?.ld_min ?? null,
-    ld_max: milestone[0]?.ld_max ?? null,
+    // Max LD % from the PO terms; 5% when the PO has none
+    ld_max: Number.isFinite(ldMaxPo) ? ldMaxPo : LD_DEFAULT_MAX_PERCENT,
+    ld_max_from_po: Number.isFinite(ldMaxPo),
     ld_rate_per_week: LD_RATE_PER_WEEK,
     ld_material_grace_days: LD_MATERIAL_GRACE_DAYS,
     bg_amount: bg[0]?.bg_amount != null ? round2(bg[0].bg_amount) : null,
     rates: BTN_DEDUCTION_RATES,
+    ...bgRetention,
   };
 }
 
@@ -93,4 +110,10 @@ async function getDeductions(client, btn_num, purchasing_doc_no) {
   });
 }
 
-module.exports = { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions };
+module.exports = {
+  getPoMaxLd,
+  getDeductionDefaults,
+  validateDeductions,
+  saveDeductions,
+  getDeductions,
+};

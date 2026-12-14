@@ -135,6 +135,9 @@ const BillsMaterialHybrid = () => {
   });
   const [fileInputKey, setFileInputKey] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
+  // BG retention (ekko.bg_value while the BG is not submitted and approved) and GST return check of the invoice
+  const [bg, setBg] = useState(null);
+  const [gstCheck, setGstCheck] = useState(null);
 
   /* ---------------------------- derived values ---------------------------- */
 
@@ -146,6 +149,10 @@ const BillsMaterialHybrid = () => {
   const grnDiff = round2(num(form.invoice_value) - grnTotal);
   const isGrnMatched = isGrnValueMatched(form.invoice_value, grnTotal);
   const gateEntries = [...new Set((form.grns || []).map((g) => g.gate_entry_no).filter(Boolean))].join(", ");
+  const bgRetention = num(bg?.bg_retention_amt);
+  const gstAmount = round2(Math.max(0, num(form?.net_with_gst) - num(form?.net_claim_amount)));
+  const gstRetention = gstCheck && !gstCheck.filed ? gstAmount : 0;
+  const payableAmount = round2(num(form?.net_with_gst) - gstRetention - bgRetention);
 
   /* ------------------------------ data load ------------------------------ */
 
@@ -161,6 +168,13 @@ const BillsMaterialHybrid = () => {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (!id || !token) return;
+    apiCallBack("GET", `po/btn/deductionDefaults?poNo=${id}`, null, token)
+      .then((res) => res?.status && setBg(res.data))
+      .catch((error) => console.error("Error fetching BG retention:", error));
+  }, [id, token]);
 
   useEffect(() => {
     (async () => {
@@ -197,6 +211,36 @@ const BillsMaterialHybrid = () => {
     const withGst = round2(net * (1 + gstPct / 100));
     setForm((prev) => (prev.net_claim_amount === net && prev.net_with_gst === withGst ? prev : { ...prev, net_claim_amount: net, net_with_gst: withGst }));
   }, [form?.invoice_value, form?.debit_note, form?.credit_note, form?.cgst, form?.sgst, form?.igst]);
+
+  /* --------------------------- GST return check --------------------------- */
+  // Invoice No. + supplier GSTIN + financial year of the invoice date must be in gst_records with GSTR-1 and GSTR-3B = Y
+  const fetchGstCheck = async () => {
+    const params = new URLSearchParams({
+      poNo: id,
+      invoice_no: String(form?.invoice_no || "").trim(),
+      invoice_date: String(form?.invoice_date || ""),
+      gst_no: form?.gst_no || "",
+      net_claim_amount: String(num(form?.net_claim_amount)),
+      net_with_gst: String(num(form?.net_with_gst)),
+    });
+    const res = await apiCallBack("GET", `po/btn/gstCompliance?${params.toString()}`, null, token);
+    return res?.status ? res.data : null;
+  };
+
+  useEffect(() => {
+    if (!debouncedInvoiceNo || !toDateObj(form?.invoice_date)) {
+      setGstCheck(null);
+      return;
+    }
+    let active = true;
+    fetchGstCheck()
+      .then((r) => active && setGstCheck(r))
+      .catch((error) => console.error("Error checking GST return:", error));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedInvoiceNo, form?.invoice_date, form?.gst_no]);
 
   /* ------------------------------ handlers ------------------------------ */
 
@@ -300,6 +344,37 @@ const BillsMaterialHybrid = () => {
     if (num(form?.cgst) === 0 && num(form?.sgst) === 0 && num(form?.igst) === 0) {
       const ok = await confirmDialog("No GST entered", "CGST, SGST and IGST are all 0%. Do you want to continue?");
       if (!ok) return;
+    }
+    // GST return check at submission: when GST is not filed, the GST amount of the bill is retained
+    let check = null;
+    try {
+      check = await fetchGstCheck();
+      setGstCheck(check);
+    } catch (error) {
+      console.error("Error checking GST return:", error);
+    }
+    if (!check) {
+      toast.error("Unable to check the GST return status. Please try again.");
+      return;
+    }
+    if (!check.filed && gstAmount > 0) {
+      const result = await Swal.fire({
+        title: "GST not filed yet",
+        html:
+          `GST return of Invoice No. <b>${check.invoice_no}</b> (GSTIN ${check.gstin || "--"}, FY ${check.financial_year || "--"}) is not filed ` +
+          `(GSTR-1 and GSTR-3B must be filed).<br/><small>${check.reason || ""}</small><br/><br/>` +
+          `GST amount <b>&#8377; ${gstAmount.toFixed(2)}</b> will be retained from this bill.` +
+          (bgRetention > 0 ? `<br/>BG retention <b>&#8377; ${bgRetention.toFixed(2)}</b> (BG not submitted and approved).` : "") +
+          `<br/>Payable amount: <b>&#8377; ${round2(num(form?.net_with_gst) - gstAmount - bgRetention).toFixed(2)}</b>`,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#2a2d93",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Proceed with GST retention",
+        cancelButtonText: "Cancel",
+        allowOutsideClick: false,
+      });
+      if (!result.isConfirmed) return;
     }
     return actionHandlerBTN("BillsMaterialHybrid", token, id, { ...form, grn_nos: isAdvance ? form.grns : [] }, setForm, initialData, navigate);
   };
@@ -570,6 +645,44 @@ const BillsMaterialHybrid = () => {
                                       <td>Net claim amount with GST:</td>
                                       <td className="btn_value">
                                         <b>{form?.net_with_gst}</b>
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td>GST Return Status:</td>
+                                      <td className="btn_value">
+                                        {!gstCheck ? (
+                                          <span className="text-muted">Enter the Invoice No. and Date to check the GST return</span>
+                                        ) : gstCheck.filed ? (
+                                          <Badge ok>GST filed (GSTR-1 and GSTR-3B)</Badge>
+                                        ) : (
+                                          <>
+                                            <Badge ok={false}>GST not filed yet</Badge>
+                                            <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                              {gstCheck.reason}
+                                            </span>
+                                          </>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td>GST Retention:</td>
+                                      <td className="btn_value">
+                                        <b>&#8377; {gstRetention.toFixed(2)}</b>
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td>BG Retention:</td>
+                                      <td className="btn_value">
+                                        <b>&#8377; {bgRetention.toFixed(2)}</b>
+                                        <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                          {!bg ? "" : bg.bg_approved ? "BG submitted and approved" : `BG not submitted and approved - BG value ₹ ${num(bg.bg_value).toFixed(2)} retained`}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td>Payable Amount:</td>
+                                      <td className="btn_value">
+                                        <b>&#8377; {payableAmount.toFixed(2)}</b>
                                       </td>
                                     </tr>
 

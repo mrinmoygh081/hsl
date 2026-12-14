@@ -62,12 +62,12 @@ const MainHeader = ({ title }) => {
             res?.details?.unread_count !== undefined
               ? Number(res.details.unread_count)
               : res?.unread_count !== undefined
-              ? Number(res.unread_count)
-              : Array.isArray(res?.details?.notifications)
-              ? res.details.notifications.filter((n) => !n.is_read).length
-              : Array.isArray(res?.data)
-              ? res.data.length
-              : 0;
+                ? Number(res.unread_count)
+                : Array.isArray(res?.details?.notifications)
+                  ? res.details.notifications.filter((n) => !n.is_read).length
+                  : Array.isArray(res?.data)
+                    ? res.data.length
+                    : 0;
           setNotificationCount(count || 0);
         }
       } catch (err) {
@@ -268,8 +268,7 @@ const MainHeader = ({ title }) => {
   // User Active/Inactive strictly visible only to IT Dept Nodal (department_id === 1 && internal_role_id === 1) or K375 (Sadasiva Sir)
   const showUserStatus =
     Number(user?.user_type) !== USER_VENDOR &&
-    ((Number(user?.department_id) === DEPT_IT && Number(user?.internal_role_id) === ASSIGNER) ||
-      String(user?.vendor_code || "").trim() === "K375");
+    ((Number(user?.department_id) === DEPT_IT && Number(user?.internal_role_id) === ASSIGNER) || String(user?.vendor_code || "").trim() === "K375");
 
   return (
     <>
@@ -411,26 +410,17 @@ const MainHeader = ({ title }) => {
             )}
 
             {/* NOTIFICATION (Bell Icon) */}
-            <Link
-              to="/notifications"
-              className="mh-nav-item mh-nav-item--notification"
-              title="Missed Milestone Notifications"
-            >
+            <Link to="/notifications" className="mh-nav-item mh-nav-item--notification" title="Missed Milestone Notifications">
               <div style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
                 <FaBell style={{ fontSize: "16px" }} className={`mh-nav-icon ${notificationCount > 0 ? "mh-bell-active" : ""}`} />
-                {notificationCount > 0 && (
-                  <span className="mh-notification-badge">
-                    {notificationCount > 99 ? "99+" : notificationCount}
-                  </span>
-                )}
+                {notificationCount > 0 && <span className="mh-notification-badge">{notificationCount > 99 ? "99+" : notificationCount}</span>}
               </div>
             </Link>
 
-            {/* GST UPLOAD (Visible only to Finance) */}
             {showFinance && (
-              <Link to="/gst-upload" className="mh-nav-item mh-nav-item--gst" title="GST Upload">
+              <Link to="/gst-upload" className="mh-nav-item mh-nav-item--gst" title="GST">
                 <FaFileExcel className="mh-nav-icon" />
-                <span>GST UPLOAD</span>
+                <span>GST</span>
               </Link>
             )}
           </div>
@@ -439,7 +429,9 @@ const MainHeader = ({ title }) => {
           <div className="mh-user">
             <div className="mh-user-info">
               <span className="mh-user-label">Username:</span>
-              <span className="mh-user-code" title={user?.name}>{user?.name}</span>
+              <span className="mh-user-code" title={user?.name}>
+                {user?.name}
+              </span>
             </div>
 
             <button className="mh-logout-btn" onClick={handleLogout} title="Logout">
@@ -481,7 +473,12 @@ const MainHeader = ({ title }) => {
                       required
                       autoFocus
                     />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowOldPassword(!showOldPassword)} aria-label={showOldPassword ? "Hide password" : "Show password"}>
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary"
+                      onClick={() => setShowOldPassword(!showOldPassword)}
+                      aria-label={showOldPassword ? "Hide password" : "Show password"}
+                    >
                       {showOldPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>
@@ -490,7 +487,12 @@ const MainHeader = ({ title }) => {
                   <label className="form-label">New Password</label>
                   <div className="input-group">
                     <input type={showNewPassword ? "text" : "password"} name="new_pw" className="form-control" value={passwordForm.new_pw} onChange={handleInputChange} required />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowNewPassword(!showNewPassword)} aria-label={showNewPassword ? "Hide password" : "Show password"}>
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      aria-label={showNewPassword ? "Hide password" : "Show password"}
+                    >
                       {showNewPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>
@@ -508,7 +510,12 @@ const MainHeader = ({ title }) => {
                       onChange={handleInputChange}
                       required
                     />
-                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowConfirmPassword(!showConfirmPassword)} aria-label={showConfirmPassword ? "Hide password" : "Show password"}>
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                    >
                       {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
                     </button>
                   </div>

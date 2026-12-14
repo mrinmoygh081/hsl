@@ -1,76 +1,236 @@
 /* eslint-disable no-undef */
 /**
- * Material bill posting to SAP (ZFBC) when Finance submits the bill.
- * Endpoint: SAP_ZFBC_API_URL in the env file (full URL). Called with the SAP basic-auth credentials
- * (SAP_API_AUTH_USERNAME / SAP_API_AUTH_PASSWORD) through makeHttpRequest.
- * The SAP API is not ready yet (2026-11-30): while the URL is empty the bill is approved and marked
- * SAP pending. The payload below is provisional - align the field names once SAP shares the ZFBC structure.
+ * Material bill posting to SAP when Finance approves the bill (BillsMaterialHybridEdit).
+ *
+ *   1. MIRO  - SAP_MIRO_API_URL (default http://10.100.2.45:50100/sap/bc/zovms_miro?sap-client=200)
+ *              header (invoice date, invoice no, GST status, Finance remarks), the bill's GRN lines (po_items)
+ *              and one GL line per deduction (gl_items; account from btn_deduction_gl -> gl_records).
+ *   2. ZFBC  - SAP_ZFBC_API_URL (default http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200)
+ *              with the MIRO no. / fiscal year returned by MIRO.
+ *
+ * Both must answer status "SUCCESS"; otherwise the approval is rolled back ("SAP is not connected").
+ * The MIRO no. is saved outside the approval transaction, so a retry after a ZFBC failure posts ZFBC only
+ * and SAP never gets a duplicate MIRO document.
+ *
+ * SAP is called only on the production LAN server (NODE_ENV=prod and SERVER_ENV=LAN). Elsewhere (dev) the
+ * bill is approved and marked SAP pending. Finance actions are LAN-only by route, so NIC never gets here.
+ * Calls use the SAP basic-auth credentials (SAP_API_AUTH_USERNAME / SAP_API_AUTH_PASSWORD) via makeHttpRequest.
  */
-const { poolQuery } = require("../config/pgDbConfig");
+const { poolQuery, getQuery } = require("../config/pgDbConfig");
 const { makeHttpRequest } = require("../config/sapServerConfig");
-const { getYyyyMmDd, getEpochTime } = require("../lib/utils");
+const { getEpochTime } = require("../lib/utils");
+const { LAN_SERVER } = require("../lib/constant");
+const { parseGrnNos } = require("./grnSelection.services");
+const { checkGstCompliance, toInvoiceYmd } = require("./btnRetention.services");
 
 const SAP_ZFBC_PENDING = "PENDING";
 const SAP_ZFBC_SENT = "SENT";
+const SAP_NOT_CONNECTED = "SAP is not connected";
+const DEFAULT_MIRO_URL = "http://10.100.2.45:50100/sap/bc/zovms_miro?sap-client=200";
+const DEFAULT_ZFBC_URL = "http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200";
+const SAP_TIMEOUT_MS = 60000;
 
-const amt = (v) => (Number(v) || 0).toFixed(2);
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-async function buildZfbcPayload(client, { btn_num, purchasing_doc_no, deductions, statutory_deduction, final_net_payable, finance_by, remarks }) {
+/** SAP is posted only from the production LAN server */
+const isSapLive = () => process.env.NODE_ENV === "prod" && process.env.SERVER_ENV === LAN_SERVER;
+
+/** Indian date of today -> 'YYYY' */
+const currentYear = () => toInvoiceYmd(Date.now()).slice(0, 4);
+
+/** Load the bill (btn), the Dealing Officer entries (btn_do) and the PO vendor */
+async function loadBill(client, btn_num, purchasing_doc_no) {
   const [bill] = await poolQuery({
     client,
-    query: `SELECT btn.btn_num, btn.purchasing_doc_no, btn.vendor_code, btn.invoice_no, btn.invoice_date, btn.net_claim_amount, btn.net_with_gst,
-                   btn.cgst, btn.sgst, btn.igst, btn_do.total_deduction, btn_do.net_payable_amount
+    query: `SELECT btn.btn_num, btn.purchasing_doc_no, btn.vendor_code, btn.invoice_no, btn.invoice_date, btn.gst_no,
+                   btn.net_claim_amount, btn.net_with_gst, btn.cgst, btn.sgst, btn.igst, btn.grn_nos,
+                   d.ld_amount, d.total_deduction, d.bg_retention_amt, d.other_deduction,
+                   d.any_other_deduction_amount, d.any_other_retension_amount,
+                   d.sap_miro_no, d.sap_miro_fiscal_year,
+                   ekko.lifnr
               FROM btn
-              LEFT JOIN btn_do ON btn_do.btn_num = btn.btn_num AND btn_do.purchasing_doc_no = btn.purchasing_doc_no
+              LEFT JOIN btn_do d ON d.btn_num = btn.btn_num AND d.purchasing_doc_no = btn.purchasing_doc_no
+              LEFT JOIN ekko ON ekko.ebeln = btn.purchasing_doc_no
              WHERE btn.btn_num = $1 AND btn.purchasing_doc_no = $2`,
     values: [btn_num, purchasing_doc_no],
   });
-  return {
-    ZBTNO: btn_num,
-    EBELN: purchasing_doc_no,
-    LIFNR: bill?.vendor_code || "",
-    ZVBNO: bill?.invoice_no || "",
-    ZVBDT: bill?.invoice_date ? String(bill.invoice_date).slice(0, 10) : "",
-    BASICAMT: amt(bill?.net_claim_amount),
-    TOT_AMT: amt(bill?.net_with_gst),
-    CGST: String(bill?.cgst ?? "0"),
-    SGST: String(bill?.sgst ?? "0"),
-    IGST: String(bill?.igst ?? "0"),
-    DO_DED: amt(bill?.total_deduction),
-    STAT_DED: amt(statutory_deduction),
-    NET_PAY: amt(final_net_payable),
-    DEDUCTIONS: (deductions || []).map((d) => ({
-      DTYPE: d.deduction_type,
-      BASE: d.base_amount != null ? amt(d.base_amount) : "",
-      RATE: d.rate != null ? String(d.rate) : "",
-      AMOUNT: amt(d.amount),
-      REMARKS: d.remarks || "",
-    })),
-    FPERNR: finance_by || "",
-    FRERDAT: getYyyyMmDd(getEpochTime()),
-    ZRMK1: remarks || "",
-  };
+  return bill || null;
 }
+
+/** GRN lines of the bill (101 receipts not reversed by 102), one per GRN + PO line */
+async function buildPoItems(client, bill) {
+  const grnNos = parseGrnNos(bill.grn_nos);
+  if (!grnNos.length) return [];
+  const rows = await poolQuery({
+    client,
+    query: `SELECT m.ebeln, m.ebelp, m.mblnr, m.mjahr, m.meins, m.erfme,
+                   SUM(COALESCE(NULLIF(m.dmbtr, 0), 0)) AS amount,
+                   SUM(COALESCE(NULLIF(m.menge, 0), m.erfmg, 0)) AS quantity
+              FROM mseg m
+             WHERE m.bwart = '101' AND m.ebeln = $1 AND m.mblnr = ANY($2)
+               AND NOT EXISTS (SELECT 1 FROM mseg c WHERE c.bwart = '102' AND c.lfbnr = m.mblnr)
+             GROUP BY m.ebeln, m.ebelp, m.mblnr, m.mjahr, m.meins, m.erfme
+             ORDER BY m.mblnr, m.ebelp`,
+    values: [bill.purchasing_doc_no, grnNos],
+  });
+  return rows.map((r) => ({
+    po_number: String(r.ebeln),
+    po_item: String(Number(r.ebelp)),
+    item_amount: round2(r.amount),
+    quantity: Number(r.quantity) || 0,
+    po_unit: r.meins || r.erfme || "",
+    ref_doc: String(r.mblnr),
+    ref_doc_year: String(r.mjahr),
+    item_text: "",
+  }));
+}
+
+/** Deductions of the bill as [{key, amount}] (DO entries from btn_do + Finance statutory deductions) */
+function collectDeductions(bill, statutoryRows) {
+  const list = [];
+  const add = (key, amount) => round2(amount) > 0 && list.push({ key, amount: round2(amount) });
+
+  const ld = Number(bill.ld_amount) || 0;
+  const bg = Number(bill.bg_retention_amt ?? bill.other_deduction) || 0;
+  const anyDed = Number(bill.any_other_deduction_amount) || 0;
+  const anyRet = Number(bill.any_other_retension_amount) || 0;
+  // DO total = LD + estimated penalty (drawing / QAP / ILMS, capped) + BG retention + any other deduction / retention
+  const penalty = Math.max(0, (Number(bill.total_deduction) || 0) - ld - bg - anyDed - anyRet);
+  add("LD", ld);
+  add("PENALTY", penalty);
+  add("BG_RETENTION", bg);
+  add("ANY_OTHER_DEDUCTION", anyDed);
+  add("ANY_OTHER_RETENTION", anyRet);
+
+  const interState = (Number(bill.igst) || 0) > 0;
+  (statutoryRows || []).forEach((d) => {
+    const amount = round2(d.amount);
+    if (d.deduction_type === "GST_TDS") {
+      if (interState) add("GST_TDS_IGST", amount);
+      else {
+        const cgst = round2(amount / 2);
+        add("GST_TDS_CGST", cgst);
+        add("GST_TDS_SGST", amount - cgst);
+      }
+    } else if (d.deduction_type === "OTHER_RECOVERY") {
+      const type = String(d.remarks || "").split(" - ")[0].trim().toUpperCase();
+      add(type === "WATER" ? "OTHER_RECOVERY_WATER" : type === "ELECTRICITY" ? "OTHER_RECOVERY_ELECTRICITY" : "OTHER_RECOVERY", amount);
+    } else {
+      add(d.deduction_type, amount);
+    }
+  });
+  return list;
+}
+
+/** gl_items: GL account and text from btn_deduction_gl -> gl_records */
+async function buildGlItems(client, deductions) {
+  if (!deductions.length) return { items: [], missing: [] };
+  const rows = await poolQuery({
+    client,
+    query: `SELECT m.deduction_key, m.account_no, g.description
+              FROM btn_deduction_gl m
+              LEFT JOIN gl_records g ON TRIM(g.account_no) = TRIM(m.account_no)
+             WHERE m.deduction_key = ANY($1)`,
+    values: [deductions.map((d) => d.key)],
+  });
+  const byKey = new Map(rows.map((r) => [r.deduction_key, r]));
+  const items = [];
+  const missing = [];
+  deductions.forEach((d) => {
+    const gl = byKey.get(d.key);
+    if (!gl?.account_no) return missing.push(d.key);
+    items.push({ gl_account: String(gl.account_no).trim(), item_amount: d.amount, item_text: gl.description || "", costcenter: "", WBS_ELEM: "" });
+  });
+  return { items, missing };
+}
+
+/** POST to SAP; returns the parsed JSON body or throws */
+async function callSap(url, payload) {
+  const res = await makeHttpRequest(url, "POST", payload, SAP_TIMEOUT_MS);
+  const raw = typeof res?.data === "string" ? res.data : JSON.stringify(res?.data ?? null);
+  let body = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    body = null;
+  }
+  return { statusCode: res?.statusCode, body, raw: String(raw || "").slice(0, 4000) };
+}
+
+const pick = (obj, keys) => {
+  if (!obj || typeof obj !== "object") return undefined;
+  const found = Object.keys(obj).find((k) => keys.includes(k.toLowerCase()));
+  return found ? obj[found] : undefined;
+};
+const isSuccess = (r) => r.statusCode >= 200 && r.statusCode <= 226 && String(pick(r.body, ["status"]) || "").toUpperCase() === "SUCCESS";
 
 /**
- * @returns {{configured:boolean, success:boolean, status:string, response?:string, message?:string}}
+ * Post the approved bill to SAP (MIRO, then ZFBC).
+ * @returns {Promise<{live:boolean, success:boolean, status:string|null, message?:string, miro_no?:string, fiscal_year?:string, response?:string}>}
  */
-async function postBillToZfbc(client, data) {
-  const url = process.env.SAP_ZFBC_API_URL;
-  if (!url) return { configured: false, success: true, status: SAP_ZFBC_PENDING, message: "SAP ZFBC API not configured yet" };
+async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, remarks }) {
+  if (!isSapLive()) return { live: false, success: true, status: SAP_ZFBC_PENDING, message: "SAP posting skipped (not the production LAN server)" };
 
-  const payload = await buildZfbcPayload(client, data);
-  try {
-    const res = await makeHttpRequest(url, "POST", payload);
-    const ok = res?.statusCode >= 200 && res?.statusCode <= 226;
-    const response = JSON.stringify(res?.data ?? res ?? null).slice(0, 4000);
-    return ok
-      ? { configured: true, success: true, status: SAP_ZFBC_SENT, response }
-      : { configured: true, success: false, status: null, response, message: `SAP ZFBC rejected the bill (HTTP ${res?.statusCode}).` };
-  } catch (error) {
-    console.error("[ERROR] postBillToZfbc", error.message);
-    return { configured: true, success: false, status: null, message: "SAP ZFBC is not reachable. Please try again." };
+  const bill = await loadBill(client, btn_num, purchasing_doc_no);
+  if (!bill) return { live: true, success: false, status: null, message: "Bill not found." };
+
+  const gst = await checkGstCompliance(client, { ...bill, purchasing_doc_no });
+  const gst_status = gst.filed ? "Filed" : "Not Filed";
+  const invoiceYmd = toInvoiceYmd(bill.invoice_date);
+  const vendor_no = String(bill.lifnr || bill.vendor_code || "");
+
+  // 1. MIRO (skipped when an earlier attempt already created the MIRO document)
+  let miro_no = bill.sap_miro_no || null;
+  let fiscal_year = bill.sap_miro_fiscal_year || null;
+  if (!miro_no) {
+    const po_items = await buildPoItems(client, bill);
+    if (!po_items.length) return { live: true, success: false, status: null, message: "No GRN lines found for this bill to post to SAP." };
+    const gl = await buildGlItems(client, collectDeductions(bill, deductions));
+    if (gl.missing.length) {
+      return { live: true, success: false, status: null, message: `No GL account mapped for ${gl.missing.join(", ")} (btn_deduction_gl). Please contact IT.` };
+    }
+    const miroPayload = {
+      header: { inv_date: invoiceYmd, ref_doc_no: bill.invoice_no, gst_status, header_txt: remarks || "", bline_date: invoiceYmd },
+      po_items,
+      gl_items: gl.items,
+    };
+    let miro;
+    try {
+      miro = await callSap(process.env.SAP_MIRO_API_URL || DEFAULT_MIRO_URL, miroPayload);
+    } catch (error) {
+      console.error("[ERROR] SAP MIRO", error?.error?.message || error?.message || error);
+      return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED };
+    }
+    miro_no = pick(miro.body, ["mirono", "miro_no", "belnr", "invoicedocnumber", "inv_doc_no"]);
+    fiscal_year = pick(miro.body, ["fiscalyear", "fiscal_year", "gjahr"]) || currentYear();
+    if (!isSuccess(miro) || !miro_no) {
+      console.error("[ERROR] SAP MIRO response", miro.statusCode, miro.raw);
+      return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, response: miro.raw };
+    }
+    miro_no = String(miro_no);
+    fiscal_year = String(fiscal_year);
+    // Outside the approval transaction: kept even if ZFBC fails and the approval rolls back
+    await getQuery({
+      query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2, sap_miro_response = $3, sap_miro_at = $4
+               WHERE btn_num = $5 AND purchasing_doc_no = $6`,
+      values: [miro_no, fiscal_year, miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
+    });
   }
+
+  // 2. ZFBC
+  const zfbcPayload = { miro_no, fiscal_year: Number(fiscal_year), invoice_no: bill.invoice_no, vendor_no, gst_status };
+  let zfbc;
+  try {
+    zfbc = await callSap(process.env.SAP_ZFBC_API_URL || DEFAULT_ZFBC_URL, zfbcPayload);
+  } catch (error) {
+    console.error("[ERROR] SAP ZFBC", error?.error?.message || error?.message || error);
+    return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, miro_no, fiscal_year };
+  }
+  if (!isSuccess(zfbc)) {
+    console.error("[ERROR] SAP ZFBC response", zfbc.statusCode, zfbc.raw);
+    return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, miro_no, fiscal_year, response: zfbc.raw };
+  }
+  return { live: true, success: true, status: SAP_ZFBC_SENT, miro_no, fiscal_year, response: zfbc.raw };
 }
 
-module.exports = { postBillToZfbc, buildZfbcPayload, SAP_ZFBC_PENDING, SAP_ZFBC_SENT };
+module.exports = { postBillToSap, collectDeductions, buildPoItems, isSapLive, SAP_ZFBC_PENDING, SAP_ZFBC_SENT, SAP_NOT_CONNECTED };
