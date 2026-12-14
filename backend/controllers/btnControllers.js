@@ -774,19 +774,41 @@ const submitBTN22 = async (req, res) => {
 };
 
 const submitBTNByDO = async (req, res) => {
-  console.log(4455);
   let client;
   try {
-    const { btn_num, purchasing_doc_no, net_payable_amount, assign_to, status } = req.body;
+    const {
+      btn_num,
+      purchasing_doc_no,
+      net_payable_amount,
+      assign_to,
+      status,
+    } = req.body;
     const tokenData = req.tokenData;
 
     // 1. FAIL-FAST VALIDATIONS
     if (!btn_num || typeof btn_num !== "string") {
-      return resSend(res, false, 200, "BTN number is missing!", "No BTN number", null);
+      return resSend(
+        res,
+        false,
+        200,
+        "BTN number is missing!",
+        "No BTN number",
+        null,
+      );
     }
 
-    if (status !== REJECTED && (!net_payable_amount || Number(net_payable_amount) <= 0)) {
-      return resSend(res, false, 200, "Net payable is missing or invalid.", null, null);
+    if (
+      status !== REJECTED &&
+      (!net_payable_amount || Number(net_payable_amount) <= 0)
+    ) {
+      return resSend(
+        res,
+        false,
+        200,
+        "Net payable is missing or invalid.",
+        null,
+        null,
+      );
     }
 
     // Initialize base payload
@@ -803,16 +825,36 @@ const submitBTNByDO = async (req, res) => {
     await client.query("BEGIN");
 
     // 3. BUSINESS VALIDATION
-    if (!(await isDealingOfficer(client, purchasing_doc_no, tokenData.vendor_code))) {
+    if (
+      !(await isDealingOfficer(
+        client,
+        purchasing_doc_no,
+        tokenData.vendor_code,
+      ))
+    ) {
       await client.query("ROLLBACK");
-      return resSend(res, false, 200, "Only the Dealing Officer of this PO can act on the bill.", null, null);
+      return resSend(
+        res,
+        false,
+        200,
+        "Only the Dealing Officer of this PO can act on the bill.",
+        null,
+        null,
+      );
     }
     const btnCurrentStatus = await btnCurrentDetailsCheck(client, { btn_num });
 
     console.log(22, btnCurrentStatus);
     if (btnCurrentStatus.isInvalid) {
       await client.query("ROLLBACK"); // Prevent dangling transaction transaction leaks
-      return resSend(res, false, 200, `BTN ${btn_num} ${btnCurrentStatus.message}`, btn_num, null);
+      return resSend(
+        res,
+        false,
+        200,
+        `BTN ${btn_num} ${btnCurrentStatus.message}`,
+        btn_num,
+        null,
+      );
     }
 
     // 4. HANDLE REJECTED STATUS BRANCH
@@ -833,7 +875,10 @@ const submitBTNByDO = async (req, res) => {
     }
 
     // 5. HANDLE SUBMIT/APPROVE FLOW (Non-Rejected)
-    const btnListTableData = await fetchBTNListByPOAndBTNNum(btn_num, purchasing_doc_no);
+    const btnListTableData = await fetchBTNListByPOAndBTNNum(
+      btn_num,
+      purchasing_doc_no,
+    );
     console.log(15, btnListTableData);
     if (!btnListTableData?.status) {
       await client.query("ROLLBACK");
@@ -852,14 +897,26 @@ const submitBTNByDO = async (req, res) => {
     )[0];
     let billGrnNos = btnRow ? parseGrnNos(btnRow.grn_nos) : [];
     if (btnRow && checkTypeArr(req.body.grn_nos)) {
-      const selected = await getSelectedGrns(client, purchasing_doc_no, req.body.grn_nos, btn_num);
+      const selected = await getSelectedGrns(
+        client,
+        purchasing_doc_no,
+        req.body.grn_nos,
+        btn_num,
+      );
       if (!selected.success) {
         await client.query("ROLLBACK");
         return resSend(res, false, 200, selected.message, null, null);
       }
       if (!isGrnValueMatched(btnRow.invoice_value, selected.data.total_price)) {
         await client.query("ROLLBACK");
-        return resSend(res, false, 200, `Invoice value (${btnRow.invoice_value}) does not match the selected GRN value (${selected.data.total_price}).`, null, null);
+        return resSend(
+          res,
+          false,
+          200,
+          `Invoice value (${btnRow.invoice_value}) does not match the selected GRN value (${selected.data.total_price}).`,
+          null,
+          null,
+        );
       }
       billGrnNos = selected.data.grns.map((g) => String(g.grn_no));
       await updateMaterialBtn(client, btn_num, {
@@ -869,16 +926,35 @@ const submitBTNByDO = async (req, res) => {
       });
     } else if (btnRow && !parseGrnNos(btnRow.grn_nos).length) {
       await client.query("ROLLBACK");
-      return resSend(res, false, 200, "Please select the GRNs against this invoice.", null, null);
+      return resSend(
+        res,
+        false,
+        200,
+        "Please select the GRNs against this invoice.",
+        null,
+        null,
+      );
     }
 
     // 5a-2. LD per GRN line from SAP dates (PO line EINDT vs GRN document date); the DO cannot change the
     //       contractual date, so LD fields always come from the server calculation.
     if (btnRow) {
-      const ld = await calculateMaterialLd(client, purchasing_doc_no, billGrnNos, payload.max_ld);
+      const ld = await calculateMaterialLd(
+        client,
+        purchasing_doc_no,
+        billGrnNos,
+        payload.max_ld,
+      );
       if (Math.abs(Number(payload.ld_amount || 0) - ld.total) > 1) {
         await client.query("ROLLBACK");
-        return resSend(res, false, 200, `LD amount has changed to ${ld.total}. Please refresh the page and check the LD again.`, null, null);
+        return resSend(
+          res,
+          false,
+          200,
+          `LD amount has changed to ${ld.total}. Please refresh the page and check the LD again.`,
+          null,
+          null,
+        );
       }
       payload.ld_amount = ld.total;
       payload.contractual_ld = ld.contractual_ld;
@@ -891,23 +967,46 @@ const submitBTNByDO = async (req, res) => {
     const isReforward = btnCurrentStatus.currentStatus === RETURN_TO_DO;
     let nextStatus = SUBMITTED_BY_DO;
     if (isReforward) {
-      const returnedBy = await getLastActionBy(client, btn_num, purchasing_doc_no, RETURN_TO_DO);
+      const returnedBy = await getLastActionBy(
+        client,
+        btn_num,
+        purchasing_doc_no,
+        RETURN_TO_DO,
+      );
       if (!returnedBy) {
         await client.query("ROLLBACK");
-        return resSend(res, false, 200, "Could not find the Finance Officer who returned this bill.", null, null);
+        return resSend(
+          res,
+          false,
+          200,
+          "Could not find the Finance Officer who returned this bill.",
+          null,
+          null,
+        );
       }
       payload.assign_to = returnedBy;
-      payload.remarks = payload.remarks ? `Rectified and re-forwarded: ${payload.remarks}` : "Rectified and re-forwarded by Dealing Officer";
+      payload.remarks = payload.remarks
+        ? `Rectified and re-forwarded: ${payload.remarks}`
+        : "Rectified and re-forwarded by Dealing Officer";
       nextStatus = STATUS_RECEIVED;
     } else if (!(await isFinanceNodalOfficer(client, assign_to))) {
       await client.query("ROLLBACK");
-      return resSend(res, false, 200, "Please choose a Finance Nodal Officer.", null, null);
+      return resSend(
+        res,
+        false,
+        200,
+        "Please choose a Finance Nodal Officer.",
+        null,
+        null,
+      );
     }
 
     payload.net_claim_amount = btnListPayload?.net_claim_amount;
     payload.btn_type = btnListPayload?.btn_type;
     payload.net_payable_amount = net_payable_amount;
-    payload.ld_ge_date = payload.ld_ge_date ? convertToEpoch(new Date(payload.ld_ge_date)) : null;
+    payload.ld_ge_date = payload.ld_ge_date
+      ? convertToEpoch(new Date(payload.ld_ge_date))
+      : null;
     console.log(450, payload);
 
     // SAVE DATA ONE BY ONE BECAUSE OF TRANSITION QUERY
@@ -918,13 +1017,25 @@ const submitBTNByDO = async (req, res) => {
         ...payload,
         assign_by: tokenData.vendor_code,
       });
-      const assignQuery = await generateInsertUpdateQuery(btnAssignPayload, BTN_ASSIGN, ["btn_num", "purchasing_doc_no"]);
-      await poolQuery({ client, query: assignQuery.q, values: assignQuery.val });
+      const assignQuery = await generateInsertUpdateQuery(
+        btnAssignPayload,
+        BTN_ASSIGN,
+        ["btn_num", "purchasing_doc_no"],
+      );
+      await poolQuery({
+        client,
+        query: assignQuery.q,
+        values: assignQuery.val,
+      });
     }
     console.log(5555555);
     /** btn_do table inserted */
     const btnDoPayload = materialBtnForwordToFinacePayload({ ...payload });
-    const btnDoQuery = await generateInsertUpdateQuery(btnDoPayload, BTN_MATERIAL_DO, ["btn_num", "purchasing_doc_no"]);
+    const btnDoQuery = await generateInsertUpdateQuery(
+      btnDoPayload,
+      BTN_MATERIAL_DO,
+      ["btn_num", "purchasing_doc_no"],
+    );
 
     console.log(3333333);
 
@@ -952,7 +1063,13 @@ const submitBTNByDO = async (req, res) => {
     await client.query("COMMIT");
 
     if (isReforward) {
-      notifyPoUsers(BTN_REFORWARDED_FINANCE, purchasing_doc_no, { ...payload, status: nextStatus }, "finance_staff", payload.assign_to);
+      notifyPoUsers(
+        BTN_REFORWARDED_FINANCE,
+        purchasing_doc_no,
+        { ...payload, status: nextStatus },
+        "finance_staff",
+        payload.assign_to,
+      );
     } else {
       handelMail(tokenData, {
         ...payload,
@@ -961,11 +1078,27 @@ const submitBTNByDO = async (req, res) => {
       });
     }
 
-    return resSend(res, true, 200, isReforward ? "BTN re-forwarded to the Finance Officer." : "BTN forwarded to the Finance Nodal Officer.", null, null);
+    return resSend(
+      res,
+      true,
+      200,
+      isReforward
+        ? "BTN re-forwarded to the Finance Officer."
+        : "BTN forwarded to the Finance Nodal Officer.",
+      null,
+      null,
+    );
   } catch (error) {
     console.error("[ERROR] submitBTNByDO:", error);
     if (client) await client.query("ROLLBACK");
-    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, error.message, null);
+    return resSend(
+      res,
+      false,
+      500,
+      Message.SOMTHING_WENT_WRONG,
+      error.message,
+      null,
+    );
   } finally {
     if (client) client.release();
   }
@@ -1057,7 +1190,11 @@ async function btnSaveToSap(btnPayload, tokenData) {
     const postUrl = `${sapBaseUrl}/sap/bc/zobps_out_api`;
     console.log("btnPayload", postUrl, btn_payload);
     const postResponse = await makeHttpRequest(postUrl, "POST", btn_payload);
-    if (postResponse.statusCode && postResponse.statusCode >= 200 && postResponse.statusCode <= 226) {
+    if (
+      postResponse.statusCode &&
+      postResponse.statusCode >= 200 &&
+      postResponse.statusCode <= 226
+    ) {
       status = true;
     }
     console.log("POST Response from the server:", postResponse);
@@ -1129,7 +1266,9 @@ async function btnSubmitByDo(btnPayload, tokenData) {
       RERNAM: btnDetails[0]?.vendor_name, // REG CREATOR NAME --> VENDOR NUMBER
       STCD3: btnDetails[0]?.stcd3, // VENDOR GSTIN NUMBER
       ZVBNO: btnDetails[0]?.invno, // GATE ENTRY INVOCE NUMBER
-      VEN_BILL_DATE: getYyyyMmDd(new Date(btnDetails[0]?.invoice_date).getTime()), // GATE ENTRY INVOICE DATE
+      VEN_BILL_DATE: getYyyyMmDd(
+        new Date(btnDetails[0]?.invoice_date).getTime(),
+      ), // GATE ENTRY INVOICE DATE
       PERNR: tokenData.vendor_code, // DO ID
       ZBTNO: btnPayload.btn_num, //  BTN NUMBER
       ERDAT: btnPayload.btn_num.substring(0, 8), //getYyyyMmDd(getEpochTime()), // VENDOR BILL SUBMIT DATE
@@ -1214,21 +1353,106 @@ async function btnSubmitByDo(btnPayload, tokenData) {
  */
 const getExtractedData = async (req, res) => {
   try {
-    if (!req.file) return resSend(res, false, 200, "Please upload the invoice file.", null, null);
+    if (!req.file)
+      return resSend(
+        res,
+        false,
+        200,
+        "Please upload the invoice file.",
+        null,
+        null,
+      );
     const poNo = req.body?.po_no;
+
     const data = await extractInvoiceData(req.file, poNo);
 
-    if (data.po_no && poNo && String(data.po_no).trim() !== String(poNo).trim()) {
-      return resSend(res, false, 200, `Uploaded invoice is for PO ${data.po_no}, not ${poNo}.`, data, null);
+    if (
+      data.po_no &&
+      poNo &&
+      String(data.po_no).trim() !== String(poNo).trim()
+    ) {
+      return resSend(
+        res,
+        false,
+        400,
+        `Uploaded invoice is for PO ${data.po_no}, not ${poNo}.`,
+        data,
+        null,
+      );
     }
-    if (!data.invoice_no || !data.invoice_date || data.amount === null) {
-      return resSend(res, false, 200, "Invoice No., Date or Amount could not be read. Please check them or use Manual Entry.", data, null);
+
+    // const extractedGstNo = data.gst_no;
+
+    // const gstQuery = `
+    //     SELECT
+    //       gstrec_id,
+    //       gst_type,
+    //       gstin,
+    //       invoice_number,
+    //       invoice_date,
+    //       invoice_value,
+    //       taxable_value,
+    //       integrated_tax,
+    //       central_tax,
+    //       state_tax,
+    //       cess,
+    //       gstr1_filing_status,
+    //       gstr1_filing_date,
+    //       gstr1_filing_period,
+    //       gstr3b_filing_status
+    //     FROM gst_records
+    //     WHERE gstin = $1;
+    //   `;
+
+    // const gstResult = await getQuery({
+    //   query: gstQuery,
+    //   values: [extractedGstNo],
+    // });
+
+    // if (gstResult.length === 0) {
+    //   return resSend(
+    //     res,
+    //     false,
+    //     400,
+    //     `GSTIN (${extractedGstNo}) does not exist in GST records`,
+    //     { gst_no: extractedGstNo },
+    //   );
+    // }
+
+    // if (!data.invoice_date) {
+    //   return resSend(
+    //     res,
+    //     false,
+    //     200,
+    //     "Invoice Date could not be read. Please use Manual Entry.",
+    //     data,
+    //     null,
+    //   );
+    // }
+    if (!data.invoice_no || data.amount === null) {
+      return resSend(
+        res,
+        false,
+        200,
+        "Invoice No., Amount could not be read. Please check them or use Manual Entry.",
+        data,
+        null,
+      );
     }
     return resSend(res, true, 200, "Invoice details extracted.", data, null);
   } catch (error) {
-    if (error instanceof ExtractionNotConfiguredError) return resSend(res, false, 200, error.message, null, null);
+    console.log(5011);
+    if (error instanceof ExtractionNotConfiguredError)
+      return resSend(res, false, 200, error.message, null, null);
     console.error("[ERROR] getExtractedData", error);
-    return resSend(res, false, 200, error.message || Message.SOMTHING_WENT_WRONG, null, null);
+    return resSend(
+      res,
+      false,
+      200,
+      error.message || Message.SOMTHING_WENT_WRONG,
+      null,
+      null,
+    );
   }
 };
 
