@@ -66,7 +66,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Percent Input */}
       {currentType === "percent" && (
         <div>
-          <label>Percentage (0% - 40%):</label>
+          <label>
+            Percentage (0% - 40%): <span className="mandatorystart">*</span>
+          </label>
           <div className="d-flex align-items-center gap-1">
             <input
               type="number"
@@ -98,7 +100,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Price Input */}
       {currentType === "price" && (
         <div>
-          <label>Amount (₹):</label>
+          <label>
+            Amount (₹): <span className="mandatorystart">*</span>
+          </label>
           <input
             type="number"
             className="form-control"
@@ -121,7 +125,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Remarks */}
       {currentType && (
         <div>
-          <label>Remarks (Reason):</label>
+          <label>
+            Remarks (Reason): <span className="mandatorystart">*</span>
+          </label>
           <textarea
             type="text"
             className="form-control"
@@ -658,7 +664,7 @@ const BillsMaterialHybridEdit = () => {
                                         {canDoEdit && needsGrnSelection && (
                                           <tr>
                                             <td>
-                                              Select GRN(s)
+                                              Select GRN(s) <span className="mandatorystart">*</span>
                                               <div className="text-muted" style={{ fontSize: "12px" }}>
                                                 Simple bill - vendor uploaded the invoice only
                                               </div>
@@ -799,7 +805,9 @@ const BillsMaterialHybridEdit = () => {
                                           <td>
                                             Estimated Penalty{" "}
                                             <div className="d-flex gap-2 align-items-center">
-                                              <span>Max Penalty </span>
+                                              <span>
+                                                Max Penalty <span className="mandatorystart">*</span>
+                                              </span>
                                               <select
                                                 name="max_penalty"
                                                 id=""
