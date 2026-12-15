@@ -8,7 +8,7 @@ const MAX_REQUEST = parseInt(process.env.MAX_REQUEST, 10) || 100;
 const globalRateLimiter = rateLimit({
   windowMs: LIMIT_TIME_IN_MS,
   max: MAX_REQUEST,
-  message: `Too many requests from this IP, please try again after ${LIMIT_TIME_IN_MS / (60 * 1000)} minutes.`,
+  message: `Too many requests from this IP, please try again after ${LIMIT_TIME_IN_MS / (600 * 1000)} minutes.`,
   standardHeaders: true,
   legacyHeaders: false,
 });
