@@ -418,7 +418,7 @@ const BillsMaterialHybrid = () => {
                                 <table className="table table-striped table-bordered table_height">
                                   <tbody style={{ maxHeight: "100%" }}>
                                     <tr>
-                                      <td>Bill Type</td>
+                                      <td>Bill Type <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         {radio("bill_mode", form.bill_mode, BILL_MODE_SIMPLE, "Simple (upload invoice only)", handleBillModeChange)}
                                         {radio("bill_mode", form.bill_mode, BILL_MODE_ADVANCE, "Advance (select GRNs)", handleBillModeChange)}
@@ -450,7 +450,7 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Choose Invoice Type</td>
+                                      <td>Choose Invoice Type <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         <select name="invoice_type" className="form-select" value={form?.invoice_type || ""} onChange={(e) => setForm((prev) => ({ ...prev, invoice_type: e.target.value }))}>
                                           <option value="">Choose Invoice Type</option>
@@ -467,7 +467,7 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Invoice File:</td>
+                                      <td>Invoice File: <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         {isManual ? (
                                           <FileUploadWithProgress
@@ -493,7 +493,7 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Invoice No:</td>
+                                      <td>Invoice No: <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         <input
                                           type="text"
@@ -505,7 +505,7 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Invoice Date:</td>
+                                      <td>Invoice Date: <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         <DatePicker
                                           selected={toDateObj(form?.invoice_date)}
@@ -518,7 +518,7 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Invoice Amount (basic value, excl. GST):</td>
+                                      <td>Invoice Amount (basic value, excl. GST): <span className="mandatorystart">*</span></td>
                                       <td className="btn_value">
                                         <input
                                           type="number"
@@ -536,7 +536,7 @@ const BillsMaterialHybrid = () => {
                                     {isAdvance ? (
                                       <>
                                         <tr>
-                                          <td>Select GRN(s)</td>
+                                          <td>Select GRN(s) <span className="mandatorystart">*</span></td>
                                           <td className="btn_value" style={{ minWidth: "420px" }}>
                                             <GrnSelect poNo={id} token={token} invoiceNo={debouncedInvoiceNo} value={form.grns} onChange={(grns) => setForm((prev) => ({ ...prev, grns }))} />
                                           </td>
@@ -581,7 +581,10 @@ const BillsMaterialHybrid = () => {
                                     )}
 
                                     <tr>
-                                      <td>Debit/Credit Note:</td>
+                                      <td>
+                                        Debit/Credit Note:{" "}
+                                        {(num(form?.debit_note) > 0 || num(form?.credit_note) > 0) && <span className="mandatorystart">*</span>}
+                                      </td>
                                       <td className="btn_value">
                                         <FileUploadWithProgress
                                           warningText={BTN_UPLOAD_WARNING}
@@ -765,7 +768,7 @@ const BillsMaterialHybrid = () => {
                                             onChange={(e) => setForm((prev) => ({ ...prev, agree_to_declaration: e.target.checked }))}
                                           />
                                           <label className="form-check-label" htmlFor="agree_to_declaration">
-                                            I hereby declare that all the entries are correct.
+                                            I hereby declare that all the entries are correct. <span className="mandatorystart">*</span>
                                           </label>
                                         </div>
                                       </td>
@@ -781,7 +784,7 @@ const BillsMaterialHybrid = () => {
                                             onChange={(e) => setForm((prev) => ({ ...prev, hsn_gstn_icgrn: e.target.checked }))}
                                           />
                                           <label className="form-check-label" htmlFor="hsn_gstn_icgrn">
-                                            Whether HSN code, GSTIN, Tax rate is as per PO
+                                            Whether HSN code, GSTIN, Tax rate is as per PO <span className="mandatorystart">*</span>
                                           </label>
                                         </div>
                                       </td>
