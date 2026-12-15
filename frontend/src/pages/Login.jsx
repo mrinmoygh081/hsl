@@ -151,7 +151,9 @@ export default function Login() {
           encryptedPassword: encryptedPassword,
         });
 
-        toast.success(res?.message || (isResend ? "OTP resent successfully" : "OTP sent to your registered email/phone"));
+        toast.success(res?.message || (isResend ? "OTP resent successfully" : "OTP sent to your registered email/phone"), {
+          autoClose: 60000,
+        });
         setStep(2);
         setTimer(TIMER_TIME_IN_SECOND);
         setCanResend(false);
