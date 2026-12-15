@@ -309,6 +309,7 @@ const BillsMaterialHybridEdit = () => {
     data?.net_with_gst,
     doForm?.ld_amount,
     bgRetention,
+    bgRetentionPct,
     doForm?.p_estimate_amount,
     doForm?.any_other_deduction_amount,
     doForm?.any_other_retension_amount,
