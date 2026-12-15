@@ -113,7 +113,10 @@ function collectDeductions(bill, statutoryRows) {
         add("GST_TDS_SGST", amount - cgst);
       }
     } else if (d.deduction_type === "OTHER_RECOVERY") {
-      const type = String(d.remarks || "").split(" - ")[0].trim().toUpperCase();
+      const type = String(d.remarks || "")
+        .split(" - ")[0]
+        .trim()
+        .toUpperCase();
       add(type === "WATER" ? "OTHER_RECOVERY_WATER" : type === "ELECTRICITY" ? "OTHER_RECOVERY_ELECTRICITY" : "OTHER_RECOVERY", amount);
     } else {
       add(d.deduction_type, amount);
@@ -169,7 +172,7 @@ const isSuccess = (r) => r.statusCode >= 200 && r.statusCode <= 226 && String(pi
  * @returns {Promise<{live:boolean, success:boolean, status:string|null, message?:string, miro_no?:string, fiscal_year?:string, response?:string}>}
  */
 async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, remarks }) {
-  if (!isSapLive()) return { live: false, success: true, status: SAP_ZFBC_PENDING, message: "SAP posting skipped (not the production LAN server)" };
+  // if (!isSapLive()) return { live: false, success: true, status: SAP_ZFBC_PENDING, message: "SAP posting skipped (not the production LAN server)" };
 
   const bill = await loadBill(client, btn_num, purchasing_doc_no);
   if (!bill) return { live: true, success: false, status: null, message: "Bill not found." };
