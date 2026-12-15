@@ -198,6 +198,7 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       gl_items: gl.items,
     };
     let miro;
+    console.log("miroPayload", miroPayload);
     try {
       miro = await callSap(process.env.SAP_MIRO_API_URL || DEFAULT_MIRO_URL, miroPayload);
     } catch (error) {
