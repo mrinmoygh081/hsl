@@ -117,7 +117,7 @@ const HrSearchableSelect = ({ options = [], value, onChange, placeholder = "Sele
         </span>
         <span style={{ position: "absolute", right: "10px" }}>
           {isClearable && !isDisabled && selectedOption && (
-            <span onClick={handleClear} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
+            <span aria-label="Clear selection" onClick={handleClear} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
               ✕
             </span>
           )}

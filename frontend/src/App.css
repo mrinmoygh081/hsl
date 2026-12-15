@@ -18,7 +18,7 @@ input[type="number"] {
   color: red;
 }
 .fs-16 {
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
 }
 .red {
   color: red;
@@ -43,7 +43,7 @@ input[type="number"] {
 }
 .label_data,
 .label {
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
 }
 .w_30 {
   width: 30%;
@@ -127,7 +127,7 @@ input[type="number"] {
   justify-content: space-between;
 }
 .custom-navbar .container h2 {
-  font-size: 20px;
+  font-size: calc(20px * var(--a11y-font-scale, 1));
 }
 
 .custom-text {
@@ -139,14 +139,14 @@ input[type="number"] {
 }
 .navbar-light .navbar-text {
   color: rgba(0, 0, 0, 0.55);
-  font-size: 32px;
+  font-size: calc(32px * var(--a11y-font-scale, 1));
   font-weight: 600;
   color: #2a2d93;
 }
 
 /* navbar */
 .navbar-light .navbar-nav .nav-link {
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
   position: relative;
   margin-left: 15px;
   padding: 0;
@@ -200,7 +200,7 @@ input[type="number"] {
 }
 .search_top {
   text-align: left;
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
   color: #5b5656;
 }
 .card_headline {
@@ -232,17 +232,17 @@ input[type="number"] {
 }
 
 .table_container_1 thead tr th {
-  font-size: 12px;
+  font-size: calc(12px * var(--a11y-font-scale, 1));
 }
 .table_container_1 tbody tr td {
-  font-size: 11px;
+  font-size: calc(11px * var(--a11y-font-scale, 1));
 }
 .print_btn {
   height: 33px;
   width: 90px;
   border: none;
   outline: none;
-  font-size: 18px;
+  font-size: calc(18px * var(--a11y-font-scale, 1));
   font-weight: 500;
   background-color: #1b75d0;
   color: white;
@@ -272,7 +272,7 @@ input[type="number"] {
 }
 
 .card h3 {
-  font-size: 20px;
+  font-size: calc(20px * var(--a11y-font-scale, 1));
 }
 .btn_value {
   display: flex;
@@ -315,7 +315,7 @@ input[type="number"] {
   text-decoration: underline;
 }
 .gatrentrycall {
-  font-size: 25px;
+  font-size: calc(25px * var(--a11y-font-scale, 1));
   width: 90%;
 }
 .table_height td {
@@ -578,13 +578,13 @@ input[type="number"] {
 }
 .no-data-found {
   text-align: center;
-  font-size: 20px;
+  font-size: calc(20px * var(--a11y-font-scale, 1));
   color: #333;
   margin: 50px 0;
 }
 .row-count {
   text-align: center;
-  font-size: 18px;
+  font-size: calc(18px * var(--a11y-font-scale, 1));
   color: #666;
   margin: 10px 0;
 }
@@ -738,7 +738,7 @@ input[type="number"] {
   margin-left: 8px;
 }
 .fs-20 {
-  font-size: 20px;
+  font-size: calc(20px * var(--a11y-font-scale, 1));
 }
 .btn_icon {
   padding: 5px 10px;
@@ -1044,7 +1044,7 @@ table th {
   position: absolute;
   top: 10px;
   right: 10px;
-  font-size: 18px; /* Make the close button smaller */
+  font-size: calc(18px * var(--a11y-font-scale, 1)); /* Make the close button smaller */
   border: none;
   background: transparent;
   cursor: pointer;
@@ -1077,7 +1077,7 @@ table th {
   background-color: #333;
   color: white;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--a11y-font-scale, 1));
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -1117,7 +1117,7 @@ table th {
   width: 100%;
   border-collapse: collapse;
   margin: 0 auto;
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
   background-color: white;
 }
 
@@ -1160,7 +1160,7 @@ table th {
 .pagination li a {
   text-decoration: none;
   color: #4a4a4a;
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
   font-weight: 500;
   padding: 8px 12px;
   border-radius: 6px;
@@ -1197,7 +1197,7 @@ table th {
 .pagination .break a {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
 }
 
 /* loader css code pos page */
@@ -1222,7 +1222,7 @@ table th {
 
 .pagination-loader p {
   margin-top: 10px;
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
   font-weight: 500;
   color: #555;
 }

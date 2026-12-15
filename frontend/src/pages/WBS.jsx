@@ -35,7 +35,7 @@ export default function WBS() {
 
   return (
     <>
-      <div className="d-flex flex-column flex-root" style={{ height: "100vh" }}>
+      <div className="d-flex flex-column flex-root">
         <div className="d-flex flex-column flex-column-fluid bgi-position-y-bottom position-x-center bgi-no-repeat bgi-size-contain bgi-attachment-fixed">
           <div className="d-flex flex-center flex-column flex-column-fluid p-10 pb-lg-20">
             <div className="w-lg-500px bg-body rounded shadow-sm p-10 p-lg-15 mx-auto border">
@@ -44,39 +44,20 @@ export default function WBS() {
                   <h3 className="text-dark">WBS / Project Code</h3>
                 </div>
                 <div className="fv-row mb-3">
-                  <label className="form-label fs-6 fw-bolder text-dark">
-                    Choose your option
-                  </label>
+                  <label className="form-label fs-6 fw-bolder text-dark">Choose your option</label>
 
-                  <select
-                    className="form-control form-control-lg form-control-solid"
-                    name="type"
-                    onChange={handleInputChange}
-                  >
+                  <select className="form-control form-control-lg form-control-solid" name="type" onChange={handleInputChange}>
                     <option value="">Choose the type</option>
                     <option value="WBSELEMENT">WBS element</option>
                     <option value="PROJECTCODE">Project Code</option>
                   </select>
                 </div>
                 <div className="fv-row mb-3">
-                  <input
-                    className="form-control form-control-lg form-control-solid"
-                    type="text"
-                    name="val"
-                    autoComplete="off"
-                    onChange={handleInputChange}
-                  />
+                  <input className="form-control form-control-lg form-control-solid" type="text" name="val" autoComplete="off" onChange={handleInputChange} />
                 </div>
                 <div className="text-center">
-                  <button
-                    type="submit"
-                    className="btn btn-lg btn-primary w-100 mb-5"
-                  >
-                    {!isLoading ? (
-                      <span className="indicator-label">Continue</span>
-                    ) : (
-                      <span className="indicator-label">Please wait...</span>
-                    )}
+                  <button type="submit" className="btn btn-lg btn-primary w-100 mb-5">
+                    {!isLoading ? <span className="indicator-label">Continue</span> : <span className="indicator-label">Please wait...</span>}
                   </button>
                 </div>
               </form>
@@ -84,7 +65,6 @@ export default function WBS() {
           </div>
         </div>
       </div>
-
     </>
   );
 }

@@ -430,16 +430,21 @@ const setPassword = async (req, res) => {
     /*
     Update internal_role_id in PA0002 for HSL employees
     */
+    console.log(11, regData);
     if (otpVefifyQueryRes[0].user_type === USER_TYPE_HSL_TEXT) {
       const updateRoleQuery = `
     UPDATE ${EMPLAYEE_MASTER_PA0002}
-    SET internal_role_id = $1
-    WHERE pernr = $2
+    SET department = $1 , internal_role_id = $2
+    WHERE pernr = $3
   `;
       await poolQuery({
         client,
         query: updateRoleQuery,
-        values: [regData.internal_role_id, obj.user_code],
+        values: [
+          regData.department_id,
+          regData.internal_role_id,
+          obj.user_code,
+        ],
       });
     }
 

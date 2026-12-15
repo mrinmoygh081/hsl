@@ -101,7 +101,7 @@ const SearchableSelect = ({ options = [], value, onChange, placeholder = "Select
         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{selectedOption ? selectedOption.label : placeholder}</span>
         <span style={{ position: "absolute", right: "10px" }}>
           {isClearable && selectedOption && (
-            <span onClick={handleClear} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
+            <span aria-label="Clear selection" onClick={handleClear} style={{ marginRight: "8px", cursor: "pointer", color: "#999" }}>
               ✕
             </span>
           )}

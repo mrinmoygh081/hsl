@@ -37,7 +37,11 @@ const extractInvoiceData = async (file, poNo) => {
 
   const fileBuffer = await fs.readFile(file.path);
   const formData = new FormData();
-  formData.append("file", new Blob([fileBuffer], { type: file.mimetype || "application/pdf" }), file.originalname || "invoice.pdf");
+  formData.append(
+    "File",
+    new Blob([fileBuffer], { type: file.mimetype || "application/pdf" }),
+    file.originalname || "invoice.pdf",
+  );
   if (poNo) formData.append("po_no", poNo);
 
   const headers = process.env.INVOICE_EXTRACTION_API_KEY ? { Authorization: `Bearer ${process.env.INVOICE_EXTRACTION_API_KEY}` } : {};

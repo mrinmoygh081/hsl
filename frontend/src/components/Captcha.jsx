@@ -53,10 +53,10 @@ export default function Captcha({ onChange, onRef = {} }) {
 
       <div className="row justify-content-center">
         <div className="col-10">
-          <div className="border p-2 mb-2" dangerouslySetInnerHTML={{ __html: captchaSvg }} />
+          <div className="border p-2 mb-2 a11y-keep-light" dangerouslySetInnerHTML={{ __html: captchaSvg }} />
         </div>
         <div className="col-2">
-          <button type="button" className="btn btn-link p-0 mb-2 fs-20" onClick={loadCaptcha}>
+          <button type="button" className="btn btn-link p-0 mb-2 fs-20" onClick={loadCaptcha} aria-label="Refresh captcha" title="Refresh captcha">
             <HiOutlineRefresh />
           </button>
         </div>

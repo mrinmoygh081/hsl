@@ -2,7 +2,7 @@
 const path = require("path");
 const dotenv = require("dotenv");
 
-const envFile = process.env.NODE_ENV === "production" ? ".env" : "dev.env";
+const envFile = process.env.NODE_ENV === "production" ? "prod.env" : "dev.env";
 
 const envPath = path.join(__dirname, envFile);
 
@@ -179,37 +179,27 @@ app.use((err, req, res, next) => {
     CRON JOBS (SAFE INIT)
 -------------------------------------------------------------- */
 if (isProd) {
-    try {
-        syncDataDownloadCorn();
-        // syncFileCron(); never turn on
-        mailSendCornFn();
-        vendorReminderMail();
-        pymtFileTrans();
-        drawingAutoAcknowledgeCorn();
+  try {
+    syncDataDownloadCorn();
+    // syncFileCron(); never turn on
+    mailSendCornFn();
+    vendorReminderMail();
+    pymtFileTrans();
+    drawingAutoAcknowledgeCorn();
 
-        console.log("✓ Existing Cron jobs initialized");
+    console.log("✓ Existing Cron jobs initialized");
+  } catch (err) {
+    console.error("❌ Existing Cron job initialization failed:", err.message);
+  }
 
-    } catch (err) {
-        console.error(
-            "❌ Existing Cron job initialization failed:",
-            err.message
-        );
-    }
+  // MISSED MILESTONE CRON
+  try {
+    const { initMissedMilestoneJob } = require("./jobs/missedMilestone.job");
 
-    // MISSED MILESTONE CRON
-    try {
-        const {
-            initMissedMilestoneJob
-        } = require("./jobs/missedMilestone.job");
-
-        initMissedMilestoneJob();
-
-    } catch (err) {
-        console.error(
-            "❌ Missed Milestone Cron initialization failed:",
-            err.message
-        );
-    }
+    initMissedMilestoneJob();
+  } catch (err) {
+    console.error("❌ Missed Milestone Cron initialization failed:", err.message);
+  }
 }
 
 /* -------------------------------------------------------------

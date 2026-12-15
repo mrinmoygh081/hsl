@@ -200,6 +200,8 @@ const materialBtnFinalPayload = (payload, tokenData) => {
       company_name: payload.company_name,
       gst_retention_percent: payload.gst_retention_percent,
       gst_retention_amt: payload.gst_retention_amt,
+      gst_filed: payload.gst_filed,
+      bg_retention_amt: payload.bg_retention_amt,
       payable_amt: payload.payable_amt,
       invoice_entry_mode: payload.invoice_entry_mode,
       bill_mode: payload.bill_mode,
@@ -239,11 +241,13 @@ const materialBtnForwordToFinacePayload = (payload) => {
       any_other_deduction_filename: payload.any_other_deduction_filename,
       any_other_deduction_file_path: payload.any_other_deduction_file_path,
 
-      // any_other_retension_amount: payload.any_other_retension_amount || "0",
-      // any_other_retension_rate: payload.any_other_retension_rate || "0",
-      // any_other_retension_remarks: payload.any_other_retension_remarks || "",
-      // any_other_retension_filename: payload.any_other_retension_filename,
-      // any_other_retension_file_path: payload.any_other_deduction_file_path,
+      any_other_retension_amount: payload.any_other_retension_amount || "0",
+      any_other_retension_rate: payload.any_other_retension_rate || "0",
+      any_other_retension_remarks: payload.any_other_retension_remarks || "",
+      any_other_retension_filename: payload.any_other_retension_filename,
+      any_other_retension_file_path: payload.any_other_retension_file_path,
+
+      bg_retention_amt: payload.bg_retention_amt || 0,
 
       remarks: payload.remarks,
       created_at: payload.created_at,

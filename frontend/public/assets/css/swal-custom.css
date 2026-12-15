@@ -6,13 +6,13 @@
 }
 
 .swal2-title.custom-swal-title {
-  font-size: 20px;
+  font-size: calc(20px * var(--a11y-font-scale, 1));
   font-weight: bold;
   color: #333;
 }
 
 .swal2-content.custom-swal-content {
-  font-size: 16px;
+  font-size: calc(16px * var(--a11y-font-scale, 1));
   color: #555;
 }
 
@@ -21,7 +21,7 @@
   border: none;
   border-radius: 5px;
   padding: 10px 20px;
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
   font-weight: bold;
 }
 
@@ -34,7 +34,7 @@
   border: none;
   border-radius: 5px;
   padding: 10px 20px;
-  font-size: 14px;
+  font-size: calc(14px * var(--a11y-font-scale, 1));
   font-weight: bold;
 }
 

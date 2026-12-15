@@ -32,7 +32,7 @@ const SidebarDashboard = ({ title }) => {
     <div id="kt_aside" className="aside aside-dark aside-hoverable">
       <div className="aside-logo flex-column-auto" onClick={() => dispatch(poRemoveHandler())}>
         <Link to="/po" className="logo_link">
-          <img src={require("../images/image001.jpg")} alt="" className="img-fluid" style={{ width: "80px" }} />
+          <img src={require("../images/image001.jpg")} alt="HSL Logo" className="img-fluid" style={{ width: "80px" }} />
         </Link>
       </div>
       <div className="aside-menu flex-column-fluid">

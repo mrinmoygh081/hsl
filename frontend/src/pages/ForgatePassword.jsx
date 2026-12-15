@@ -226,7 +226,7 @@ const ForgatePassword = () => {
     );
 
   return (
-    <div className="d-flex flex-column flex-root" style={{ height: "100vh" }}>
+    <div className="d-flex flex-column flex-root">
       <div className="d-flex flex-column flex-column-fluid bgi-position-y-bottom position-x-center bgi-no-repeat bgi-size-contain bgi-attachment-fixed">
         <div className="d-flex flex-center flex-column flex-column-fluid p-10 pb-lg-20">
           <h3 className="text-center">
@@ -236,7 +236,7 @@ const ForgatePassword = () => {
             {!otpSent && (
               <form onSubmit={handleVendorCodeSubmit} className="form w-100">
                 <div className="text-center mb-3">
-                  <img src={require("../images/image001.jpg")} alt="" className="img-fluid mb-2" style={{ width: "120px" }} />
+                  <img src={require("../images/image001.jpg")} alt="HSL Logo" className="img-fluid mb-2" style={{ width: "120px" }} />
                   <h3 className="text-dark">Reset Your Password</h3>
                   <div className="fv-row mb-3 text-start">
                     <label className="form-label fs-6 fw-bolder">User Code</label>
