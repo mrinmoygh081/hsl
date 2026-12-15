@@ -1898,6 +1898,6 @@
     "{} supporting document(s) uploaded!": "{} सहायक दस्तावेज़ अपलोड हुए!",
     "{} user(s) activated successfully.": "{} उपयोगकर्ता सफलतापूर्वक सक्रिय किए गए।",
     "{} user(s) deactivated successfully.": "{} उपयोगकर्ता सफलतापूर्वक निष्क्रिय किए गए।",
-    "BG not submitted and approved - BG value ₹ {} retained": "BG जमा और अनुमोदित नहीं - BG मूल्य ₹ {} प्रतिधारित"
+    "BG not submitted and approved - {}% of Net Basic retained": "BG जमा और अनुमोदित नहीं - शुद्ध मूल राशि का {}% प्रतिधारित"
   }
 }

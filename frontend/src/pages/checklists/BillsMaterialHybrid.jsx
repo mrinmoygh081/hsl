@@ -135,7 +135,7 @@ const BillsMaterialHybrid = () => {
   });
   const [fileInputKey, setFileInputKey] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
-  // BG retention (ekko.bg_value while the BG is not submitted and approved) and GST return check of the invoice
+  // BG retention (ekko.bg_value % of Net Basic while the BG is not submitted and approved) and GST return check of the invoice
   const [bg, setBg] = useState(null);
   const [gstCheck, setGstCheck] = useState(null);
 
@@ -149,7 +149,8 @@ const BillsMaterialHybrid = () => {
   const grnDiff = round2(num(form.invoice_value) - grnTotal);
   const isGrnMatched = isGrnValueMatched(form.invoice_value, grnTotal);
   const gateEntries = [...new Set((form.grns || []).map((g) => g.gate_entry_no).filter(Boolean))].join(", ");
-  const bgRetention = num(bg?.bg_retention_amt);
+  const bgRetentionPct = num(bg?.bg_retention_percent);
+  const bgRetention = round2((num(form?.net_claim_amount) * bgRetentionPct) / 100);
   const gstAmount = round2(Math.max(0, num(form?.net_with_gst) - num(form?.net_claim_amount)));
   const gstRetention = gstCheck && !gstCheck.filed ? gstAmount : 0;
   const payableAmount = round2(num(form?.net_with_gst) - gstRetention - bgRetention);
@@ -674,8 +675,9 @@ const BillsMaterialHybrid = () => {
                                       <td>BG Retention:</td>
                                       <td className="btn_value">
                                         <b>&#8377; {bgRetention.toFixed(2)}</b>
+                                        {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic &#8377; {num(form?.net_claim_amount).toFixed(2)})</span>}
                                         <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
-                                          {!bg ? "" : bg.bg_approved ? "BG submitted and approved" : `BG not submitted and approved - BG value ₹ ${num(bg.bg_value).toFixed(2)} retained`}
+                                          {!bg ? "" : bg.bg_approved ? "BG submitted and approved" : `BG not submitted and approved - ${bgRetentionPct}% of Net Basic retained`}
                                         </span>
                                       </td>
                                     </tr>

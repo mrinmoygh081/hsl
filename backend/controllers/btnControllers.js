@@ -474,7 +474,7 @@ const submitBTN = async (req, res) => {
     }
 
     // 4b. RETENTIONS: GST on the bill when the invoice is not GST-compliant (GSTR-1 and GSTR-3B = Y in gst_records),
-    //     and ekko.bg_value while the BG is not submitted and approved
+    //     and ekko.bg_value % of the Net Basic while the BG is not submitted and approved
     const gstCheck = await checkGstCompliance(client, {
       purchasing_doc_no,
       invoice_no,
@@ -483,7 +483,7 @@ const submitBTN = async (req, res) => {
       net_claim_amount,
       net_with_gst,
     });
-    const bgRetention = await getBgRetention(client, purchasing_doc_no);
+    const bgRetention = await getBgRetention(client, purchasing_doc_no, net_claim_amount);
     const gstRetentionAmt = gstCheck.retention_amount;
     const payableAmt = parseFloat((Number(net_with_gst) - gstRetentionAmt - bgRetention.bg_retention_amt).toFixed(2));
 
@@ -1020,15 +1020,15 @@ const submitBTNByDO = async (req, res) => {
       );
     }
 
-    // BG retention: ekko.bg_value while the BG is not submitted and approved (not entered by the DO)
-    const bgRetention = await getBgRetention(client, purchasing_doc_no);
+    // BG retention: ekko.bg_value % of the bill's Net Basic while the BG is not submitted and approved (not entered by the DO)
+    const bgRetention = await getBgRetention(client, purchasing_doc_no, btnListPayload?.net_claim_amount);
     if (Math.abs(Number(payload.bg_retention_amt || 0) - bgRetention.bg_retention_amt) > 1) {
       await client.query("ROLLBACK");
       return resSend(res, false, 200, `BG retention has changed to ${bgRetention.bg_retention_amt}. Please refresh the page.`, null, null);
     }
     payload.bg_retention_amt = bgRetention.bg_retention_amt;
     payload.other_deduction = bgRetention.bg_retention_amt;
-    payload.o_ret_per = "0";
+    payload.o_ret_per = String(bgRetention.bg_retention_percent);
 
     payload.net_claim_amount = btnListPayload?.net_claim_amount;
     payload.btn_type = btnListPayload?.btn_type;

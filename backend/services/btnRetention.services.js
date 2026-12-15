@@ -7,7 +7,8 @@
  *    the GST on the bill (net with GST - net basic) is retained ("GST not paid by vendor").
  *
  *  BG retention: when the BG is not submitted and approved (no actual SDBG submission date,
- *    set when the SDBG is APPROVED), ekko.bg_value (a rupee amount) is retained.
+ *    set when the SDBG is APPROVED), ekko.bg_value % (the BG percentage) of the bill's Net Basic
+ *    amount (invoice basic + debit - credit, excl. GST) is retained.
  */
 const { poolQuery } = require("../config/pgDbConfig");
 const { ACTUAL_SUBMISSION_DB } = require("../lib/tableName");
@@ -106,8 +107,11 @@ async function checkGstCompliance(client, p) {
   return result;
 }
 
-/** BG retention of the PO: ekko.bg_value while the BG is not submitted and approved */
-async function getBgRetention(client, purchasing_doc_no) {
+/**
+ * BG retention: ekko.bg_value % of the bill's Net Basic while the BG is not submitted and approved.
+ * @param {number|string|null} netBasic bill Net Basic; without it only the percentage / BG status are returned
+ */
+async function getBgRetention(client, purchasing_doc_no, netBasic = null) {
   const [po, sdbg] = await Promise.all([
     poolQuery({ client, query: `SELECT bg_value FROM ekko WHERE ebeln = $1 LIMIT 1`, values: [purchasing_doc_no] }),
     poolQuery({
@@ -117,13 +121,17 @@ async function getBgRetention(client, purchasing_doc_no) {
     }),
   ]);
   const sdbgRow = sdbg.find((r) => Number(r.milestoneid) === Number(MID_SDBG) && r.actualsubmissiondate);
-  const bg_value = po[0]?.bg_value != null ? round2(po[0].bg_value) : 0;
+  // a percentage: kept within 0-100 so the retention never exceeds the Net Basic
+  const bg_percent = Math.min(100, Math.max(0, po[0]?.bg_value != null ? Number(po[0].bg_value) || 0 : 0));
   const bg_approved = Boolean(sdbgRow);
+  // percentage actually applied to the bill (0 once the BG is approved)
+  const bg_retention_percent = bg_approved ? 0 : bg_percent;
   return {
-    bg_value,
+    bg_percent,
     bg_approved,
     bg_approved_date: sdbgRow?.actualsubmissiondate || null,
-    bg_retention_amt: bg_approved ? 0 : bg_value,
+    bg_retention_percent,
+    bg_retention_amt: netBasic === null || netBasic === undefined ? null : round2((Number(netBasic) || 0) * bg_retention_percent / 100),
   };
 }
 

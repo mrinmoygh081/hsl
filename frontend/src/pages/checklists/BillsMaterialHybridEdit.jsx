@@ -246,8 +246,9 @@ const BillsMaterialHybridEdit = () => {
   const canFinanceEdit = isFinanceUser && isAssignedToMe && FINANCE_EDIT_STATUSES.includes(latest?.status);
   const showDoSection = canDoEdit || (Boolean(doSaved) && (Boolean(isDO) || isFinanceUser));
   const doNetPayable = num(doSaved?.net_payable_amount);
-  // BG retention = ekko.bg_value while the BG is not submitted and approved (from the server, not entered by the DO)
-  const bgRetention = canDoEdit ? num(deductionDefaults?.bg_retention_amt) : num(doSaved?.bg_retention_amt ?? doSaved?.other_deduction);
+  // BG retention = ekko.bg_value % of the bill's Net Basic while the BG is not submitted and approved (not entered by the DO)
+  const bgRetentionPct = canDoEdit ? num(deductionDefaults?.bg_retention_percent) : num(doSaved?.o_ret_per);
+  const bgRetention = canDoEdit ? r2((num(data?.net_claim_amount) * bgRetentionPct) / 100) : num(doSaved?.bg_retention_amt ?? doSaved?.other_deduction);
   const finalNetPayable = r2(doNetPayable - num(statutory?.total));
 
   const getBTNData = async () => {
@@ -298,7 +299,7 @@ const BillsMaterialHybridEdit = () => {
         ...prevForm,
         total_deduction: totalDeduction,
         net_payable_amount: netPayable,
-        o_ret_per: "0",
+        o_ret_per: String(bgRetentionPct),
         other_deduction: bgRetention,
         bg_retention_amt: bgRetention,
       }));
@@ -830,11 +831,12 @@ const BillsMaterialHybridEdit = () => {
                                           <td>BG Retention</td>
                                           <td className="btn_value">
                                             <b>&#8377; {bgRetention.toFixed(2)}</b>
+                                            {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic &#8377; {num(data?.net_claim_amount).toFixed(2)})</span>}
                                             {canDoEdit && deductionDefaults && (
                                               <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
                                                 {deductionDefaults.bg_approved
                                                   ? "BG submitted and approved"
-                                                  : `BG not submitted and approved - BG value ₹ ${num(deductionDefaults.bg_value).toFixed(2)} retained`}
+                                                  : `BG not submitted and approved - ${bgRetentionPct}% of Net Basic retained`}
                                               </span>
                                             )}
                                           </td>

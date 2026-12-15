@@ -229,7 +229,7 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
     // ===================== VALIDATIONS =====================
     if (!doForm?.is_reforward && !doForm?.assign_to) return toast.warn("Please choose the Finance Nodal Officer.");
     // LD dates come from SAP (PO line EINDT / GRN document date); Max LD (PO terms, default 5%) and
-    // BG retention (ekko.bg_value) are fetched and recalculated by the server
+    // BG retention (ekko.bg_value % of Net Basic) are fetched and recalculated by the server
     if (!doForm?.max_penalty || doForm?.max_penalty === "select") return toast.warn("Please select Max Penalty.");
     // Any Other Deduction validation
     if (doForm?.any_other_deduction_type) {
@@ -258,7 +258,7 @@ export const actionHandlerByDO = async (doForm, setDoForm, initialData, data, na
       ilms_penalty: doForm.ilms_penalty || 0,
       p_sdbg_amount: doForm.p_sdbg_amount || 0,
       p_estimate_amount: doForm.p_estimate_amount || 0,
-      o_ret_per: 0,
+      o_ret_per: doForm.o_ret_per || 0,
       other_deduction: doForm.bg_retention_amt || 0,
       bg_retention_amt: doForm.bg_retention_amt || 0,
       total_deduction: doForm.total_deduction || 0,

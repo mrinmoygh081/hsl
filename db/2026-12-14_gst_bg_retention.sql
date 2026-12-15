@@ -1,8 +1,7 @@
 -- 2026-12-14  Material bill: GST compliance retention, BG retention, separate Any Other Deduction / Retention
 -- Idempotent: safe to run more than once on dev / OVMS LAN / OVMS NIC.
 
--- BG value is a rupee amount retained when the BG is not submitted and approved; numeric(5,2) caps it at 999.99
-ALTER TABLE public.ekko ALTER COLUMN bg_value TYPE numeric(15,2);
+-- ekko.bg_value stays numeric(5,2): it is the BG percentage (retention = bg_value % of the bill's Net Basic)
 
 -- Vendor submission: result of the GST return check and the retentions shown to the vendor
 ALTER TABLE public.btn ADD COLUMN IF NOT EXISTS gst_filed boolean;
