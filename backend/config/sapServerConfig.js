@@ -9,17 +9,18 @@ const Message = require("../utils/messages");
  * @param {String} method
  * @param {JSON} postData
  * @param {Number} timeoutMs optional: reject when SAP does not answer in time (0 = no timeout)
+ * @param {{username:String, password:String}} auth optional: basic-auth user for this call (default: SAP_API_AUTH_*)
  * @returns Promise
  */
 
-function makeHttpRequest(url, method = "GET", postData = null, timeoutMs = 0) {
+function makeHttpRequest(url, method = "GET", postData = null, timeoutMs = 0, auth = null) {
   return new Promise((resolve, reject) => {
     // Parse the URL
     const urlParts = new URL(url);
 
     // Define the options for the HTTP request
-    const Username = process.env.SAP_API_AUTH_USERNAME || "dcg1";
-    const Password = process.env.SAP_API_AUTH_PASSWORD || "test#100";
+    const Username = auth?.username || process.env.SAP_API_AUTH_USERNAME || "dcg1";
+    const Password = auth?.password || process.env.SAP_API_AUTH_PASSWORD || "test#100";
     const credential = Username + ":" + Password;
     const base64Credentials = Buffer.from(credential).toString("base64");
     let statusCode = null;

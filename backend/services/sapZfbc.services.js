@@ -14,7 +14,7 @@
  *
  * SAP is called only on the production LAN server (NODE_ENV=prod and SERVER_ENV=LAN). Elsewhere (dev) the
  * bill is approved and marked SAP pending. Finance actions are LAN-only by route, so NIC never gets here.
- * Calls use the SAP basic-auth credentials (SAP_API_AUTH_USERNAME / SAP_API_AUTH_PASSWORD) via makeHttpRequest.
+ * Calls use their own SAP basic-auth user (SAP_MIRO_AUTH_USERNAME / SAP_MIRO_AUTH_PASSWORD, default OVMS1).
  */
 const { poolQuery, getQuery } = require("../config/pgDbConfig");
 const { makeHttpRequest } = require("../config/sapServerConfig");
@@ -29,6 +29,11 @@ const SAP_NOT_CONNECTED = "SAP is not connected";
 const DEFAULT_MIRO_URL = "http://10.100.2.45:50100/sap/bc/zovms_miro?sap-client=200";
 const DEFAULT_ZFBC_URL = "http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200";
 const SAP_TIMEOUT_MS = 60000;
+/** MIRO / ZFBC have their own SAP basic-auth user (not the SAP_API_AUTH_* user of the other SAP calls) */
+const sapMiroAuth = () => ({
+  username: process.env.SAP_MIRO_AUTH_USERNAME || "OVMS1",
+  password: process.env.SAP_MIRO_AUTH_PASSWORD || "OVMS123",
+});
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -149,7 +154,7 @@ async function buildGlItems(client, deductions) {
 
 /** POST to SAP; returns the parsed JSON body or throws */
 async function callSap(url, payload) {
-  const res = await makeHttpRequest(url, "POST", payload, SAP_TIMEOUT_MS);
+  const res = await makeHttpRequest(url, "POST", payload, SAP_TIMEOUT_MS, sapMiroAuth());
   const raw = typeof res?.data === "string" ? res.data : JSON.stringify(res?.data ?? null);
   let body = null;
   try {
