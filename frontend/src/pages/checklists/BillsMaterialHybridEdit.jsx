@@ -66,7 +66,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Percent Input */}
       {currentType === "percent" && (
         <div>
-          <label>Percentage (0% - 40%):</label>
+          <label>
+            Percentage (0% - 40%): <span className="mandatorystart">*</span>
+          </label>
           <div className="d-flex align-items-center gap-1">
             <input
               type="number"
@@ -98,7 +100,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Price Input */}
       {currentType === "price" && (
         <div>
-          <label>Amount (₹):</label>
+          <label>
+            Amount: <span className="mandatorystart">*</span>
+          </label>
           <input
             type="number"
             className="form-control"
@@ -121,7 +125,9 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       {/* Remarks */}
       {currentType && (
         <div>
-          <label>Remarks (Reason):</label>
+          <label>
+            Remarks (Reason): <span className="mandatorystart">*</span>
+          </label>
           <textarea
             type="text"
             className="form-control"
@@ -143,7 +149,7 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
         <div>
           <label>Amount:</label>
           <p>
-            <b>₹ {doForm?.[amountKey] || 0}</b>
+            <b>{doForm?.[amountKey] || 0}</b>
           </p>
         </div>
       )}
@@ -658,7 +664,7 @@ const BillsMaterialHybridEdit = () => {
                                         {canDoEdit && needsGrnSelection && (
                                           <tr>
                                             <td>
-                                              Select GRN(s)
+                                              Select GRN(s) <span className="mandatorystart">*</span>
                                               <div className="text-muted" style={{ fontSize: "12px" }}>
                                                 Simple bill - vendor uploaded the invoice only
                                               </div>
@@ -714,9 +720,9 @@ const BillsMaterialHybridEdit = () => {
                                                       <td>{l.grn_date ? formatDate(l.grn_date) : "--"}</td>
                                                       <td>{l.delay_days}</td>
                                                       <td>{l.ld_weeks}</td>
-                                                      <td>&#8377; {l.value}</td>
+                                                      <td>{l.value}</td>
                                                       <td>{l.ld_percent}%</td>
-                                                      <td>&#8377; {l.ld_amount}</td>
+                                                      <td>{l.ld_amount}</td>
                                                     </tr>
                                                   ))}
                                                 </tbody>
@@ -727,7 +733,7 @@ const BillsMaterialHybridEdit = () => {
                                             <div>
                                               <label>Total LD Amount:</label>
                                               <p>
-                                                <b>&#8377; {doForm?.ld_amount || 0}</b>
+                                                <b>{doForm?.ld_amount || 0}</b>
                                               </p>
                                             </div>
                                           </td>
@@ -749,7 +755,7 @@ const BillsMaterialHybridEdit = () => {
                                             </div>
                                             <div>
                                               <label>Amount:</label>
-                                              <p>&#8377; {doForm?.drg_penalty}</p>
+                                              <p>{doForm?.drg_penalty}</p>
                                             </div>
                                           </td>
                                         </tr>
@@ -770,7 +776,7 @@ const BillsMaterialHybridEdit = () => {
                                             </div>
                                             <div>
                                               <label>Amount:</label>
-                                              <p>&#8377; {doForm?.qap_penalty}</p>
+                                              <p>{doForm?.qap_penalty}</p>
                                             </div>
                                           </td>
                                         </tr>
@@ -791,7 +797,7 @@ const BillsMaterialHybridEdit = () => {
                                             </div>
                                             <div>
                                               <label>Amount:</label>
-                                              <p>&#8377; {doForm?.ilms_penalty}</p>
+                                              <p>{doForm?.ilms_penalty}</p>
                                             </div>
                                           </td>
                                         </tr>
@@ -799,7 +805,9 @@ const BillsMaterialHybridEdit = () => {
                                           <td>
                                             Estimated Penalty{" "}
                                             <div className="d-flex gap-2 align-items-center">
-                                              <span>Max Penalty </span>
+                                              <span>
+                                                Max Penalty <span className="mandatorystart">*</span>
+                                              </span>
                                               <select
                                                 name="max_penalty"
                                                 id=""
@@ -825,14 +833,14 @@ const BillsMaterialHybridEdit = () => {
                                             </div>
                                           </td>
                                           <td className="btn_value">
-                                            <p>&#8377; {doForm?.p_estimate_amount}</p>
+                                            <p>{doForm?.p_estimate_amount}</p>
                                           </td>
                                         </tr>
                                         <tr>
                                           <td>BG Retention</td>
                                           <td className="btn_value">
-                                            <b>&#8377; {bgRetention.toFixed(2)}</b>
-                                            {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic &#8377; {num(data?.net_claim_amount).toFixed(2)})</span>}
+                                            <b>{bgRetention.toFixed(2)}</b>
+                                            {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic {num(data?.net_claim_amount).toFixed(2)})</span>}
                                             {canDoEdit && deductionDefaults && (
                                               <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
                                                 {deductionDefaults.bg_approved
@@ -871,7 +879,7 @@ const BillsMaterialHybridEdit = () => {
                                                   >
                                                     <option value="">None</option>
                                                     <option value="percent">Percent (%)</option>
-                                                    <option value="price">Price (₹)</option>
+                                                    <option value="price">Price</option>
                                                   </select>
                                                 </div>
                                               </td>
@@ -897,7 +905,7 @@ const BillsMaterialHybridEdit = () => {
                                             <tr key={k.prefix}>
                                               <td>{k.label}</td>
                                               <td className="btn_value">
-                                                <b>&#8377; {num(doForm?.[`${k.prefix}_amount`])}</b>
+                                                <b>{num(doForm?.[`${k.prefix}_amount`])}</b>
                                                 {doForm?.[`${k.prefix}_remarks`] && <span className="ms-3 text-muted">{doForm[`${k.prefix}_remarks`]}</span>}
                                               </td>
                                             </tr>
@@ -914,7 +922,7 @@ const BillsMaterialHybridEdit = () => {
                                               <>
                                                 <span className="badge bg-danger">GST not filed yet</span>
                                                 <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
-                                                  {gstCheck.reason} - GST amount &#8377; {num(gstCheck.gst_amount).toFixed(2)} will be retained by Finance
+                                                  {gstCheck.reason} - GST amount {num(gstCheck.gst_amount).toFixed(2)} will be retained by Finance
                                                 </span>
                                               </>
                                             )}
@@ -923,13 +931,13 @@ const BillsMaterialHybridEdit = () => {
                                         <tr>
                                           <td>Total deductions (Dealing Officer)</td>
                                           <td>
-                                            <b>&#8377; {isNaN(doForm?.total_deduction) ? 0 : doForm?.total_deduction}</b>
+                                            <b>{isNaN(doForm?.total_deduction) ? 0 : doForm?.total_deduction}</b>
                                           </td>
                                         </tr>
                                         <tr>
                                           <td>Net payable (with GST)</td>
                                           <td>
-                                            <b>&#8377; {isNaN(doForm?.net_payable_amount) ? 0 : doForm?.net_payable_amount}</b>
+                                            <b>{isNaN(doForm?.net_payable_amount) ? 0 : doForm?.net_payable_amount}</b>
                                           </td>
                                         </tr>
                                         <tr>
@@ -1023,7 +1031,7 @@ const BillsMaterialHybridEdit = () => {
                                         <tr>
                                           <td>Total Statutory Deductions</td>
                                           <td className="btn_value">
-                                            <b>&#8377; {num(doSaved?.statutory_deduction)}</b>
+                                            <b>{num(doSaved?.statutory_deduction)}</b>
                                           </td>
                                         </tr>
                                       </>
@@ -1031,13 +1039,13 @@ const BillsMaterialHybridEdit = () => {
                                     <tr>
                                       <td>Net payable after DO deductions</td>
                                       <td>
-                                        <b>&#8377; {doNetPayable}</b>
+                                        <b>{doNetPayable}</b>
                                       </td>
                                     </tr>
                                     <tr>
                                       <td>Final net payable</td>
                                       <td>
-                                        <b>&#8377; {canFinanceEdit ? finalNetPayable : num(doSaved?.final_net_payable)}</b>
+                                        <b>{canFinanceEdit ? finalNetPayable : num(doSaved?.final_net_payable)}</b>
                                       </td>
                                     </tr>
                                     {canFinanceEdit ? (

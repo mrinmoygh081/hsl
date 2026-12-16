@@ -26,27 +26,27 @@ const COLUMN_GUIDELINES = [
     description: "Invoice/note date (DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, or DD-MMM-YYYY)",
   },
   {
-    header: "Invoice / Note Value (₹)",
+    header: "Invoice / Note Value",
     description: "Total invoice/note amount (numeric)",
   },
   {
-    header: "Taxable Value (₹)",
+    header: "Taxable Value",
     description: "Taxable value amount (numeric)",
   },
   {
-    header: "Integrated Tax (₹)",
+    header: "Integrated Tax",
     description: "IGST amount (numeric)",
   },
   {
-    header: "Central Tax (₹)",
+    header: "Central Tax",
     description: "CGST amount (numeric)",
   },
   {
-    header: "State/UT tax (₹)",
+    header: "State/UT tax",
     description: "SGST/UTGST amount (numeric)",
   },
   {
-    header: "Cess (₹)",
+    header: "Cess",
     description: "Cess amount (numeric)",
   },
   {

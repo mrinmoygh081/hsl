@@ -364,9 +364,9 @@ const BillsMaterialHybrid = () => {
         html:
           `GST return of Invoice No. <b>${check.invoice_no}</b> (GSTIN ${check.gstin || "--"}, FY ${check.financial_year || "--"}) is not filed ` +
           `(GSTR-1 and GSTR-3B must be filed).<br/><small>${check.reason || ""}</small><br/><br/>` +
-          `GST amount <b>&#8377; ${gstAmount.toFixed(2)}</b> will be retained from this bill.` +
-          (bgRetention > 0 ? `<br/>BG retention <b>&#8377; ${bgRetention.toFixed(2)}</b> (BG not submitted and approved).` : "") +
-          `<br/>Payable amount: <b>&#8377; ${round2(num(form?.net_with_gst) - gstAmount - bgRetention).toFixed(2)}</b>`,
+          `GST amount <b>${gstAmount.toFixed(2)}</b> will be retained from this bill.` +
+          (bgRetention > 0 ? `<br/>BG retention <b>${bgRetention.toFixed(2)}</b> (BG not submitted and approved).` : "") +
+          `<br/>Payable amount: <b>${round2(num(form?.net_with_gst) - gstAmount - bgRetention).toFixed(2)}</b>`,
         icon: "warning",
         showCancelButton: true,
         confirmButtonColor: "#2a2d93",
@@ -671,14 +671,14 @@ const BillsMaterialHybrid = () => {
                                     <tr>
                                       <td>GST Retention:</td>
                                       <td className="btn_value">
-                                        <b>&#8377; {gstRetention.toFixed(2)}</b>
+                                        <b>{gstRetention.toFixed(2)}</b>
                                       </td>
                                     </tr>
                                     <tr>
                                       <td>BG Retention:</td>
                                       <td className="btn_value">
-                                        <b>&#8377; {bgRetention.toFixed(2)}</b>
-                                        {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic &#8377; {num(form?.net_claim_amount).toFixed(2)})</span>}
+                                        <b>{bgRetention.toFixed(2)}</b>
+                                        {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic {num(form?.net_claim_amount).toFixed(2)})</span>}
                                         <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
                                           {!bg ? "" : bg.bg_approved ? "BG submitted and approved" : `BG not submitted and approved - ${bgRetentionPct}% of Net Basic retained`}
                                         </span>
@@ -687,7 +687,7 @@ const BillsMaterialHybrid = () => {
                                     <tr>
                                       <td>Payable Amount:</td>
                                       <td className="btn_value">
-                                        <b>&#8377; {payableAmount.toFixed(2)}</b>
+                                        <b>{payableAmount.toFixed(2)}</b>
                                       </td>
                                     </tr>
 

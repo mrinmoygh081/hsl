@@ -308,7 +308,7 @@ const AdvanceBillHybridEdit = () => {
                                     <tr>
                                       <td>Basic Amount (Excl. GST)</td>
                                       <td className="btn_value">
-                                        <b>₹ {doForm.basic_amount || 0}</b>
+                                        <b>{doForm.basic_amount || 0}</b>
                                       </td>
                                     </tr>
                                     <tr>
@@ -333,7 +333,7 @@ const AdvanceBillHybridEdit = () => {
                                           max="10"
                                         />
                                         <span className="ms-1">%</span>
-                                        <span className="ms-2">Retention Amount: ₹ {doForm.retention_amount}</span>
+                                        <span className="ms-2">Retention Amount: {doForm.retention_amount}</span>
                                       </td>
                                     </tr>
                                     <tr>
@@ -404,7 +404,7 @@ const AdvanceBillHybridEdit = () => {
                                         </div>
                                         <div>
                                           <label>Penalty Rate (0.25% per week):</label>
-                                          <p>₹ {doForm.p_drg_amount || 0}</p>
+                                          <p>{doForm.p_drg_amount || 0}</p>
                                         </div>
                                       </td>
                                     </tr>
@@ -431,19 +431,19 @@ const AdvanceBillHybridEdit = () => {
                                         </div>
                                       </td>
                                       <td className="btn_value">
-                                        <p>₹ {doForm.basic_amount * (Number(doForm.max_ld) / 100) || 0}</p>
+                                        <p>{doForm.basic_amount * (Number(doForm.max_ld) / 100) || 0}</p>
                                       </td>
                                     </tr>
                                     <tr>
                                       <td>Total Deductions</td>
                                       <td>
-                                        <b>₹ {isNaN(doForm.total_deduction) ? 0 : doForm.total_deduction}</b>
+                                        <b>{isNaN(doForm.total_deduction) ? 0 : doForm.total_deduction}</b>
                                       </td>
                                     </tr>
                                     <tr>
                                       <td>Net Payable Amount</td>
                                       <td>
-                                        <b>₹ {isNaN(doForm.net_payable_amount) ? 0 : doForm.net_payable_amount}</b>
+                                        <b>{isNaN(doForm.net_payable_amount) ? 0 : doForm.net_payable_amount}</b>
                                       </td>
                                     </tr>
                                     <tr>

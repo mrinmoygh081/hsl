@@ -613,12 +613,12 @@ const GstUpload = () => {
                       <th>GSTIN of Supplier</th>
                       <th>Invoice / Note No.</th>
                       <th>Invoice Date</th>
-                      <th className="text-end">Invoice Value (₹)</th>
-                      <th className="text-end">Taxable Value (₹)</th>
-                      <th className="text-end">Integrated Tax (₹)</th>
-                      <th className="text-end">Central Tax (₹)</th>
-                      <th className="text-end">State/UT Tax (₹)</th>
-                      <th className="text-end">Cess (₹)</th>
+                      <th className="text-end">Invoice Value</th>
+                      <th className="text-end">Taxable Value</th>
+                      <th className="text-end">Integrated Tax</th>
+                      <th className="text-end">Central Tax</th>
+                      <th className="text-end">State/UT Tax</th>
+                      <th className="text-end">Cess</th>
                       <th>GSTR-1 Status</th>
                       <th>GSTR-1 Filing Date</th>
                       <th>GSTR-1 Period</th>

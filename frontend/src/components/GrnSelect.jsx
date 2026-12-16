@@ -63,12 +63,12 @@ const GrnSelect = ({ poNo, token, invoiceNo, btnNum, value = [], onChange, isDis
   const formatOptionLabel = ({ grn }, { context }) =>
     context === "value" ? (
       <span>
-        {grn.grn_no} (&#8377; {grn.value})
+        {grn.grn_no} ({grn.value})
       </span>
     ) : (
       <div style={{ fontSize: "12px" }}>
         <div>
-          <b>GRN {grn.grn_no}</b> | {grn.grn_date ? formatDate(grn.grn_date) : "--"} | Invoice: <b>{grn.invoice_no || "--"}</b> | Value: <b>&#8377; {grn.value}</b>
+          <b>GRN {grn.grn_no}</b> | {grn.grn_date ? formatDate(grn.grn_date) : "--"} | Invoice: <b>{grn.invoice_no || "--"}</b> | Value: <b>{grn.value}</b>
           {grn.matches_invoice && <span className="badge bg-success ms-2">Invoice match</span>}
         </div>
         {(grn.items || []).map((i, idx) => (

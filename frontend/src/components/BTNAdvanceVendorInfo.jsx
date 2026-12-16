@@ -127,7 +127,7 @@ const BTNAdvanceVendorInfo = ({ navigate, id, data, form }) => {
                 <tr>
                   <td>Basic Value:</td>
                   <td className="btn_value">
-                    <b className="me-3">₹ {data?.invoice_value || "NA"}</b>
+                    <b className="me-3">{data?.invoice_value || "NA"}</b>
                   </td>
                 </tr>
                 <tr>
@@ -139,7 +139,7 @@ const BTNAdvanceVendorInfo = ({ navigate, id, data, form }) => {
                 <tr>
                   <td>Net Claim Amount:</td>
                   <td className="btn_value">
-                    <b>₹ {data?.net_claim_amount || "NA"}</b>
+                    <b>{data?.net_claim_amount || "NA"}</b>
                   </td>
                 </tr>
                 <tr>

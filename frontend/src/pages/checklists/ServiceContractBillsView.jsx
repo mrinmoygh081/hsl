@@ -195,7 +195,7 @@ const ServiceContractBillsView = () => {
                                       <tr>
                                         <td>Total Amount</td>
                                         <td>
-                                          <b>₹{data?.wdcDetails?.total_amount ? parseFloat(data.wdcDetails.total_amount).toFixed(3) : "0.000"}</b>
+                                          <b>{data?.wdcDetails?.total_amount ? parseFloat(data.wdcDetails.total_amount).toFixed(3) : "0.000"}</b>
                                         </td>
                                       </tr>
                                     </tbody>
@@ -226,7 +226,7 @@ const ServiceContractBillsView = () => {
                                             <td>{item?.description || "N/A"}</td>
                                             <td>{item?.unit || "N/A"}</td>
                                             <td>{item?.claim_qty || "0"}</td>
-                                            <td>₹{parseFloat(item?.claim_amount || 0).toFixed(3)}</td>
+                                            <td>{parseFloat(item?.claim_amount || 0).toFixed(3)}</td>
                                             <td>{item?.delay || "0"}</td>
                                             <td>{item?.lineLD || "0"}</td>
                                           </tr>
@@ -234,7 +234,7 @@ const ServiceContractBillsView = () => {
                                         <tr>
                                           <td colSpan={6}>Total:</td>
                                           <td colSpan={3}>
-                                            <b>₹{parseFloat(data?.wdcDetails?.total_amount || 0).toFixed(3)}</b>
+                                            <b>{parseFloat(data?.wdcDetails?.total_amount || 0).toFixed(3)}</b>
                                           </td>
                                         </tr>
                                       </tbody>
@@ -288,13 +288,13 @@ const ServiceContractBillsView = () => {
                                       <tr>
                                         <td>Total deductions</td>
                                         <td>
-                                          <b>&#8377; {form?.total_deduction || "0"}</b>
+                                          <b>{form?.total_deduction || "0"}</b>
                                         </td>
                                       </tr>
                                       <tr>
                                         <td>Net payable amount</td>
                                         <td>
-                                          <b>&#8377; {form?.net_payable_amount || "0"}</b>
+                                          <b>{form?.net_payable_amount || "0"}</b>
                                         </td>
                                       </tr>
                                     </tbody>

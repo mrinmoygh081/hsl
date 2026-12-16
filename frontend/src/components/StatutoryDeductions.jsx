@@ -164,7 +164,7 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
   }, [JSON.stringify(rows)]);
 
   const amountOf = (type) => rows.filter((d) => d.deduction_type === type).reduce((s, d) => s + d.amount, 0);
-  const Amt = ({ type }) => <b className="ms-3">&#8377; {r2(amountOf(type))}</b>;
+  const Amt = ({ type }) => <b className="ms-3">{r2(amountOf(type))}</b>;
   const check = (checked, set, label, disabled = false) => (
     <div className="form-check form-check-inline mb-0">
       <input className="form-check-input" type="checkbox" checked={checked} disabled={disabled} onChange={(e) => set(e.target.checked)} />
@@ -199,10 +199,10 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
       </tr> */}
       <tr>
         <td>
-          GST TDS ({rates.GST_TDS}% if PO value &gt; &#8377; {defaults?.gst_tds_threshold ?? 250000})
+          GST TDS ({rates.GST_TDS}% if PO value &gt; {defaults?.gst_tds_threshold ?? 250000})
         </td>
         <td className="btn_value">
-          {check(gstTdsOn, setGstTdsOn, `Applicable (PO value ₹ ${defaults?.po_value ?? "--"})`)}
+          {check(gstTdsOn, setGstTdsOn, `Applicable (PO value ${defaults?.po_value ?? "--"})`)}
           <Amt type="GST_TDS" />
         </td>
       </tr>
@@ -232,7 +232,7 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
       <tr>
         <td>GST Retension</td>
         <td className="btn_value">
-          {check(gstNotPaidOn, setGstNotPaidOn, `Deduct GST amount ₹ ${r2(gstAmount)}`, gstNotFiled !== null)}
+          {check(gstNotPaidOn, setGstNotPaidOn, `Deduct GST amount ${r2(gstAmount)}`, gstNotFiled !== null)}
           {gstNotFiled !== null && (
             <small className={`d-block ${gstNotFiled ? "text-danger" : "text-success"}`}>
               {gstNotFiled ? "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically" : "GST filed (GSTR-1 and GSTR-3B) - no retention"}
@@ -321,7 +321,7 @@ const StatutoryDeductions = ({ poNo, token, netBasic, netWithGst, cSdbgDate, aSd
       <tr>
         <td>Total Statutory Deductions</td>
         <td className="btn_value">
-          <b>&#8377; {total}</b>
+          <b>{total}</b>
         </td>
       </tr>
     </>
@@ -352,7 +352,7 @@ export const SavedDeductionRows = ({ poNo, btnNum, token }) => {
             {d.rate ? ` (${num(d.rate)}%)` : ""}
           </td>
           <td className="btn_value">
-            <b>&#8377; {num(d.amount)}</b>
+            <b>{num(d.amount)}</b>
             {d.remarks && <span className="ms-3 text-muted">{d.remarks}</span>}
           </td>
         </tr>
