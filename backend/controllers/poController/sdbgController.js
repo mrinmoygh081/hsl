@@ -19,53 +19,18 @@ const {
   MID_SDBG,
   USER_TYPE_HSL,
 } = require("../../lib/constant");
-const {
-  EKKO,
-  SDBG_ENTRY,
-  SDBG,
-  ACTUAL_SUBMISSION_DB,
-  SDBG_SAVE,
-  SDBG_RECOMMENDATION,
-  EMPLAYEE_MASTER_PA0002,
-} = require("../../lib/tableName");
+const { EKKO, SDBG_ENTRY, SDBG, ACTUAL_SUBMISSION_DB, SDBG_SAVE, SDBG_RECOMMENDATION, EMPLAYEE_MASTER_PA0002 } = require("../../lib/tableName");
 const { FINANCE } = require("../../lib/depertmentMaster");
-const {
-  ASSIGNED,
-  RE_SUBMITTED,
-  REJECTED,
-  FORWARD_TO_FINANCE,
-  RETURN_TO_DO,
-  APPROVED,
-  SUBMITTED,
-  SAVED,
-} = require("../../lib/status");
+const { ASSIGNED, RE_SUBMITTED, REJECTED, FORWARD_TO_FINANCE, RETURN_TO_DO, APPROVED, SUBMITTED, SAVED } = require("../../lib/status");
 const { sendMail } = require("../../services/mail.services");
-const {
-  BG_UPLOAD_BY_VENDOR,
-  BG_ENTRY_BY_DO,
-  BG_ASSIGN,
-  BG_RETURN_TO_DO,
-  BG_RECEIVED,
-  BG_APPROVED_BANK_CONFIRM,
-  BG_SUBMITTED_ON_BEHALF,
-} = require("../../lib/event");
+const { BG_UPLOAD_BY_VENDOR, BG_ENTRY_BY_DO, BG_ASSIGN, BG_RETURN_TO_DO, BG_RECEIVED, BG_APPROVED_BANK_CONFIRM, BG_SUBMITTED_ON_BEHALF } = require("../../lib/event");
 const { resolveSubmitter, notifyOnBehalf } = require("../../services/onBehalf.services");
 const { makeHttpRequest } = require("../../config/sapServerConfig");
 const { zfi_bgm_1_Payload } = require("../../services/sap.services");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
-const {
-  getAssigneeList,
-  checkIsApprovedRejected,
-  insertSdbgEntrySave,
-} = require("../../services/lastassignee.servces");
-const {
-  sdbgPayloadVendor,
-  sdbgEntryPayload,
-} = require("../../services/sdbg.services");
-const {
-  getPoBgTerms,
-  getBgAmountWarning,
-} = require("../../services/poBgTerms.services");
+const { getAssigneeList, checkIsApprovedRejected, insertSdbgEntrySave } = require("../../services/lastassignee.servces");
+const { sdbgPayloadVendor, sdbgEntryPayload } = require("../../services/sdbg.services");
+const { getPoBgTerms, getBgAmountWarning } = require("../../services/poBgTerms.services");
 const Message = require("../../utils/messages");
 const QueryBuilder = require("../../utils/QueryBuilder");
 
@@ -80,31 +45,16 @@ const submitSDBG = async (req, res) => {
 
     const tokenData = req.tokenData;
 
-    if (
-      tokenData.user_type !== USER_TYPE_HSL &&
-      tokenData.user_type !== USER_TYPE_VENDOR
-    ) {
+    if (tokenData.user_type !== USER_TYPE_HSL && tokenData.user_type !== USER_TYPE_VENDOR) {
       await client.query("ROLLBACK");
-      return resSend(
-        res, false, 200,
-        Message.LOGIN_AS_VALID_USER,
-        null, null
-      );
+      return resSend(res, false, 200, Message.LOGIN_AS_VALID_USER, null, null);
     }
 
-    const submitter = await resolveSubmitter(
-      client,
-      tokenData,
-      req.body?.purchasing_doc_no
-    );
+    const submitter = await resolveSubmitter(client, tokenData, req.body?.purchasing_doc_no);
 
     if (!submitter.success) {
       await client.query("ROLLBACK");
-      return resSend(
-        res, false, 200,
-        submitter.message,
-        null, null
-      );
+      return resSend(res, false, 200, submitter.message, null, null);
     }
 
     let payload = {
@@ -116,9 +66,7 @@ const submitSDBG = async (req, res) => {
       updated_by: submitter.onBehalf ? "HSL" : "VENDOR",
       action_by: tokenData.vendor_code,
       assigned_from: tokenData.vendor_code,
-      remarks: submitter.onBehalf
-        ? req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor"
-        : req.body?.remarks,
+      remarks: submitter.onBehalf ? req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor" : req.body?.remarks,
     };
 
     // Generate reference number
@@ -126,27 +74,16 @@ const submitSDBG = async (req, res) => {
 
     if (!actionType) {
       await client.query("ROLLBACK");
-      return resSend(
-        res, false, 400,
-        "Action type is required.",
-        null, null
-      );
+      return resSend(res, false, 400, "Action type is required.", null, null);
     }
 
     const referenceType = actionType.substring(0, 2).toUpperCase();
 
-    const reference_no = create_reference_no(
-      referenceType,
-      submitter.vendorCode
-    );
+    const reference_no = create_reference_no(referenceType, submitter.vendorCode);
 
     payload.reference_no = reference_no;
 
-    const poDetails = await getPoDetails(
-      client,
-      { ebeln: payload.purchasing_doc_no },
-      "ernam"
-    );
+    const poDetails = await getPoDetails(client, { ebeln: payload.purchasing_doc_no }, "ernam");
 
     payload.action_on = poDetails?.ernam;
     payload.assigned_to = poDetails?.ernam;
@@ -172,16 +109,12 @@ const submitSDBG = async (req, res) => {
           sdbgPayload1,
           sdbgPayload2,
         },
-        null
+        null,
       );
     }
 
     // Insert SDBG master
-    const qb1 = generateQuery(
-      INSERT,
-      SDBG,
-      sdbgPayload1.data
-    );
+    const qb1 = generateQuery(INSERT, SDBG, sdbgPayload1.data);
 
     await poolQuery({
       client,
@@ -190,11 +123,7 @@ const submitSDBG = async (req, res) => {
     });
 
     // Insert SDBG entry
-    const qb2 = generateQuery(
-      INSERT,
-      SDBG_ENTRY,
-      sdbgPayload2.data
-    );
+    const qb2 = generateQuery(INSERT, SDBG_ENTRY, sdbgPayload2.data);
 
     await poolQuery({
       client,
@@ -205,19 +134,11 @@ const submitSDBG = async (req, res) => {
     await client.query("COMMIT");
 
     // BG amount warning
-    const warning = await getBgAmountWarning(
-      client,
-      payload.purchasing_doc_no,
-      payload.bg_ammount
-    );
+    const warning = await getBgAmountWarning(client, payload.purchasing_doc_no, payload.bg_ammount);
 
     // Notification
     if (submitter.onBehalf) {
-      notifyOnBehalf(
-        BG_SUBMITTED_ON_BEHALF,
-        payload.purchasing_doc_no,
-        payload
-      );
+      notifyOnBehalf(BG_SUBMITTED_ON_BEHALF, payload.purchasing_doc_no, payload);
     } else {
       handelEmail(payload, tokenData);
     }
@@ -231,9 +152,8 @@ const submitSDBG = async (req, res) => {
         reference_no,
         warning,
       },
-      null
+      null,
     );
-
   } catch (error) {
     console.error("submitSDBG ERROR:", {
       message: error.message,
@@ -253,22 +173,13 @@ const submitSDBG = async (req, res) => {
       }
     }
 
-    return resSend(
-      res,
-      false,
-      500,
-      Message.SOMTHING_WENT_WRONG,
-      null,
-      null
-    );
-
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
   } finally {
     if (client) {
       client.release();
     }
   }
 };
-
 
 const getSDBGData = async (req, res) => {
   try {
@@ -456,8 +367,6 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         action_by: tokenData.vendor_code,
         action_on: obj.status == REJECTED ? sdbgDataResult?.vendor_code : FINANCE_NODAL,
       };
-
-      
 
       let insertsdbg_q = generateQuery(INSERT, SDBG, insertPayloadForSdbg);
       let sdbgQuery = await poolQuery({
@@ -713,42 +622,18 @@ const assigneeList = async (req, res) => {
     const tokenData = { ...req.tokenData };
 
     // Finance Nodal Point validation
-    if (
-      Number(tokenData.department_id) !== Number(FINANCE) ||
-      Number(tokenData.internal_role_id) !== Number(ASSIGNER)
-    ) {
-      return resSend(
-        res,
-        false,
-        403,
-        "Please Login as Finance nodal point.",
-        null,
-        null
-      );
+    if (Number(tokenData.department_id) !== Number(FINANCE) || Number(tokenData.internal_role_id) !== Number(ASSIGNER)) {
+      return resSend(res, false, 403, "Please Login as Finance nodal point.", null, null);
     }
 
     // Fetch Finance STAFF list
     const result = await getAssigneeList(FINANCE, STAFF);
 
-    return resSend(
-      res,
-      true,
-      200,
-      "SDBG assigneeList fetch successfully!",
-      result || [],
-      null
-    );
-
+    return resSend(res, true, 200, "SDBG assigneeList fetch successfully!", result || [], null);
   } catch (error) {
     console.error("Assignee List Error:", error);
 
-    return resSend(
-      res,
-      false,
-      500,
-      Message.SOMTHING_WENT_WRONG,
-      null
-    );
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
   }
 };
 
