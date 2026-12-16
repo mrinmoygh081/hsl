@@ -107,14 +107,14 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                       <td>{item?.description || "N/A"}</td>
                       <td>{item?.unit || "N/A"}</td>
                       <td>{item?.claim_qty || "0"}</td>
-                      <td>&#8377;{parseFloat(item?.claim_amount || 0).toFixed(3)}</td>
+                      <td>{parseFloat(item?.claim_amount || 0).toFixed(3)}</td>
                       <td>{item?.delay || "0"}</td>
                     </tr>
                   ))}
                   <tr>
                     <td colSpan={5}>Total:</td>
                     <td colSpan={2}>
-                      <b>&#8377;{parseFloat(totalAmount).toFixed(3)}</b>
+                      <b>{parseFloat(totalAmount).toFixed(3)}</b>
                     </td>
                   </tr>
                 </tbody>
@@ -220,7 +220,7 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                 <tr>
                   <td>Basic value:</td>
                   <td className="btn_value">
-                    <b>&#8377;{form?.invoice_value || "0"}</b>
+                    <b>{form?.invoice_value || "0"}</b>
                   </td>
                 </tr>
 
@@ -251,7 +251,7 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                 <tr>
                   <td>Net Claim Amount: </td>
                   <td className="btn_value">
-                    <b>&#8377;{form?.net_claim_amount || "0"}</b>
+                    <b>{form?.net_claim_amount || "0"}</b>
                   </td>
                 </tr>
                 <tr>
@@ -284,7 +284,7 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                 <tr>
                   <td>Net Claim Amount with GST:</td>
                   <td className="btn_value">
-                    <b>&#8377;{form?.net_claim_amt_gst || "0"}</b>
+                    <b>{form?.net_claim_amt_gst || "0"}</b>
                   </td>
                 </tr>
 

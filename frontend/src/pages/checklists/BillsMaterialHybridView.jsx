@@ -167,7 +167,7 @@ const BillsMaterialHybridView = () => {
                                           </div>
                                           <div>
                                             <label>Amount:</label>
-                                            <p>&#8377; {doData?.ld_amount}</p>
+                                            <p>{doData?.ld_amount}</p>
                                           </div>
                                         </td>
                                       </tr>
@@ -190,7 +190,7 @@ const BillsMaterialHybridView = () => {
                                           </div>
                                           <div>
                                             <label>Amount:</label>
-                                            <p>&#8377; {doData?.drg_penalty}</p>
+                                            <p>{doData?.drg_penalty}</p>
                                           </div>
                                         </td>
                                       </tr>
@@ -213,7 +213,7 @@ const BillsMaterialHybridView = () => {
                                           </div>
                                           <div>
                                             <label>Amount:</label>
-                                            <p>&#8377; {doData?.qap_penalty}</p>
+                                            <p>{doData?.qap_penalty}</p>
                                           </div>
                                         </td>
                                       </tr>
@@ -236,7 +236,7 @@ const BillsMaterialHybridView = () => {
                                           </div>
                                           <div>
                                             <label>Amount:</label>
-                                            <p>&#8377; {doData?.ilms_penalty}</p>
+                                            <p>{doData?.ilms_penalty}</p>
                                           </div>
                                         </td>
                                       </tr>
@@ -248,7 +248,6 @@ const BillsMaterialHybridView = () => {
                                         </td>
                                         <td className="btn_value">
                                           <p>
-                                            &#8377;{" "}
                                             {Math.min(
                                               (parseFloat(data?.icgrn_total || 0) * Number(doData?.max_penalty || 0)) / 100,
                                               parseFloat(doData?.ilms_penalty || 0) + parseFloat(doData?.qap_penalty || 0) + parseFloat(doData?.drg_penalty || 0),
@@ -261,7 +260,7 @@ const BillsMaterialHybridView = () => {
                                       <tr>
                                         <td>Retention Amount</td>
                                         <td className="btn_value">
-                                          <b>&#8377; {doData?.other_deduction || 0}</b>
+                                          <b>{doData?.other_deduction || 0}</b>
                                         </td>
                                       </tr>
 
@@ -277,7 +276,7 @@ const BillsMaterialHybridView = () => {
                                                   Deduction Amount:
                                                 </label>
                                                 <p className="mb-0">
-                                                  <b>&#8377; {doData?.any_other_deduction_amount}</b>
+                                                  <b>{doData?.any_other_deduction_amount}</b>
                                                 </p>
                                               </div>
 
@@ -342,7 +341,7 @@ const BillsMaterialHybridView = () => {
                                                   Retention Amount (BG):
                                                 </label>
                                                 <p className="mb-0">
-                                                  <b>&#8377; {doData?.any_other_retension_amount}</b>
+                                                  <b>{doData?.any_other_retension_amount}</b>
                                                 </p>
                                               </div>
 
@@ -401,7 +400,7 @@ const BillsMaterialHybridView = () => {
                                       <tr>
                                         <td>Total deductions</td>
                                         <td>
-                                          <b>&#8377; {doData?.total_deduction}</b>
+                                          <b>{doData?.total_deduction}</b>
                                         </td>
                                       </tr>
 
@@ -409,7 +408,7 @@ const BillsMaterialHybridView = () => {
                                       <tr>
                                         <td>Net payable amount</td>
                                         <td>
-                                          <b>&#8377; {doData?.net_payable_amount}</b>
+                                          <b>{doData?.net_payable_amount}</b>
                                         </td>
                                       </tr>
 

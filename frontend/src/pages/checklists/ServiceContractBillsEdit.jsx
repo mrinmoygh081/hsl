@@ -454,7 +454,7 @@ const ServiceContractBillsEdit = () => {
                                         <td>Total Amount</td>
                                         <td>
                                           {console.log(grnsesData?.total_price, "grnsesData?.total_price abhiiii")}
-                                          <b>&#8377;{grnsesData?.total_price}</b>
+                                          <b>{grnsesData?.total_price}</b>
                                         </td>
                                       </tr>
                                     </tbody>
@@ -487,7 +487,7 @@ const ServiceContractBillsEdit = () => {
                                           <tr>
                                             <td colSpan={5}>Total:</td>
                                             <td colSpan={2}>
-                                              <b>&#8377;{grnsesData?.total_price}</b>
+                                              <b>{grnsesData?.total_price}</b>
                                             </td>
                                           </tr>
                                         </tbody>
@@ -507,7 +507,7 @@ const ServiceContractBillsEdit = () => {
                                           </tr>
                                           <tr>
                                             <td>Estimated Total LD</td>
-                                            <td>&#8377;{empForm?.estimatedLD}</td>
+                                            <td>{empForm?.estimatedLD}</td>
                                           </tr>
                                           <tr>
                                             <td>Retension if any (%)</td>
@@ -578,13 +578,13 @@ const ServiceContractBillsEdit = () => {
                                           <tr>
                                             <td>Total deductions</td>
                                             <td>
-                                              <b>&#8377; {isNaN(empForm?.total_deduction) ? 0 : empForm?.total_deduction}</b>
+                                              <b>{isNaN(empForm?.total_deduction) ? 0 : empForm?.total_deduction}</b>
                                             </td>
                                           </tr>
                                           <tr>
                                             <td>Net payable amount</td>
                                             <td>
-                                              <b>&#8377; {empForm?.net_payable_amount || 0}</b>
+                                              <b>{empForm?.net_payable_amount || 0}</b>
                                             </td>
                                           </tr>
                                         </tbody>

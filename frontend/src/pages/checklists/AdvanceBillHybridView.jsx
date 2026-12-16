@@ -129,14 +129,14 @@ const AdvanceBillHybridView = () => {
                                       <tr>
                                         <td>Basic Amount (Excl. GST)</td>
                                         <td className="btn_value">
-                                          <b>₹ {doData?.basic_amount || 0}</b>
+                                          <b>{doData?.basic_amount || 0}</b>
                                         </td>
                                       </tr>
                                       <tr>
                                         <td>Retention (%)</td>
                                         <td className="btn_value">
                                           <span>{doData?.retention_rate || 0}%</span>
-                                          <span className="ms-2">Retention Amount: ₹ {doData?.retention_amount || 0}</span>
+                                          <span className="ms-2">Retention Amount: {doData?.retention_amount || 0}</span>
                                         </td>
                                       </tr>
                                       <tr>
@@ -148,7 +148,7 @@ const AdvanceBillHybridView = () => {
                                       <tr>
                                         <td>Other Deduction</td>
                                         <td className="btn_value">
-                                          <p>₹ {doData?.other_deduction || 0}</p>
+                                          <p>{doData?.other_deduction || 0}</p>
                                         </td>
                                       </tr>
                                       <tr>
@@ -174,7 +174,7 @@ const AdvanceBillHybridView = () => {
                                           </div>
                                           <div>
                                             <label>Penalty Amount:</label>
-                                            <p>₹ {doData?.drg_penalty || 0}</p>
+                                            <p>{doData?.drg_penalty || 0}</p>
                                           </div>
                                         </td>
                                       </tr>
@@ -182,19 +182,19 @@ const AdvanceBillHybridView = () => {
                                       <tr>
                                         <td>Max Penalty ({doData?.max_penalty || 0}%)</td>
                                         <td className="btn_value">
-                                          <p>₹ {((parseFloat(doData?.basic_amount || 0) * Number(doData?.max_penalty || 0)) / 100).toFixed(2)}</p>
+                                          <p>{((parseFloat(doData?.basic_amount || 0) * Number(doData?.max_penalty || 0)) / 100).toFixed(2)}</p>
                                         </td>
                                       </tr>
                                       <tr>
                                         <td>Total Deductions</td>
                                         <td>
-                                          <b>₹ {doData?.total_deduction || 0}</b>
+                                          <b>{doData?.total_deduction || 0}</b>
                                         </td>
                                       </tr>
                                       <tr>
                                         <td>Net Payable Amount</td>
                                         <td>
-                                          <b>₹ {doData?.net_payable_amount || 0}</b>
+                                          <b>{doData?.net_payable_amount || 0}</b>
                                         </td>
                                       </tr>
                                     </tbody>
