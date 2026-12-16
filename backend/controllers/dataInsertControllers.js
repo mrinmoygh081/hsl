@@ -59,6 +59,7 @@ const insertPOData = async (req, res) => {
 
         BG_VALUE: obj.BGVALUE ? obj.BGVALUE : null,
         ABG_VALUE: obj.ABGVALUE ? obj.ABGVALUE : null,
+        CURRENCY: obj.CURRENCY ? obj.CURRENCY : null,
       };
       const ekkoTableInsert = await generateInsertUpdateQuery(
         insertPayload,
