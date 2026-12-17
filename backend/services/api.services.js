@@ -27,22 +27,22 @@ const apiLog = async (req, res, next) => {
     } else {
       msg = jsonBody.message || "";
 
-      if (req.method === "POST" && contentType === 'application/json') {
+      if (req.method === "POST" && contentType === "application/json") {
         msg += ` {payload} ${JSON.stringify(req.body)}`;
       }
     }
-  
-    if (process.env.NODE_ENV === 'dev') {
-      const result = await getQuery(
-        {
-          query: `
+
+    if (process.env.NODE_ENV === "dev") {
+      const result = await getQuery({
+        query: `
       SELECT 
           COUNT(*) AS active_connections,
           (SELECT setting::int FROM pg_settings WHERE name = 'max_connections') AS max_connections,
           ROUND((COUNT(*)::numeric / (SELECT setting::int FROM pg_settings WHERE name = 'max_connections')) * 100, 2) AS used_percentage
       FROM 
-    pg_stat_activity;`, values: []
-        });
+    pg_stat_activity;`,
+        values: [],
+      });
       console.log(
         `--------------DB INFO-------
          Request from : ${req.ip},
@@ -51,14 +51,15 @@ const apiLog = async (req, res, next) => {
          Request method : ${req.method},
          Request body : ${JSON.stringify(req.body)},
          Response status code : ${res.statusCode}
-         Conn details: ${JSON.stringify(result)}`
+         Conn details: ${JSON.stringify(result)}`,
       );
-      saveLogInDb(req.ip, req.originalUrl, req.method, res.statusCode, msg, "apilog");
+      if (res.statusCode !== 200) {
+        saveLogInDb(req.ip, req.originalUrl, req.method, res.statusCode, msg, "apilog");
+      }
     }
 
-    if (process.env.SERVER_ENV === LAN_SERVER && process.env.NODE_ENV === 'production' && req.method == 'POST'
-    ) { 
-      const plBody = req.originalUrl.includes("/SAP") ? req.body : ""
+    if (process.env.SERVER_ENV === LAN_SERVER && process.env.NODE_ENV === "production" && req.method == "POST") {
+      const plBody = req.originalUrl.includes("/SAP") ? req.body : "";
       console.log(
         `--------------API CALL INFO-------
          Request from : ${req.ip},
@@ -66,7 +67,7 @@ const apiLog = async (req, res, next) => {
          Request url : ${req.originalUrl},
          Request method : ${req.method},
          Request body : ${JSON.stringify(plBody)},
-         Response status code : ${res.statusCode}`
+         Response status code : ${res.statusCode}`,
       );
     }
 

@@ -8,7 +8,8 @@
  *   2. ZFBC  - SAP_ZFBC_API_URL (default http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200)
  *              with the MIRO no. / fiscal year returned by MIRO.
  *
- * Both must answer status "SUCCESS"; otherwise the approval is rolled back ("SAP is not connected").
+ * Both must answer status "SUCCESS"; otherwise the approval is rolled back and SAP's own error messages
+ * (messages[].message) are sent back as sap_error to show in a popup.
  * The MIRO no. is saved outside the approval transaction, so a retry after a ZFBC failure posts ZFBC only
  * and SAP never gets a duplicate MIRO document.
  *
@@ -165,12 +166,63 @@ async function callSap(url, payload) {
   return { statusCode: res?.statusCode, body, raw: String(raw || "").slice(0, 4000) };
 }
 
+/** Value of the first key of obj that matches one of keys, case ignored (SAP sends invoiceDocNo, fiscalYear, ...) */
 const pick = (obj, keys) => {
   if (!obj || typeof obj !== "object") return undefined;
-  const found = Object.keys(obj).find((k) => keys.includes(k.toLowerCase()));
+  const wanted = keys.map((k) => k.toLowerCase());
+  const found = Object.keys(obj).find((k) => wanted.includes(k.toLowerCase()));
   return found ? obj[found] : undefined;
 };
 const isSuccess = (r) => r.statusCode >= 200 && r.statusCode <= 226 && String(pick(r.body, ["status"]) || "").toUpperCase() === "SUCCESS";
+
+/**
+ * Every message of a MIRO / ZFBC answer ({messages:[{type, id, number, message}]}), in SAP's order, e.g.
+ *   "Define a cost element category for account 40200050 (controlling area 1100) (KI 280)"
+ *   "Quantity invoiced greater than goods receipt quantity (70.000 NOS)"   (type / id blank, number 0)
+ * SAP pads values with spaces, so runs of spaces are collapsed. The SAP message class and number are
+ * added only when SAP sends a class (id); blank messages and repeats are left out.
+ */
+function sapMessages(body) {
+  const list = pick(body, ["messages", "message", "return"]);
+  const rows = Array.isArray(list) ? list : list ? [list] : [];
+  const clean = (v) =>
+    String(v ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
+  const out = rows
+    .map((m) => {
+      if (typeof m === "string") return clean(m);
+      if (!m || typeof m !== "object") return "";
+      const text = clean(pick(m, ["message", "text"]));
+      const id = clean(pick(m, ["id"]));
+      const number = clean(pick(m, ["number"]));
+      const code = id ? [id, Number(number) ? number : ""].filter(Boolean).join(" ") : "";
+      return text && code ? `${text} (${code})` : text;
+    })
+    .filter(Boolean);
+  return [...new Set(out)];
+}
+
+/** Text of a thrown SAP call error (connection refused, timeout, ...) */
+const sapCallError = (error) => {
+  const msg = error?.error?.message || error?.message || (typeof error === "string" ? error : "");
+  return msg ? String(msg) : "";
+};
+
+/** Failed SAP step -> postBillToSap result; sap_error is sent to the page to show in a popup */
+function sapFailure(stage, messages, extra = {}) {
+  const list = messages.length ? messages : [SAP_NOT_CONNECTED];
+  return {
+    live: true,
+    success: false,
+    status: null,
+    message: `SAP ${stage} failed: ${list.join("; ")}`,
+    sap_error: { stage, messages: list },
+    ...extra,
+  };
+}
 
 /**
  * Post the approved bill to SAP (MIRO, then ZFBC).
@@ -208,13 +260,16 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       miro = await callSap(process.env.SAP_MIRO_API_URL || DEFAULT_MIRO_URL, miroPayload);
     } catch (error) {
       console.error("[ERROR] SAP MIRO", error?.error?.message || error?.message || error);
-      return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED };
+      const detail = sapCallError(error);
+      return sapFailure("MIRO", [detail ? `${SAP_NOT_CONNECTED} (${detail})` : SAP_NOT_CONNECTED]);
     }
-    miro_no = pick(miro.body, ["mirono", "miro_no", "belnr", "invoicedocnumber", "inv_doc_no"]);
-    fiscal_year = pick(miro.body, ["fiscalyear", "fiscal_year", "gjahr"]) || currentYear();
+    miro_no = pick(miro.body, ["invoiceDocNo", "mirono", "miro_no", "belnr", "invoicedocnumber"]);
+    fiscal_year = pick(miro.body, ["fiscalYear", "fiscal_year", "gjahr"]) || currentYear();
     if (!isSuccess(miro) || !miro_no) {
       console.error("[ERROR] SAP MIRO response", miro.statusCode, miro.raw);
-      return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, response: miro.raw };
+      const messages = sapMessages(miro.body);
+      if (!messages.length && isSuccess(miro)) messages.push("SAP did not return the MIRO document number.");
+      return sapFailure("MIRO", messages, { response: miro.raw });
     }
     miro_no = String(miro_no);
     fiscal_year = String(fiscal_year);
@@ -233,11 +288,12 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
     zfbc = await callSap(process.env.SAP_ZFBC_API_URL || DEFAULT_ZFBC_URL, zfbcPayload);
   } catch (error) {
     console.error("[ERROR] SAP ZFBC", error?.error?.message || error?.message || error);
-    return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, miro_no, fiscal_year };
+    const detail = sapCallError(error);
+    return sapFailure("ZFBC", [detail ? `${SAP_NOT_CONNECTED} (${detail})` : SAP_NOT_CONNECTED], { miro_no, fiscal_year });
   }
   if (!isSuccess(zfbc)) {
     console.error("[ERROR] SAP ZFBC response", zfbc.statusCode, zfbc.raw);
-    return { live: true, success: false, status: null, message: SAP_NOT_CONNECTED, miro_no, fiscal_year, response: zfbc.raw };
+    return sapFailure("ZFBC", sapMessages(zfbc.body), { miro_no, fiscal_year, response: zfbc.raw });
   }
   return { live: true, success: true, status: SAP_ZFBC_SENT, miro_no, fiscal_year, response: zfbc.raw };
 }
