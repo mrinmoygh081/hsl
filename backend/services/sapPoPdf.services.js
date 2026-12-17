@@ -8,8 +8,8 @@ const DEFAULT_SAP_PO_PDF_URL =
   "http://10.100.2.45:50100/sap/opu/odata/sap/ZOVMS_PO_PRINT_SRV";
 
 const getSapAuth = () => {
-  const username = process.env.SAP_PO_AUTH_USERNAME;
-  const password = process.env.SAP_PO_AUTH_PASSWORD;
+  const username = process.env.SAP_PO_AUTH_USERNAME || "OVMS1";
+  const password = process.env.SAP_PO_AUTH_PASSWORD || "OVMS123";
 
   return `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
 };
@@ -45,65 +45,71 @@ const syncPoPdfFromSap = async (poNo) => {
   const encodedPoNo = encodeURIComponent(poNo.replace(/'/g, "''"));
 
   const sapUrl = `${sapBaseUrl}/PONumberSet(PONo='${encodedPoNo}')/$value`;
+  console.log(11, sapUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), SAP_TIMEOUT_MS);
+  console.log(12);
   try {
-    const response = await fetch(sapUrl, {
-      method: "GET",
-      headers: {
-        Authorization: getSapAuth(),
-        Accept: "application/pdf",
-      },
-      signal: controller.signal,
-    });
+        const response = await fetch(sapUrl, {
+        method: "GET",
+        headers: {
+            Authorization: getSapAuth(),
+            Accept: "application/pdf",
+        },
+        signal: controller.signal,
+        });
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
+        if (!response.ok) {
+            const errorText = await response.text().catch(() => "");
+            console.log(66,errorText)
 
-      throw new Error(
-        `SAP PO PDF request failed (${response.status}): ${
-          errorText || response.statusText
-        }`,
-      );
-    }
+        throw new Error(
+            `SAP PO PDF request failed (${response.status}): ${
+            errorText || response.statusText
+            }`,
+        );
+        }
+        console.log(13);
 
-    // SAP returns PDF as binary data.
-    const pdfBuffer = Buffer.from(await response.arrayBuffer());
+        // SAP returns PDF as binary data.
+        const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
-    if (!pdfBuffer.length || pdfBuffer.subarray(0, 5).toString() !== "%PDF-") {
-      throw new Error("SAP returned an invalid PDF document.");
-    }
+        if (!pdfBuffer.length || pdfBuffer.subarray(0, 5).toString() !== "%PDF-") {
+        throw new Error("SAP returned an invalid PDF document.");
+        }
 
-    // Local storage
-    const uploadDir = path.resolve(process.cwd(), "uploads", "po");
+        // Local storage
+        const uploadDir = path.resolve(process.cwd(), "uploads", "po");
+        console.log(99, uploadDir);
 
-    await fs.mkdir(uploadDir, { recursive: true });
+        await fs.mkdir(uploadDir, { recursive: true });
 
-    const fileName = `${poNo}.pdf`;
-    const filePath = path.join(uploadDir, fileName);
+        const fileName = `${poNo}.pdf`;
+        const filePath = path.join(uploadDir, fileName);
+        console.log(10, filePath);
 
-    // Write temporary file first, then replace the old PDF.
-    const tempPath = `${filePath}.${process.pid}.tmp`;
+        // Write temporary file first, then replace the old PDF.
+        const tempPath = `${filePath}.${process.pid}.tmp`;
+        console.log(62, tempPath);
+        try {
+        await fs.writeFile(tempPath, pdfBuffer);
+        await fs.rename(tempPath, filePath);
+        } catch (error) {
+        await fs.unlink(tempPath).catch(() => {});
+        throw error;
+        }
 
-    try {
-      await fs.writeFile(tempPath, pdfBuffer);
-      await fs.rename(tempPath, filePath);
-    } catch (error) {
-      await fs.unlink(tempPath).catch(() => {});
-      throw error;
-    }
-
-    return {
-      success: true,
-      poNo,
-      fileName,
-      filePath,
-      fileSize: pdfBuffer.length,
-      message: "PO PDF synchronized successfully from SAP.",
-    };
+        return {
+        success: true,
+        poNo,
+        fileName,
+        filePath,
+        fileSize: pdfBuffer.length,
+        message: "PO PDF synchronized successfully from SAP.",
+        };
   } catch (error) {
-    console.error("SAP PO PDF Sync Error:", error);
-
+        console.log(20);
+      
     if (error.name === "AbortError") {
       throw new Error("SAP PO PDF request timed out.");
     }
@@ -112,7 +118,7 @@ const syncPoPdfFromSap = async (poNo) => {
   } finally {
     clearTimeout(timeout);
   }
-};
+};;
 
 module.exports = {
   syncPoPdfFromSap,
