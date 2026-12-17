@@ -166,29 +166,43 @@ async function callSap(url, payload) {
   return { statusCode: res?.statusCode, body, raw: String(raw || "").slice(0, 4000) };
 }
 
+/** Value of the first key of obj that matches one of keys, case ignored (SAP sends invoiceDocNo, fiscalYear, ...) */
 const pick = (obj, keys) => {
   if (!obj || typeof obj !== "object") return undefined;
-  const found = Object.keys(obj).find((k) => keys.includes(k.toLowerCase()));
+  const wanted = keys.map((k) => k.toLowerCase());
+  const found = Object.keys(obj).find((k) => wanted.includes(k.toLowerCase()));
   return found ? obj[found] : undefined;
 };
 const isSuccess = (r) => r.statusCode >= 200 && r.statusCode <= 226 && String(pick(r.body, ["status"]) || "").toUpperCase() === "SUCCESS";
 
 /**
- * SAP's own messages from a MIRO / ZFBC answer ({messages:[{type, id, number, message}]}), e.g.
- * "Define a cost element category for account 40200050 (controlling area 1100) (KI 280)".
- * Errors (E / A) only when there are any, otherwise every message.
+ * Every message of a MIRO / ZFBC answer ({messages:[{type, id, number, message}]}), in SAP's order, e.g.
+ *   "Define a cost element category for account 40200050 (controlling area 1100) (KI 280)"
+ *   "Quantity invoiced greater than goods receipt quantity (70.000 NOS)"   (type / id blank, number 0)
+ * SAP pads values with spaces, so runs of spaces are collapsed. The SAP message class and number are
+ * added only when SAP sends a class (id); blank messages and repeats are left out.
  */
 function sapMessages(body) {
   const list = pick(body, ["messages", "message", "return"]);
-  const rows = (Array.isArray(list) ? list : list && typeof list === "object" ? [list] : []).filter((m) => m && typeof m === "object");
-  const errors = rows.filter((m) => ["E", "A"].includes(String(pick(m, ["type"]) || "").toUpperCase()));
-  return (errors.length ? errors : rows)
+  const rows = Array.isArray(list) ? list : list ? [list] : [];
+  const clean = (v) =>
+    String(v ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
+  const out = rows
     .map((m) => {
-      const text = String(pick(m, ["message", "text"]) || "").trim();
-      const code = [pick(m, ["id"]), pick(m, ["number"])].filter((v) => v !== undefined && v !== null && String(v).trim() !== "").join(" ");
+      if (typeof m === "string") return clean(m);
+      if (!m || typeof m !== "object") return "";
+      const text = clean(pick(m, ["message", "text"]));
+      const id = clean(pick(m, ["id"]));
+      const number = clean(pick(m, ["number"]));
+      const code = id ? [id, Number(number) ? number : ""].filter(Boolean).join(" ") : "";
       return text && code ? `${text} (${code})` : text;
     })
     .filter(Boolean);
+  return [...new Set(out)];
 }
 
 /** Text of a thrown SAP call error (connection refused, timeout, ...) */
@@ -249,8 +263,8 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       const detail = sapCallError(error);
       return sapFailure("MIRO", [detail ? `${SAP_NOT_CONNECTED} (${detail})` : SAP_NOT_CONNECTED]);
     }
-    miro_no = pick(miro.body, ["mirono", "miro_no", "belnr", "invoicedocnumber", "inv_doc_no"]);
-    fiscal_year = pick(miro.body, ["fiscalyear", "fiscal_year", "gjahr"]) || currentYear();
+    miro_no = pick(miro.body, ["invoiceDocNo", "mirono", "miro_no", "belnr", "invoicedocnumber"]);
+    fiscal_year = pick(miro.body, ["fiscalYear", "fiscal_year", "gjahr"]) || currentYear();
     if (!isSuccess(miro) || !miro_no) {
       console.error("[ERROR] SAP MIRO response", miro.statusCode, miro.raw);
       const messages = sapMessages(miro.body);
