@@ -8,8 +8,8 @@ const DEFAULT_SAP_PO_PDF_URL =
   "http://10.100.2.45:50100/sap/opu/odata/sap/ZOVMS_PO_PRINT_SRV";
 
 const getSapAuth = () => {
-  const username = process.env.SAP_PO_AUTH_USERNAME || "OVMS1";
-  const password = process.env.SAP_PO_AUTH_PASSWORD || "OVMS123";
+  const username = process.env.SAP_PO_AUTH_USERNAME;
+  const password = process.env.SAP_PO_AUTH_PASSWORD;
 
   return `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
 };
@@ -27,9 +27,11 @@ const syncPoPdfFromSap = async (poNo) => {
     throw new Error("PO number is required.");
   }
 
-  //   if (!isLanServer()) {
-  //     throw new Error("SAP PO synchronization is available only on LAN server.");
-  //   }
+  // if (!isLanServer()) {
+  //   throw new Error(
+  //     "SAP PO synchronization is available only on LAN server.",
+  //   );
+  // }
 
   poNo = String(poNo).trim();
 
@@ -46,7 +48,7 @@ const syncPoPdfFromSap = async (poNo) => {
   console.log(11, sapUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), SAP_TIMEOUT_MS);
-
+  console.log(12);
   try {
     const response = await fetch(sapUrl, {
       method: "GET",
@@ -66,6 +68,7 @@ const syncPoPdfFromSap = async (poNo) => {
         }`,
       );
     }
+    console.log(13);
 
     // SAP returns PDF as binary data.
     const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -76,17 +79,14 @@ const syncPoPdfFromSap = async (poNo) => {
 
     // Local storage
     const uploadDir = path.resolve(process.cwd(), "uploads", "po");
-    console.log(99, uploadDir);
 
     await fs.mkdir(uploadDir, { recursive: true });
 
     const fileName = `${poNo}.pdf`;
     const filePath = path.join(uploadDir, fileName);
-    console.log(10, filePath);
 
     // Write temporary file first, then replace the old PDF.
     const tempPath = `${filePath}.${process.pid}.tmp`;
-    console.log(62, tempPath);
     try {
       await fs.writeFile(tempPath, pdfBuffer);
       await fs.rename(tempPath, filePath);
@@ -104,6 +104,8 @@ const syncPoPdfFromSap = async (poNo) => {
       message: "PO PDF synchronized successfully from SAP.",
     };
   } catch (error) {
+    console.error("SAP PO PDF Sync Error:", error);
+
     if (error.name === "AbortError") {
       throw new Error("SAP PO PDF request timed out.");
     }
