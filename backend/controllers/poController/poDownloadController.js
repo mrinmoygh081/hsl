@@ -5,7 +5,11 @@ const path = require("path");
 const fs = require("fs").promises;
 const { FINANCE, DO } = require("../../lib/depertmentMaster");
 const { USER_TYPE_VENDOR } = require("../../lib/constant");
-const { POfileFilter, POfileFilterOrderBy, paymentAdviceFiles } = require("../../lib/fetchFileDirectory");
+const {
+  POfileFilterOrderBy,
+  paymentAdviceFiles,
+  POfileFilterDoc,
+} = require("../../lib/fetchFileDirectory");
 const Message = require("../../utils/messages");
 const QueryBuilder = require("../../utils/QueryBuilder");
 const { EKKO } = require("../../lib/tableName");
@@ -34,8 +38,6 @@ const tncdownload = async (req, res) => {
 };
 
 const syncLatestPo = async (req, res) => {
-  console.log(123456);
-
   try {
     const { po } = req.query;
 
@@ -56,7 +58,6 @@ const syncLatestPo = async (req, res) => {
     //   );
     // }
 
-    console.log(556);
     const result = await syncPoPdfFromSap(po);
 
     return resSend(
@@ -86,82 +87,17 @@ const syncLatestPo = async (req, res) => {
   }
 };
 
-// ============
-
-// const {
-//   syncPoPdfFromSap,
-//   isLanServer,
-// } = require("../services/sapPoPdf.services");
-
-// const syncPoPdf = async (req, res) => {
-//   try {
-//     const { poNo } = req.body;
-
-//     if (!poNo) {
-//       return resSend(
-//         res,
-//         false,
-//         400,
-//         "Please provide PO number.",
-//         null,
-//         null
-//       );
-//     }
-
-//     if (!isLanServer()) {
-//       return resSend(
-//         res,
-//         false,
-//         200,
-//         "SAP synchronization skipped. Existing behavior will continue.",
-//         null,
-//         null
-//       );
-//     }
-
-//     const result = await syncPoPdfFromSap(poNo);
-
-//     return resSend(
-//       res,
-//       true,
-//       200,
-//       result.message,
-//       {
-//         poNo: result.poNo,
-//         fileName: result.fileName,
-//         filePath: result.filePath,
-//         fileSize: result.fileSize,
-//       },
-//       null
-//     );
-//   } catch (error) {
-//     console.error("[SAP PO PDF SYNC ERROR]", error);
-
-//     return resSend(
-//       res,
-//       false,
-//       500,
-//       error.message || "Unable to synchronize PO PDF from SAP.",
-//       null,
-//       null
-//     );
-//   }
-// };
-
-// module.exports = {
-//   syncPoPdf,
-// };
-
-// ============
-
 const downloadLatest = async (req, res) => {
   try {
-    if (!req.query.poNo) {
-      return resSend(res, false, 400, "Please send PO number", null, null);
+    const { poNo } = req.query;
+
+    if (!poNo) {
+      return resSend(res, false, 400, "Please provide PO number", null, null);
     }
     let file = {};
     try {
-      file = await POfileFilter(req.query.poNo);
+      // file = await POfileFilter(poNo);
+      file = await POfileFilterDoc(poNo);
 
       if (file.success && file?.data?.length) {
         const fileName = file.data[0];
@@ -182,7 +118,7 @@ const downloadLatest = async (req, res) => {
         if (!fileName) {
           return resSend(res, false, 404, "file not found", err, null);
         }
-        resSend(res, true, 200, "File fetched successfully", response, null);
+        resSend(res, true, 200, "File fetched successfully2", response, null);
       } else {
         resSend(res, true, 200, file.msg, file.data, null);
       }

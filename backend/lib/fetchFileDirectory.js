@@ -100,4 +100,65 @@ const paymentAdviceFiles = async (id) => {
 	}
 };
 
-module.exports = { POfileFilter, POfileFilterOrderBy, paymentAdviceFiles }
+
+const POfileFilterDoc = async (id) => {
+  try {
+    const files = await fs.promises.readdir(directoryPoPath);
+
+    // Convert input ID to string
+    const searchId = String(id);
+
+    // Filter files matching the PO ID
+    const filteredFiles = files.filter((file) => {
+      const fileName = path.parse(file).name;
+      const parts = fileName.split("_");
+
+      return parts[0] === searchId;
+    });
+
+    if (filteredFiles.length === 0) {
+      throw new Error(`No files found for ID ${id}`);
+    }
+
+    // Sort files by increment numbers (descending)
+    filteredFiles.sort((a, b) => {
+      const partsA = path.parse(a).name.split("_");
+      const partsB = path.parse(b).name.split("_");
+
+      const incrementA = parseInt(partsA[1], 10) || 0;
+      const incrementB = parseInt(partsB[1], 10) || 0;
+
+      const versionA = parseInt(partsA[2], 10) || 0;
+      const versionB = parseInt(partsB[2], 10) || 0;
+
+      return incrementB - incrementA || versionB - versionA;
+    });
+
+    // Get the latest file
+    const latestFile = filteredFiles[0];
+
+    console.log("PO ID:", id);
+    console.log("Matched files:", filteredFiles);
+    console.log("Latest file:", latestFile);
+
+    return {
+      success: true,
+      msg: Message.FILE_FETCH_SUCCESSFULLY,
+      data: [latestFile],
+    };
+  } catch (err) {
+    console.error("POfileFilter Error:", err);
+
+    return {
+      success: false,
+      msg: err.message,
+      data: null,
+    };
+  }
+};
+module.exports = {
+  POfileFilter,
+  POfileFilterDoc,
+  POfileFilterOrderBy,
+  paymentAdviceFiles,
+};
