@@ -55,6 +55,7 @@ exports.RESERVATION_RESB_TABLE = "resb";
 exports.ACTUAL_SUBMISSION_DATE = "actualsubmissiondate";
 exports.GATE_ENTRY_HEADER = "zmm_gate_entry_h";
 exports.GATE_ENTRY_DATA = "zmm_gate_entry_d";
+exports.WCC_TABLE = "zmm_wcc";
 exports.ACTUAL_SUBMISSION_DB = "actualsubmissiondate";
 exports.ACTUAL_SUBMISSION_DATE = "ztfi_bil_deface";
 exports.DEMAND_MANAGEMENT = "demande_management";

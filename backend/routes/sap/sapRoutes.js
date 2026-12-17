@@ -10,6 +10,7 @@ const storeRoutes =  require("./storeRoutes");
 const userRoutes =  require("./userRoutes");
 const docRoutes =  require("./documentRoutes");
 const pullRoutes =  require("./pullRoutes");
+const wccRoutes =  require("./wccRoutes");
 
 /**
  * SAP API START 
@@ -27,5 +28,6 @@ router.use("/qa", qaRoutes);
 router.use("/user", userRoutes);
 router.use("/document", docRoutes);
 router.use("/pull", pullRoutes);
+router.use("/wcc", wccRoutes);
 
 module.exports = router;
