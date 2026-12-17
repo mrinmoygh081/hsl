@@ -174,8 +174,7 @@ const PODetails = () => {
                     <div className="row g-5 g-xl-8">
                       <div className="col-12">
                         <div className="screen_header">
-                          <div className="screen_header_top">
-                          </div>
+                          <div className="screen_header_top"></div>
                         </div>
                         <div>
                           <div className="d-flex align-items-center pb-3 justify-content-between">
@@ -218,11 +217,7 @@ const PODetails = () => {
                                         </div>
                                         <div className="card_header_data">
                                           <span className="label">PO Date:</span>
-                                          <span className="label_data">
-
-                                            {po?.AEDAT ? formatDate(po?.AEDAT) : "Not Updated"}
-
-                                          </span>
+                                          <span className="label_data">{po?.AEDAT ? formatDate(po?.AEDAT) : "Not Updated"}</span>
                                         </div>
                                         <div className="card_header_data">
                                           <span className="label">Vendor:</span>
@@ -245,6 +240,10 @@ const PODetails = () => {
                                             </span>
                                           </div>
                                         )}
+                                        <div className="card_header_data">
+                                          <span className="label">Currency:</span>
+                                          <span className="label_data">{po?.currency || ""}</span>
+                                        </div>
                                         <div className="card_header_data">
                                           <span className="label_data">{/* PO Acceptance Date */}</span>
                                         </div>
@@ -272,10 +271,7 @@ const PODetails = () => {
                                               const primaryStatus = getStatusText(item?.current_status, item?.mo);
                                               const isStatusObj = item?.current_status && typeof item.current_status === "object";
                                               const actualList = checkTypeArr(item?.actualSubmissionData)
-                                                ? item.actualSubmissionData.filter(
-                                                    (sub, idx, arr) =>
-                                                      arr.findIndex((x) => x.milestoneid === sub.milestoneid) === idx
-                                                  )
+                                                ? item.actualSubmissionData.filter((sub, idx, arr) => arr.findIndex((x) => x.milestoneid === sub.milestoneid) === idx)
                                                 : [];
 
                                               return (
@@ -323,7 +319,7 @@ const PODetails = () => {
                                                         <span className="label">{sub.milestonetext} :</span>
                                                         <span className="label_data">{formatDate(sub.actualsubmissiondate)}</span>
                                                       </div>
-                                                    ) : null
+                                                    ) : null,
                                                   )}
 
                                                   {item?.milestonetext && item?.actualsubmissiondate && (
@@ -390,7 +386,7 @@ const PODetails = () => {
 
                                             <td>{!item?.contractual_delivery_date ? "No date found" : formatDate(item?.contractual_delivery_date)}</td>
                                           </tr>
-                                        ))
+                                        )),
                                       )
                                     ) : (
                                       <tr>

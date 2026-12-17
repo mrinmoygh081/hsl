@@ -30,6 +30,8 @@ router.get(
   downloadController.downloadLatest
 );
 
+router.get("/syncLatestPo", verifyAccessToken, downloadController.syncLatestPo);
+
 router.get(
   "/getPoFileList",
   verifyAccessToken,
