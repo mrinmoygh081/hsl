@@ -45,10 +45,8 @@ const syncPoPdfFromSap = async (poNo) => {
   const encodedPoNo = encodeURIComponent(poNo.replace(/'/g, "''"));
 
   const sapUrl = `${sapBaseUrl}/PONumberSet(PONo='${encodedPoNo}')/$value`;
-  console.log(11, sapUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), SAP_TIMEOUT_MS);
-  console.log(12);
   try {
     const response = await fetch(sapUrl, {
       method: "GET",
@@ -68,7 +66,6 @@ const syncPoPdfFromSap = async (poNo) => {
         }`,
       );
     }
-    console.log(13);
 
     // SAP returns PDF as binary data.
     const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -87,6 +84,7 @@ const syncPoPdfFromSap = async (poNo) => {
 
     // Write temporary file first, then replace the old PDF.
     const tempPath = `${filePath}.${process.pid}.tmp`;
+
     try {
       await fs.writeFile(tempPath, pdfBuffer);
       await fs.rename(tempPath, filePath);

@@ -102,7 +102,7 @@ const paymentAdviceFiles = async (id) => {
 
 
 const POfileFilterDoc = async (id) => {
-  try {
+	try {
     const files = await fs.promises.readdir(directoryPoPath);
 
     // Convert input ID to string
@@ -136,10 +136,6 @@ const POfileFilterDoc = async (id) => {
 
     // Get the latest file
     const latestFile = filteredFiles[0];
-
-    console.log("PO ID:", id);
-    console.log("Matched files:", filteredFiles);
-    console.log("Latest file:", latestFile);
 
     return {
       success: true,

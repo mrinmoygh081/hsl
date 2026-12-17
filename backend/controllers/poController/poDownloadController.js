@@ -102,6 +102,7 @@ const downloadLatest = async (req, res) => {
       if (file.success && file?.data?.length) {
         const fileName = file.data[0];
 
+        //const directoryPoPath = path.join(__dirname, "..", "uploads", "po")
         const directoryPath = path.join(
           __dirname,
           "..",
@@ -118,7 +119,7 @@ const downloadLatest = async (req, res) => {
         if (!fileName) {
           return resSend(res, false, 404, "file not found", err, null);
         }
-        resSend(res, true, 200, "File fetched successfully2", response, null);
+        resSend(res, true, 200, "File fetched successfully", response, null);
       } else {
         resSend(res, true, 200, file.msg, file.data, null);
       }
