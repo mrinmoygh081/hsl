@@ -35,45 +35,6 @@ const tncdownload = async (req, res) => {
 
 const syncLatestPo = async (req, res) => {
   console.log(123456);
-  // try {
-  //   if (!req.query.poNo) {
-  //     return resSend(res, false, 400, "Please send PO number", null, null);
-  //   }
-  //   let file = {};
-  //   try {
-  //     file = await POfileFilter(req.query.poNo);
-
-  //     if (file.success && file?.data?.length) {
-  //       const fileName = file.data[0];
-
-  //       const directoryPath = path.join(
-  //         __dirname,
-  //         "..",
-  //         "..",
-  //         "uploads",
-  //         "po",
-  //         `${file}`,
-  //       );
-  //       const file_path = path.join("uploads", "po", `${file}`);
-  //       const response = [
-  //         { full_file_path: directoryPath, file_name: fileName, file_path },
-  //       ];
-
-  //       if (!fileName) {
-  //         return resSend(res, false, 404, "file not found", err, null);
-  //       }
-  //       resSend(res, true, 200, "File fetched successfully", response, null);
-  //     } else {
-  //       resSend(res, true, 200, file.msg, file.data, null);
-  //     }
-  //   } catch (error) {
-  //     console.error("[error]", error);
-  //     return resSend(res, false, 500, "GET FILE ERROR", null, null);
-  //   }
-  // } catch (error) {
-  //   console.error("[error]", error);
-  //   return resSend(res, false, 500, "INTERNL SERVER ERROR", null, null);
-  // }
 
   try {
     const { po } = req.query;
@@ -84,16 +45,16 @@ const syncLatestPo = async (req, res) => {
       return resSend(res, false, 400, "Please provide PO number.", null, null);
     }
 
-    if (!process.env.SERVER_ENV === "LAN") {
-      return resSend(
-        res,
-        false,
-        200,
-        "SAP synchronization skipped. Existing behavior will continue.",
-        null,
-        null,
-      );
-    }
+    // if (!process.env.SERVER_ENV === "LAN") {
+    //   return resSend(
+    //     res,
+    //     false,
+    //     200,
+    //     "SAP synchronization skipped. Existing behavior will continue.",
+    //     null,
+    //     null,
+    //   );
+    // }
 
     console.log(556);
     const result = await syncPoPdfFromSap(po);

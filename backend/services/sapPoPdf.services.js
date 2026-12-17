@@ -14,7 +14,7 @@ const getSapAuth = () => {
   return `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
 };
 
-const isLanServer = () => process.env.SERVER_ENV === LAN_SERVER;
+const isLanServer = () => process.env.SERVER_ENV === "LAN";
 
 /**
  * Fetch PO PDF from SAP and save it locally.
@@ -27,9 +27,9 @@ const syncPoPdfFromSap = async (poNo) => {
     throw new Error("PO number is required.");
   }
 
-  if (!isLanServer()) {
-    throw new Error("SAP PO synchronization is available only on LAN server.");
-  }
+  //   if (!isLanServer()) {
+  //     throw new Error("SAP PO synchronization is available only on LAN server.");
+  //   }
 
   poNo = String(poNo).trim();
 
