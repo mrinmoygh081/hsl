@@ -13,7 +13,7 @@ import { logOutFun } from "../utils/logOutFun";
 import { logoutHandler } from "../redux/slices/loginSlice";
 import { Link } from "react-router-dom";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
-import { MdArchive } from "react-icons/md";
+import { MdArchive, MdCloudDownload } from "react-icons/md";
 import { checkTypeArr } from "../utils/smallFun";
 import { formatDate } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
@@ -44,6 +44,7 @@ const PODetails = () => {
   const { token, user } = useSelector((state) => state.auth);
   const [isPopup, setIsPopup] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   window.addEventListener("popstate", () => {
     dispatch(poRemoveHandler());
@@ -131,6 +132,29 @@ const PODetails = () => {
     }
   };
 
+  const isLanEnv =
+    String(process.env.REACT_APP_SERVER_ENV || "")
+      .trim()
+      .toUpperCase() === "LAN";
+
+  const handleSyncLatestPO = async () => {
+    if (isSyncing) return;
+    setIsSyncing(true);
+    try {
+      const response = await apiCallBack("GET", `po/download/syncLatestPo?po=${id}`, null, token);
+      if (response?.status) {
+        toast.success(response?.message || "PO PDF synchronized successfully from SAP.");
+      } else {
+        toast.error(response?.message || "Unable to synchronize PO PDF from SAP.");
+      }
+    } catch (error) {
+      console.error("Error syncing latest PO:", error.message);
+      toast.error(error?.message || "Unable to synchronize PO PDF from SAP.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleDownloadSAPPO = async () => {
     try {
       const response = await apiCallBack("GET", `po/download/latestDocFile?poNo=${id}`, null, token);
@@ -193,14 +217,23 @@ const PODetails = () => {
                               <button className="btn btn-primary me-2" onClick={handleViewTNCMinutes}>
                                 Document Attachement
                               </button>
+                              {isLanEnv && (
+                                <button type="button" className="btn btn-primary me-2" onClick={handleSyncLatestPO} disabled={isSyncing} title="Pull" aria-label="Pull Latest PO">
+                                  {isSyncing ? (
+                                    <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
+                                  ) : (
+                                    <MdCloudDownload style={{ fontSize: "20px" }} />
+                                  )}
+                                </button>
+                              )}
                               <DynamicButton label="Download PO" className="btn  btn-primary me-2" onClick={handleDownloadSAPPO} />
-                              {user?.user_type !== 1 && (
+                              {/* {user?.user_type !== 1 && (
                                 <>
                                   <button onClick={getData} className="btn btn-primary">
                                     <MdArchive style={{ fontSize: "20px" }} />
                                   </button>
                                 </>
-                              )}
+                              )} */}
                             </div>
                           </div>
                           {poDetails &&
