@@ -13,6 +13,7 @@ import BTNMaterialVendorInfo from "../../components/BTNMaterialVendorInfo";
 import { initialDOData, initialData } from "../../data/btnData";
 import DynamicButton from "../../Helpers/DynamicButton";
 import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 import { FaCaretLeft } from "react-icons/fa";
 import HrSearchableSelect from "../../components/HrSearchableSelect";
 import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
@@ -207,6 +208,20 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
       )}
     </div>
   );
+};
+
+const escapeHtml = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** SAP MIRO / ZFBC rejected the Finance approval: show SAP's own messages */
+const showSapError = ({ stage, messages } = {}) => {
+  const list = (messages || []).map((m) => `<li style="margin-bottom:6px">${escapeHtml(m)}</li>`).join("");
+  return Swal.fire({
+    icon: "error",
+    title: stage === "ZFBC" ? "SAP ZFBC failed" : "SAP MIRO failed",
+    html: `<ul style="text-align:left;padding-left:20px;margin:0">${list}</ul>`,
+    confirmButtonColor: "#2a2d93",
+  });
 };
 
 const BillsMaterialHybridEdit = () => {
@@ -487,8 +502,8 @@ const BillsMaterialHybridEdit = () => {
       if (res?.status) {
         toast.success(res.message);
         navigate(`/invoice-and-payment-process/${id}`);
-      } else if (res?.message === "SAP is not connected") {
-        toast.error(res.message);
+      } else if (res?.data?.sap_error) {
+        showSapError(res.data.sap_error);
       } else {
         toast.warn(res?.message || "Could not submit the bill.");
       }

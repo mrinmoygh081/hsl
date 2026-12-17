@@ -1847,7 +1847,9 @@
     "GST filed (GSTR-1 and GSTR-3B) - no retention": "GST फाइल हो गया (GSTR-1 और GSTR-3B) - कोई प्रतिधारण नहीं",
     "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically": "GST अभी फाइल नहीं हुआ (GSTR-1 / GSTR-3B) - GST राशि स्वतः प्रतिधारित",
     "Unable to check the GST return status. Please try again.": "GST रिटर्न स्थिति की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।",
-    "SAP MIRO No.": "SAP MIRO संख्या"
+    "SAP MIRO No.": "SAP MIRO संख्या",
+    "SAP MIRO failed": "SAP MIRO विफल",
+    "SAP ZFBC failed": "SAP ZFBC विफल"
   },
   "patterns": {
     "\"{}\" exceeds 5MB limit.": "\"{}\" 5MB की सीमा से बड़ी है।",

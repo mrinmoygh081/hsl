@@ -2231,7 +2231,7 @@ const financeActionBtn = async (req, res) => {
       });
       if (!sap.success) {
         await client.query("ROLLBACK");
-        return resSend(res, false, 200, sap.message, null, null);
+        return resSend(res, false, 200, sap.message, sap.sap_error ? { sap_error: sap.sap_error } : null, null);
       }
 
       const { q, val } = generateQuery(
