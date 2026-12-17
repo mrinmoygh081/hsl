@@ -63,6 +63,10 @@ CREATE TABLE IF NOT EXISTS public.zmm_wcc (
     approver10 text,
     name10 text,
 
+    -- Who created the WCC in SAP, and when (as SAP sends them; not the OVMS audit columns below)
+    created_by text,
+    created_on text,
+
     created_at bigint,
     last_changed_at bigint,
     sync_id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -72,6 +76,10 @@ CREATE TABLE IF NOT EXISTS public.zmm_wcc (
     CONSTRAINT zmm_wcc_pkey PRIMARY KEY (wccid, eblen, itemid),
     CONSTRAINT zmm_wcc_sync_id_key UNIQUE (sync_id)
 );
+
+-- For a database where an earlier copy of this file already made the table
+ALTER TABLE public.zmm_wcc ADD COLUMN IF NOT EXISTS created_by text;
+ALTER TABLE public.zmm_wcc ADD COLUMN IF NOT EXISTS created_on text;
 
 -- WCCs of a PO
 CREATE INDEX IF NOT EXISTS idx_zmm_wcc_eblen ON public.zmm_wcc (eblen);
@@ -108,6 +116,8 @@ COMMENT ON COLUMN public.zmm_wcc.schd_comp_date IS 'Schedule Date';
 COMMENT ON COLUMN public.zmm_wcc.act_start_date IS 'Actual Start Date';
 COMMENT ON COLUMN public.zmm_wcc.act_comp_date IS 'Actual Completion Date';
 COMMENT ON COLUMN public.zmm_wcc.item_remarks IS 'Remarks (line level)';
+COMMENT ON COLUMN public.zmm_wcc.created_by IS 'Created By (SAP user ID)';
+COMMENT ON COLUMN public.zmm_wcc.created_on IS 'Created On (SAP date)';
 
 -- Keep sync_updated_at current on update, as the other synced tables do
 DO $$

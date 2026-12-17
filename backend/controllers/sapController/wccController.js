@@ -8,7 +8,7 @@ const Message = require("../../utils/messages");
    WCC (ZMM_WCC) DATA FROM SAP
    POST /api/v1/sap/wcc
    Body: one WCC line object, or an array of them. Field names as in
-   the SAP payload sheet (case does not matter). The two REMARKS fields
+   the SAP payload sheet (case and underscores do not matter). The two REMARKS fields
    are sent as HEADER_REMARKS and ITEM_REMARKS.
    A line is inserted, or updated when WCCID + EBLEN + ITEMID exists.
 -------------------------------------------------------------- */
@@ -26,10 +26,14 @@ const WCC_COLUMNS = [
   "activity_code", "text", "uom", "actual_quantity", "allocated_quantity", "percent_comp",
   "schd_comp_date", "act_start_date", "act_comp_date", "item_remarks",
   ...Array.from({ length: 10 }, (_, i) => [`approver${i + 1}`, `name${i + 1}`]).flat(),
+  "created_by", "created_on",
 ];
-const WCC_COLUMN_SET = new Set(WCC_COLUMNS);
 
-// 55 parameters a row (52 columns + sync + 2 audit): 500 rows stays well under Postgres' 65535
+// SAP field name -> column, ignoring case and underscores: CREATED_BY, CreatedBy and createdby all match
+const fieldKey = (name) => String(name).trim().toLowerCase().replace(/_/g, "");
+const WCC_FIELD_MAP = new Map(WCC_COLUMNS.map((c) => [fieldKey(c), c]));
+
+// 56 parameters a row (53 columns + sync + 2 audit): 500 rows stays well under Postgres' 65535
 const CHUNK_SIZE = 500;
 
 const toText = (v) => (v === undefined || v === null ? null : String(v));
@@ -41,8 +45,8 @@ const toText = (v) => (v === undefined || v === null ? null : String(v));
 function wccRow(item, ignored) {
   const row = Object.fromEntries(WCC_COLUMNS.map((c) => [c, null]));
   for (const [key, value] of Object.entries(item)) {
-    const col = String(key).trim().toLowerCase();
-    if (WCC_COLUMN_SET.has(col)) {
+    const col = WCC_FIELD_MAP.get(fieldKey(key));
+    if (col) {
       row[col] = toText(value);
     } else {
       ignored.add(key);
