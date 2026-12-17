@@ -19,14 +19,37 @@ const WCC_KEYS = ["wccid", "eblen", "itemid"];
 // so the payload never decides a column name in the query.
 const WCC_COLUMNS = [
   ...WCC_KEYS,
-  "extension", "ext_date", "delay_reason", "annexure1", "annexure2",
-  "ld", "ld_reason", "add_del_sow", "sow_reason", "growth_work", "growth_reason",
-  "service", "service_details", "fine", "fine_remarks", "pbg_amount", "gurantee_date",
+  "extension",
+  "ext_date",
+  "delay_reason",
+  "annexure1",
+  "annexure2",
+  "ld",
+  "ld_reason",
+  "add_del_sow",
+  "sow_reason",
+  "growth_work",
+  "growth_reason",
+  "service",
+  "service_details",
+  "fine",
+  "fine_remarks",
+  "pbg_amount",
+  "gurantee_date",
   "header_remarks",
-  "activity_code", "text", "uom", "actual_quantity", "allocated_quantity", "percent_comp",
-  "schd_comp_date", "act_start_date", "act_comp_date", "item_remarks",
+  "activity_code",
+  "text",
+  "uom",
+  "actual_quantity",
+  "allocated_quantity",
+  "percent_comp",
+  "schd_comp_date",
+  "act_start_date",
+  "act_comp_date",
+  "item_remarks",
   ...Array.from({ length: 10 }, (_, i) => [`approver${i + 1}`, `name${i + 1}`]).flat(),
-  "created_by", "created_on",
+  "created_by",
+  "created_on",
 ];
 
 // SAP field name -> column, ignoring case and underscores: CREATED_BY, CreatedBy and createdby all match
@@ -71,14 +94,11 @@ const wccInsertUpdate = async (req, res) => {
     const ignored = new Set();
     const rows = items.map((it) => wccRow(it, ignored));
 
-    const missing = rows
-      .map((r, i) => ({ index: i, missing: WCC_KEYS.filter((k) => !r[k]).map((k) => k.toUpperCase()) }))
-      .filter((r) => r.missing.length);
+    const missing = rows.map((r, i) => ({ index: i, missing: WCC_KEYS.filter((k) => !r[k]).map((k) => k.toUpperCase()) })).filter((r) => r.missing.length);
     if (missing.length) {
       return responseSend(res, "F", 400, Message.INVALID_PAYLOAD, { message: "WCCID, EBLEN and ITEMID are required.", rows: missing }, null);
     }
 
-    // The same line twice in one request: the last one wins (one ON CONFLICT cannot touch a row twice)
     const byKey = new Map();
     for (const r of rows) byKey.set(WCC_KEYS.map((k) => r[k]).join("|"), r);
     const uniqueRows = [...byKey.values()];
@@ -91,11 +111,18 @@ const wccInsertUpdate = async (req, res) => {
     }
     await client.query("COMMIT");
 
-    return responseSend(res, "S", 200, Message.DATA_SEND_SUCCESSFULL, {
-      saved: uniqueRows.length,
-      lines: uniqueRows.map((r) => ({ WCCID: r.wccid, EBLEN: r.eblen, ITEMID: r.itemid })),
-      ignoredFields: [...ignored],
-    }, null);
+    return responseSend(
+      res,
+      "S",
+      200,
+      Message.DATA_SEND_SUCCESSFULL,
+      {
+        saved: uniqueRows.length,
+        lines: uniqueRows.map((r) => ({ WCCID: r.wccid, EBLEN: r.eblen, ITEMID: r.itemid })),
+        ignoredFields: [...ignored],
+      },
+      null,
+    );
   } catch (err) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     console.error("[ERROR] wccInsertUpdate:", err);
