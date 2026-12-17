@@ -45,6 +45,7 @@ const details = async (req, res) => {
         t1.aedat AS "AEDAT",
         t1.lifnr AS "LIFNR",
         t1.ernam AS "ERNAM",
+        t1.currency AS "currency",
         t3.email AS "USRID_LONG",
         t4.name AS "name",
         t4.vendor_type AS "vendor_type",
