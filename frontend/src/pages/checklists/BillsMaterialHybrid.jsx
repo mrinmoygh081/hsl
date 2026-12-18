@@ -182,7 +182,21 @@ const BillsMaterialHybrid = () => {
       if (!id || !token) return;
       try {
         const res = await apiCallBack("GET", `po/details?id=${id}`, null, token);
-        if (res?.status && res?.data?.[0]?.isDO !== undefined) dispatch(doHandler(res.data[0].isDO));
+        const poDetails = res?.data?.[0];
+        if (res?.status && poDetails?.isDO !== undefined) {
+          dispatch(doHandler(poDetails.isDO));
+        }
+
+        const contractualDates = poDetails?.timeline?.[0];
+        if (contractualDates) {
+          setForm((prev) => ({
+            ...prev,
+            c_sdbg_date: contractualDates.bg_date || prev.c_sdbg_date || "",
+            c_drawing_date: contractualDates.draw_date || prev.c_drawing_date || "",
+            c_qap_date: contractualDates.qap_date || prev.c_qap_date || "",
+            c_ilms_date: contractualDates.ilms_date || prev.c_ilms_date || "",
+          }));
+        }
       } catch (err) {
         console.error("Error checking isDO:", err);
       }
@@ -193,10 +207,10 @@ const BillsMaterialHybrid = () => {
     if (!data) return;
     setForm((prev) => ({
       ...prev,
-      c_sdbg_date: data?.c_sdbg_date || "",
-      c_drawing_date: data?.c_drawing_date || "",
-      c_qap_date: data?.c_qap_date || "",
-      c_ilms_date: data?.c_ilms_date || "",
+      c_sdbg_date: data?.c_sdbg_date || prev.c_sdbg_date || "",
+      c_drawing_date: data?.c_drawing_date || prev.c_drawing_date || "",
+      c_qap_date: data?.c_qap_date || prev.c_qap_date || "",
+      c_ilms_date: data?.c_ilms_date || prev.c_ilms_date || "",
       a_sdbg_date: data?.a_sdbg_date || "",
       a_drawing_date: data?.a_drawing_date || "",
       a_qap_date: data?.a_qap_date || "",
@@ -696,7 +710,7 @@ const BillsMaterialHybrid = () => {
                                       <td className="btn_value">
                                         <b className="me-3">
                                           {form?.c_sdbg_date && formatDate(form?.c_sdbg_date)}
-                                          {!form?.c_sdbg_date ? "--" : form?.c_sdbg_date && !form?.a_sdbg_date ? "(NOT SUBMITTED)" : ""}
+                                          {!form?.c_sdbg_date ? "--" : ""}
                                         </b>
                                         <FileLinks files={data?.sdbg_filename} fallback="" />
                                       </td>
