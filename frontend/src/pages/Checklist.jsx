@@ -395,335 +395,102 @@ const Checklist = () => {
     }
   };
 
-  return (
-    <div className="wrapper d-flex flex-column flex-row-fluid">
-      <div className="page d-flex flex-row flex-column-fluid">
-        <SideBar />
-        <div className="d-flex flex-column flex-row-fluid">
-          <Header title="Invoice And Payment Process" id={id} />
-          <div className="content d-flex flex-column flex-column-fluid">
-            <div className="post d-flex flex-column-fluid">
-              <div className="container">
-                <div className="row g-5 g-xl-8">
-                  <div className="col-12">
-                    <div className="card-body p-3">
-                      <div className="tab-content">
-                        <label htmlFor="checklistDropdown" className="mr-2">
-                          Select Checklist:
-                        </label>
-                        <div className="d-flex align-items-center w-50">
-                          <div className="mb-3 w-100">
-                            <select id="checklistDropdown" className="form-select w-100" onChange={(e) => setSlug(e.target.value)}>
-                              <option value="">Select</option>
-                              <option value="hybrid-bill-material">Checklist for Material Bill</option>
-                              {/* <option value="contract-bill-service">Checklist for Service Bill</option>
+    const handleDownloadSAPPO = async () => {
+      try {
+        const response = await apiCallBack(
+          "GET",
+          `po/download/latestDocFile?poNo=${id}`,
+          null,
+          token,
+        );
+        if (response?.status) {
+          const url = `${process.env.REACT_APP_ROOT_URL}uploads/po/${response?.data[0].file_name}`;
+          window.open(url, "_blank");
+        }
+      } catch (error) {
+        console.error("Error downloading SAP PO:", error.message);
+        toast.warn("PO DOCUMENT NOT AVAILABLE.");
+      }
+    };
+
+    return (
+      <div className="wrapper d-flex flex-column flex-row-fluid">
+        <div className="page d-flex flex-row flex-column-fluid">
+          <SideBar />
+          <div className="d-flex flex-column flex-row-fluid">
+            <Header title="Invoice And Payment Process" id={id} />
+            <div className="content d-flex flex-column flex-column-fluid">
+              <div className="post d-flex flex-column-fluid">
+                <div className="container">
+                  <div className="row g-5 g-xl-8">
+                    <div className="col-12">
+                      <div className="card-body p-3">
+                        <div className="tab-content">
+                          <label htmlFor="checklistDropdown" className="mr-2">
+                            Select Checklist:
+                          </label>
+                          <div className="d-flex align-items-center w-50">
+                            <div className="mb-3 w-100">
+                              <select
+                                id="checklistDropdown"
+                                className="form-select w-100"
+                                onChange={(e) => setSlug(e.target.value)}
+                              >
+                                <option value="">Select</option>
+                                <option value="hybrid-bill-material">
+                                  Checklist for Material Bill
+                                </option>
+                                {/* <option value="contract-bill-service">Checklist for Service Bill</option>
                               <option value="claim-against-pbg">Checklist for Claim Against PBG</option>
                               <option value="claim-against-jcc">Checklist for Claim Against JCC</option>
                               <option value="bg-retention-release">Checklist for BG Retention Release</option>
                               <option value="any-other">Checklist for Any Other Claims</option>
                               <option value="advance-bill">Checklist for Advance Bill Payment(Adv BG)</option> */}
-                            </select>
-                          </div>
-                          <button className="btn btn-sm btn-primary mx-3 mb-3" onClick={NewBillHandler}>
-                            ADD
-                          </button>
-                        </div>
-                        <div className="search-bar mb-4 d-flex align-items-center justify-content-end">
-                          <button className="btn btn-secondary btn-sm me-2" onClick={downloadXLSX}>
-                            DOWNLOAD MIS
-                          </button>
-                          <input className="searchui" type="text" placeholder="Search BTN No..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-                        </div>
-                        <div className="table-responsive position-relative" style={{ overflowX: "auto" }}>
-                          <table className="table table-striped table-bordered table_height" style={{ whiteSpace: "nowrap" }}>
-                            <thead>
-                              <tr className="border-0">
-                                <th>DATE</th>
-                                <th>ACTION BY</th>
-                                <th>ACTION ON (NEXT)</th>
-                                <th>STATUS</th>
-                                <th>ACTION</th>
-                              </tr>
-                            </thead>
-                            <tbody style={{ maxHeight: "100%" }}>
-                              {loading ? (
-                                <>
-                                  <tr></tr>
-                                  <tr>
-                                    <td colSpan={10}>
-                                      <SkeletonLoader col={4} row={6} />
-                                    </td>
-                                  </tr>
-                                </>
-                              ) : (
-                                <>
-                                  {Object.keys(filteredGroupedBG).map((it, index) => {
-                                    let items = filteredGroupedBG[it];
-                                    let firstItem = items[0];
-                                    items = [...items].sort((a, b) => Number(a.created_at) - Number(b.created_at));
-
-                                    const showActionButton = shouldShowActionButton(items); // existing
-                                    const showAssignButton = shouldShowAssignButton(items); // ✅ new
-                                    const showFinanceActions = shouldShowFinanceActions(items);
-
-                                    return (
-                                      <Fragment key={index}>
-                                        <tr
-                                          style={{
-                                            backgroundColor: it === highlightBtnNum ? "#fff3cd" : "transparent",
-                                            outline: it === highlightBtnNum ? "2px solid #ffc107" : "none",
-                                          }}
-                                        >
-                                          <td colSpan={4} style={{ whiteSpace: "pre-wrap", padding: "10px 0" }}>
-                                            <b>BTN No:</b>{" "}
-                                            <button
-                                              onClick={() => handleBTNClick(items)} // ✅ items pass karo
-                                              className="btn_simple"
-                                              style={{
-                                                textDecoration: "underline",
-                                                color: "#0d6efd",
-                                                cursor: "pointer",
-                                                fontWeight: "bold",
-                                                background: "none",
-                                                border: "none",
-                                                padding: 0,
-                                                fontSize: "inherit",
-                                              }}
-                                              title="Click to view/edit BTN details"
-                                            >
-                                              {it}
-                                            </button>{" "}
-                                            &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
-                                            <b>Invoice Number:</b> {groupedBG[it][0]?.invoice_no || "NA"}
-                                            &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
-                                            <b>BTN Type:</b> {groupedBG[it][0]?.btn_type || "NA"}
-                                            &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
-                                            <b>Net Claim Amount:</b> {groupedBG[it][0]?.net_claim_amount || "NA"} (without GST)
-                                          </td>
-
-                                          <td>
-                                            <div className="view-button-container">
-                                              {/* VIEW button — same as before */}
-                                              <button
-                                                className="btn btn-sm btn-secondary m-1"
-                                                onClick={() => {
-                                                  let type = "";
-                                                  if (firstItem.btn_type === "hybrid-bill-material") type = "hybrid-bill-material";
-                                                  else if (firstItem.btn_type === "service-contract-bills") type = "bill-service";
-                                                  else if (firstItem.btn_type === "advance-bill") type = "advance-bill";
-                                                  else if (firstItem.btn_type === "claim-against-pbg") type = "claim-against-pbg";
-                                                  else if (firstItem.btn_type === "bill-incorrect-deductions") type = "any-other";
-                                                  else if (firstItem.btn_type === "other-retentions") type = "any-other";
-                                                  else if (firstItem.btn_type === "claim-against-jcc") type = "claim-against-jcc";
-                                                  else if (firstItem.btn_type === "bg-retention-release") type = "bg-retention-release";
-                                                  else if (firstItem.btn_type === "ld-penalty-refund") type = "ld-penalty-refund";
-                                                  navigate(`/checklist/${type}/view/${id}`, {
-                                                    state: `${firstItem?.btn_num}`,
-                                                  });
-                                                }}
-                                              >
-                                                VIEW
-                                              </button>
-
-                                              {/* ✅ ASSIGN button — department_id === 15 */}
-                                              {showAssignButton && (
-                                                <button
-                                                  onClick={() => {
-                                                    setAssign({
-                                                      ...assign,
-                                                      btn_num: firstItem?.btn_num,
-                                                      btn_type: firstItem?.btn_type,
-                                                    });
-                                                    setIsAssignPopup(true);
-                                                  }}
-                                                  className="btn fw-bold btn-sm btn-primary me-3 m-1"
-                                                >
-                                                  ASSIGN
-                                                </button>
-                                              )}
-
-                                              {showFinanceActions && (
-                                                <button
-                                                  className="btn fw-bold btn-sm btn-success m-1"
-                                                  onClick={() => navigate(`/checklist/hybrid-bill-material/edit/${id}`, { state: firstItem?.btn_num })}
-                                                >
-                                                  PROCESS
-                                                </button>
-                                              )}
-
-                                              {/* ✅ ACTION button — last row assign_to === logged in vendor_code */}
-                                              {showActionButton && (
-                                                <button
-                                                  className="btn btn-sm btn-warning m-1"
-                                                  onClick={() => {
-                                                    let type = firstItem.btn_type;
-                                                    if (firstItem.btn_type === "bill-incorrect-deductions" || firstItem.btn_type === "other-retentions") {
-                                                      type = "any-other";
-                                                    }
-                                                    if (firstItem.btn_type === "service-contract-bills") {
-                                                      navigate(`/checklist/bill-service/edit/${id}`, {
-                                                        state: {
-                                                          btn_num: firstItem?.btn_num,
-                                                          bill_ca: firstItem?.bill_certifing_authority,
-                                                        },
-                                                      });
-                                                    } else if (id) {
-                                                      navigate(`/checklist/${type}/edit/${id}`, {
-                                                        state: firstItem?.btn_num,
-                                                      });
-                                                    }
-                                                  }}
-                                                >
-                                                  Action
-                                                </button>
-                                              )}
-                                            </div>
-                                          </td>
-                                        </tr>
-
-                                        {/* Sub rows — same as before */}
-                                        {items.map((item, i) => (
-                                          <tr key={i}>
-                                            <td>{formatDate(item?.created_at)}</td>
-                                            <td className="tdrowadd">
-                                              {item?.assign_by_name} {item?.assign_by && `(${item.assign_by})`}
-                                            </td>
-                                            <td className="tdrowadd">
-                                              {item?.assign_to_name} {item?.assign_to && `(${item.assign_to})`}
-                                            </td>
-                                            <td className={`${clrLegend(item?.status)} bold`}>
-                                              <div className="d-flex align-items-center">
-                                                <span>{item?.status}</span>
-                                                {item.remarks && (
-                                                  <div className="icon-container" style={{ position: "relative" }}>
-                                                    <BsChatRightText
-                                                      className="ms-2"
-                                                      size={15}
-                                                      style={{ cursor: "pointer", color: "blue" }}
-                                                      onClick={() => handleButtonClick(item.remarks)}
-                                                    />
-                                                    <div className="tooltip">Message</div>
-                                                  </div>
-                                                )}
-                                              </div>
-                                            </td>
-                                          </tr>
-                                        ))}
-                                      </Fragment>
-                                    );
-                                  })}
-                                </>
-                              )}
-                            </tbody>
-                          </table>
-
-                          {/* Popups remain same... */}
-                          <div
-                            ref={popupRef}
-                            style={{
-                              display: "none",
-                              position: "fixed",
-                              top: "50%",
-                              left: "50%",
-                              transform: "translate(-50%, -50%)",
-                              backgroundColor: "white",
-                              boxShadow: "0px 4px 10px rgba(0, 0, 0, 0.3)",
-                              padding: "30px",
-                              zIndex: 1000,
-                              borderRadius: "8px",
-                              width: "380px",
-                              maxWidth: "90%",
-                            }}
-                          >
-                            <h4>Message</h4>
-                            <p ref={remarksRef}></p>
-                            <button className="btn btn-danger" onClick={closePopup} style={{ marginTop: "10px", fontSize: "14px", padding: "5px 10px" }}>
-                              Close
+                              </select>
+                            </div>
+                            <button
+                              className="btn btn-sm btn-primary mx-3 mb-3"
+                              onClick={NewBillHandler}
+                            >
+                              ADD
                             </button>
                           </div>
+                          <div className="search-bar mb-4 d-flex align-items-center justify-content-end">
+                            <DynamicButton
+                              label="Download PO"
+                              className="btn btn-sm btn-primary me-2"
+                              onClick={handleDownloadSAPPO}
+                            />
 
+                            <button
+                              className="btn btn-secondary btn-sm me-2"
+                              onClick={downloadXLSX}
+                            >
+                              DOWNLOAD MIS
+                            </button>
+                            <input
+                              className="searchui"
+                              type="text"
+                              placeholder="Search BTN No..."
+                              value={searchQuery}
+                              onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                          </div>
                           <div
-                            style={{
-                              display: "none",
-                              position: "fixed",
-                              top: 0,
-                              left: 0,
-                              width: "100%",
-                              height: "100%",
-                              backgroundColor: "rgba(0, 0, 0, 0.5)",
-                              zIndex: 999,
-                            }}
-                            onClick={closePopup}
-                          />
-
-                          {isAssignPopup && (
-                            <div className="popup active">
-                              <div className="card card-xxl-stretch mb-5 mb-xxl-8">
-                                <div className="card-header border-0 pt-5">
-                                  <h3 className="card-title align-items-start flex-column">
-                                    <span className="card-label fw-bold fs-3 mb-1">ASSIGN</span>
-                                  </h3>
-                                  <button className="btn fw-bold btn-danger" onClick={() => setIsAssignPopup(false)}>
-                                    Close
-                                  </button>
-                                </div>
-                                <form>
-                                  <div className="row" style={{ overflow: "unset" }}>
-                                    <div className="col-12">
-                                      <div className="mb-3">
-                                        <label htmlFor="empName">{assign?.btn_type === MATERIAL_BILL ? "Dealing Finance Officer" : "Employee Name"}</label>
-                                        <HrSearchableSelect
-                                          options={assign?.btn_type === MATERIAL_BILL ? financeEmpOption : empOption}
-                                          value={assign.assign_to_fi}
-                                          onChange={(val) =>
-                                            setAssign({
-                                              ...assign,
-                                              assign_to_fi: val?.value,
-                                            })
-                                          }
-                                          placeholder="Select employee"
-                                          isClearable={true}
-                                        />
-                                      </div>
-                                    </div>
-                                    <div className="col-12">
-                                      <div className="mb-3">
-                                        <label htmlFor="activity">Activity</label>
-                                        <HrSearchableSelect
-                                          options={activityOptions}
-                                          value={assign.activity}
-                                          onChange={(val) =>
-                                            setAssign({
-                                              ...assign,
-                                              activity: val?.value,
-                                            })
-                                          }
-                                          placeholder="Select activity"
-                                          isClearable={true}
-                                        />
-                                      </div>
-                                    </div>
-                                    <div className="col-12">
-                                      <div className="mb-3">
-                                        <DynamicButton label="ASSIGN" onClick={assignSDBGByFinance} className="btn fw-bold btn-primary" />
-                                      </div>
-                                    </div>
-                                  </div>
-                                </form>
-                              </div>
-                            </div>
-                          )}
-
-                          <div>
-                            <div className="page_heading mt-5 mb-3">
-                              <h3>PAYMENT ADVICE</h3>
-                            </div>
-                            <table className="table table-striped table-bordered table_height">
+                            className="table-responsive position-relative"
+                            style={{ overflowX: "auto" }}
+                          >
+                            <table
+                              className="table table-striped table-bordered table_height"
+                              style={{ whiteSpace: "nowrap" }}
+                            >
                               <thead>
                                 <tr className="border-0">
-                                  <th>BTN Number</th>
-                                  <th>VIEW DOCUMENT</th>
-                                  {canUploadPaymentAdvice && <th>UPLOAD PAYMENT ADVICE</th>}
+                                  <th>DATE</th>
+                                  <th>ACTION BY</th>
+                                  <th>ACTION ON (NEXT)</th>
+                                  <th>STATUS</th>
+                                  <th>ACTION</th>
                                 </tr>
                               </thead>
                               <tbody style={{ maxHeight: "100%" }}>
@@ -738,42 +505,493 @@ const Checklist = () => {
                                   </>
                                 ) : (
                                   <>
-                                    {checkTypeArr(paymentData) &&
-                                      paymentData.map((item, index) => (
-                                        <tr key={item.btn_num || index}>
-                                          <td>{item.btn_num}</td>
-                                          <td>
-                                            {item?.file_path ? (
-                                              <a href={getPaymentAdviceUrl(item.file_path)} target="_blank" rel="noreferrer">
-                                                VIEW
-                                              </a>
-                                            ) : (
-                                              <span>Not uploaded</span>
-                                            )}
-                                          </td>
-                                          {canUploadPaymentAdvice && (
-                                            <td>
-                                              <label className="btn btn-sm btn-primary mb-0">
-                                                {item?.file_path ? "Replace" : "Upload"}
-                                                <input
-                                                  type="file"
-                                                  accept="application/pdf,.pdf"
-                                                  hidden
-                                                  onChange={(event) => {
-                                                    const file = event.target.files?.[0];
-                                                    uploadPaymentAdvice(item.btn_num, file);
-                                                    event.target.value = "";
+                                    {Object.keys(filteredGroupedBG).map(
+                                      (it, index) => {
+                                        let items = filteredGroupedBG[it];
+                                        let firstItem = items[0];
+                                        items = [...items].sort(
+                                          (a, b) =>
+                                            Number(a.created_at) -
+                                            Number(b.created_at),
+                                        );
+
+                                        const showActionButton =
+                                          shouldShowActionButton(items); // existing
+                                        const showAssignButton =
+                                          shouldShowAssignButton(items); // ✅ new
+                                        const showFinanceActions =
+                                          shouldShowFinanceActions(items);
+
+                                        return (
+                                          <Fragment key={index}>
+                                            <tr
+                                              style={{
+                                                backgroundColor:
+                                                  it === highlightBtnNum
+                                                    ? "#fff3cd"
+                                                    : "transparent",
+                                                outline:
+                                                  it === highlightBtnNum
+                                                    ? "2px solid #ffc107"
+                                                    : "none",
+                                              }}
+                                            >
+                                              <td
+                                                colSpan={4}
+                                                style={{
+                                                  whiteSpace: "pre-wrap",
+                                                  padding: "10px 0",
+                                                }}
+                                              >
+                                                <b>BTN No:</b>{" "}
+                                                <button
+                                                  onClick={() =>
+                                                    handleBTNClick(items)
+                                                  } // ✅ items pass karo
+                                                  className="btn_simple"
+                                                  style={{
+                                                    textDecoration: "underline",
+                                                    color: "#0d6efd",
+                                                    cursor: "pointer",
+                                                    fontWeight: "bold",
+                                                    background: "none",
+                                                    border: "none",
+                                                    padding: 0,
+                                                    fontSize: "inherit",
                                                   }}
-                                                />
-                                              </label>
-                                            </td>
-                                          )}
-                                        </tr>
-                                      ))}
+                                                  title="Click to view/edit BTN details"
+                                                >
+                                                  {it}
+                                                </button>{" "}
+                                                &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
+                                                <b>Invoice Number:</b>{" "}
+                                                {groupedBG[it][0]?.invoice_no ||
+                                                  "NA"}
+                                                &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
+                                                <b>BTN Type:</b>{" "}
+                                                {groupedBG[it][0]?.btn_type ||
+                                                  "NA"}
+                                                &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
+                                                <b>Net Claim Amount:</b>{" "}
+                                                {groupedBG[it][0]
+                                                  ?.net_claim_amount ||
+                                                  "NA"}{" "}
+                                                (without GST)
+                                              </td>
+
+                                              <td>
+                                                <div className="view-button-container">
+                                                  {/* VIEW button — same as before */}
+                                                  <button
+                                                    className="btn btn-sm btn-secondary m-1"
+                                                    onClick={() => {
+                                                      let type = "";
+                                                      if (
+                                                        firstItem.btn_type ===
+                                                        "hybrid-bill-material"
+                                                      )
+                                                        type =
+                                                          "hybrid-bill-material";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "service-contract-bills"
+                                                      )
+                                                        type = "bill-service";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "advance-bill"
+                                                      )
+                                                        type = "advance-bill";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "claim-against-pbg"
+                                                      )
+                                                        type =
+                                                          "claim-against-pbg";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "bill-incorrect-deductions"
+                                                      )
+                                                        type = "any-other";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "other-retentions"
+                                                      )
+                                                        type = "any-other";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "claim-against-jcc"
+                                                      )
+                                                        type =
+                                                          "claim-against-jcc";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "bg-retention-release"
+                                                      )
+                                                        type =
+                                                          "bg-retention-release";
+                                                      else if (
+                                                        firstItem.btn_type ===
+                                                        "ld-penalty-refund"
+                                                      )
+                                                        type =
+                                                          "ld-penalty-refund";
+                                                      navigate(
+                                                        `/checklist/${type}/view/${id}`,
+                                                        {
+                                                          state: `${firstItem?.btn_num}`,
+                                                        },
+                                                      );
+                                                    }}
+                                                  >
+                                                    VIEW
+                                                  </button>
+
+                                                  {/* ✅ ASSIGN button — department_id === 15 */}
+                                                  {showAssignButton && (
+                                                    <button
+                                                      onClick={() => {
+                                                        setAssign({
+                                                          ...assign,
+                                                          btn_num:
+                                                            firstItem?.btn_num,
+                                                          btn_type:
+                                                            firstItem?.btn_type,
+                                                        });
+                                                        setIsAssignPopup(true);
+                                                      }}
+                                                      className="btn fw-bold btn-sm btn-primary me-3 m-1"
+                                                    >
+                                                      ASSIGN
+                                                    </button>
+                                                  )}
+
+                                                  {showFinanceActions && (
+                                                    <button
+                                                      className="btn fw-bold btn-sm btn-success m-1"
+                                                      onClick={() =>
+                                                        navigate(
+                                                          `/checklist/hybrid-bill-material/edit/${id}`,
+                                                          {
+                                                            state:
+                                                              firstItem?.btn_num,
+                                                          },
+                                                        )
+                                                      }
+                                                    >
+                                                      PROCESS
+                                                    </button>
+                                                  )}
+
+                                                  {/* ✅ ACTION button — last row assign_to === logged in vendor_code */}
+                                                  {showActionButton && (
+                                                    <button
+                                                      className="btn btn-sm btn-warning m-1"
+                                                      onClick={() => {
+                                                        let type =
+                                                          firstItem.btn_type;
+                                                        if (
+                                                          firstItem.btn_type ===
+                                                            "bill-incorrect-deductions" ||
+                                                          firstItem.btn_type ===
+                                                            "other-retentions"
+                                                        ) {
+                                                          type = "any-other";
+                                                        }
+                                                        if (
+                                                          firstItem.btn_type ===
+                                                          "service-contract-bills"
+                                                        ) {
+                                                          navigate(
+                                                            `/checklist/bill-service/edit/${id}`,
+                                                            {
+                                                              state: {
+                                                                btn_num:
+                                                                  firstItem?.btn_num,
+                                                                bill_ca:
+                                                                  firstItem?.bill_certifing_authority,
+                                                              },
+                                                            },
+                                                          );
+                                                        } else if (id) {
+                                                          navigate(
+                                                            `/checklist/${type}/edit/${id}`,
+                                                            {
+                                                              state:
+                                                                firstItem?.btn_num,
+                                                            },
+                                                          );
+                                                        }
+                                                      }}
+                                                    >
+                                                      Action
+                                                    </button>
+                                                  )}
+                                                </div>
+                                              </td>
+                                            </tr>
+
+                                            {/* Sub rows — same as before */}
+                                            {items.map((item, i) => (
+                                              <tr key={i}>
+                                                <td>
+                                                  {formatDate(item?.created_at)}
+                                                </td>
+                                                <td className="tdrowadd">
+                                                  {item?.assign_by_name}{" "}
+                                                  {item?.assign_by &&
+                                                    `(${item.assign_by})`}
+                                                </td>
+                                                <td className="tdrowadd">
+                                                  {item?.assign_to_name}{" "}
+                                                  {item?.assign_to &&
+                                                    `(${item.assign_to})`}
+                                                </td>
+                                                <td
+                                                  className={`${clrLegend(item?.status)} bold`}
+                                                >
+                                                  <div className="d-flex align-items-center">
+                                                    <span>{item?.status}</span>
+                                                    {item.remarks && (
+                                                      <div
+                                                        className="icon-container"
+                                                        style={{
+                                                          position: "relative",
+                                                        }}
+                                                      >
+                                                        <BsChatRightText
+                                                          className="ms-2"
+                                                          size={15}
+                                                          style={{
+                                                            cursor: "pointer",
+                                                            color: "blue",
+                                                          }}
+                                                          onClick={() =>
+                                                            handleButtonClick(
+                                                              item.remarks,
+                                                            )
+                                                          }
+                                                        />
+                                                        <div className="tooltip">
+                                                          Message
+                                                        </div>
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </Fragment>
+                                        );
+                                      },
+                                    )}
                                   </>
                                 )}
                               </tbody>
                             </table>
+
+                            {/* Popups remain same... */}
+                            <div
+                              ref={popupRef}
+                              style={{
+                                display: "none",
+                                position: "fixed",
+                                top: "50%",
+                                left: "50%",
+                                transform: "translate(-50%, -50%)",
+                                backgroundColor: "white",
+                                boxShadow: "0px 4px 10px rgba(0, 0, 0, 0.3)",
+                                padding: "30px",
+                                zIndex: 1000,
+                                borderRadius: "8px",
+                                width: "380px",
+                                maxWidth: "90%",
+                              }}
+                            >
+                              <h4>Message</h4>
+                              <p ref={remarksRef}></p>
+                              <button
+                                className="btn btn-danger"
+                                onClick={closePopup}
+                                style={{
+                                  marginTop: "10px",
+                                  fontSize: "14px",
+                                  padding: "5px 10px",
+                                }}
+                              >
+                                Close
+                              </button>
+                            </div>
+
+                            <div
+                              style={{
+                                display: "none",
+                                position: "fixed",
+                                top: 0,
+                                left: 0,
+                                width: "100%",
+                                height: "100%",
+                                backgroundColor: "rgba(0, 0, 0, 0.5)",
+                                zIndex: 999,
+                              }}
+                              onClick={closePopup}
+                            />
+
+                            {isAssignPopup && (
+                              <div className="popup active">
+                                <div className="card card-xxl-stretch mb-5 mb-xxl-8">
+                                  <div className="card-header border-0 pt-5">
+                                    <h3 className="card-title align-items-start flex-column">
+                                      <span className="card-label fw-bold fs-3 mb-1">
+                                        ASSIGN
+                                      </span>
+                                    </h3>
+                                    <button
+                                      className="btn fw-bold btn-danger"
+                                      onClick={() => setIsAssignPopup(false)}
+                                    >
+                                      Close
+                                    </button>
+                                  </div>
+                                  <form>
+                                    <div
+                                      className="row"
+                                      style={{ overflow: "unset" }}
+                                    >
+                                      <div className="col-12">
+                                        <div className="mb-3">
+                                          <label htmlFor="empName">
+                                            {assign?.btn_type === MATERIAL_BILL
+                                              ? "Dealing Finance Officer"
+                                              : "Employee Name"}
+                                          </label>
+                                          <HrSearchableSelect
+                                            options={
+                                              assign?.btn_type === MATERIAL_BILL
+                                                ? financeEmpOption
+                                                : empOption
+                                            }
+                                            value={assign.assign_to_fi}
+                                            onChange={(val) =>
+                                              setAssign({
+                                                ...assign,
+                                                assign_to_fi: val?.value,
+                                              })
+                                            }
+                                            placeholder="Select employee"
+                                            isClearable={true}
+                                          />
+                                        </div>
+                                      </div>
+                                      <div className="col-12">
+                                        <div className="mb-3">
+                                          <label htmlFor="activity">
+                                            Activity
+                                          </label>
+                                          <HrSearchableSelect
+                                            options={activityOptions}
+                                            value={assign.activity}
+                                            onChange={(val) =>
+                                              setAssign({
+                                                ...assign,
+                                                activity: val?.value,
+                                              })
+                                            }
+                                            placeholder="Select activity"
+                                            isClearable={true}
+                                          />
+                                        </div>
+                                      </div>
+                                      <div className="col-12">
+                                        <div className="mb-3">
+                                          <DynamicButton
+                                            label="ASSIGN"
+                                            onClick={assignSDBGByFinance}
+                                            className="btn fw-bold btn-primary"
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </form>
+                                </div>
+                              </div>
+                            )}
+
+                            <div>
+                              <div className="page_heading mt-5 mb-3">
+                                <h3>PAYMENT ADVICE</h3>
+                              </div>
+                              <table className="table table-striped table-bordered table_height">
+                                <thead>
+                                  <tr className="border-0">
+                                    <th>BTN Number</th>
+                                    <th>VIEW DOCUMENT</th>
+                                    {canUploadPaymentAdvice && (
+                                      <th>UPLOAD PAYMENT ADVICE</th>
+                                    )}
+                                  </tr>
+                                </thead>
+                                <tbody style={{ maxHeight: "100%" }}>
+                                  {loading ? (
+                                    <>
+                                      <tr></tr>
+                                      <tr>
+                                        <td colSpan={10}>
+                                          <SkeletonLoader col={4} row={6} />
+                                        </td>
+                                      </tr>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {checkTypeArr(paymentData) &&
+                                        paymentData.map((item, index) => (
+                                          <tr key={item.btn_num || index}>
+                                            <td>{item.btn_num}</td>
+                                            <td>
+                                              {item?.file_path ? (
+                                                <a
+                                                  href={getPaymentAdviceUrl(
+                                                    item.file_path,
+                                                  )}
+                                                  target="_blank"
+                                                  rel="noreferrer"
+                                                >
+                                                  VIEW
+                                                </a>
+                                              ) : (
+                                                <span>Not uploaded</span>
+                                              )}
+                                            </td>
+                                            {canUploadPaymentAdvice && (
+                                              <td>
+                                                <label className="btn btn-sm btn-primary mb-0">
+                                                  {item?.file_path
+                                                    ? "Replace"
+                                                    : "Upload"}
+                                                  <input
+                                                    type="file"
+                                                    accept="application/pdf,.pdf"
+                                                    hidden
+                                                    onChange={(event) => {
+                                                      const file =
+                                                        event.target.files?.[0];
+                                                      uploadPaymentAdvice(
+                                                        item.btn_num,
+                                                        file,
+                                                      );
+                                                      event.target.value = "";
+                                                    }}
+                                                  />
+                                                </label>
+                                              </td>
+                                            )}
+                                          </tr>
+                                        ))}
+                                    </>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -781,13 +999,12 @@ const Checklist = () => {
                   </div>
                 </div>
               </div>
+              <Footer />
             </div>
-            <Footer />
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
 };
 
 export default Checklist;
