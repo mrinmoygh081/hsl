@@ -217,7 +217,6 @@ const details = async (req, res) => {
 
     if (timeline?.length) {
       const milestone = { ...timeline[0] };
-
       const statusMap = {};
       curret_data.forEach((item) => {
         statusMap[item.flag] = item.current_status;
@@ -261,12 +260,7 @@ const details = async (req, res) => {
       SELECT * FROM material_type
     `;
 
-    const [
-      materials,
-      materialType,
-      currStageData,
-      DO,
-    ] = await Promise.all([
+    const [materials, materialType, currStageData, DO] = await Promise.all([
       poolQuery({
         client,
         query: materialQuery,
@@ -289,7 +283,7 @@ const details = async (req, res) => {
 
     if (materialResult.length) {
       materialResult = materialResult.filter(
-        (elem) => elem.isdeleted != PO_LINE_ITEM_DELETE_FLAG
+        (elem) => elem.isdeleted != PO_LINE_ITEM_DELETE_FLAG,
       );
     }
 
@@ -297,9 +291,7 @@ const details = async (req, res) => {
 
     // CURRENT STAGE
     const currentStage = {
-      current: currStageData
-        ? currStageData[queryParams.id]
-        : "",
+      current: currStageData ? currStageData[queryParams.id] : "",
     };
 
     // FINAL RESPONSE - SAME STRUCTURE AS OLD API
@@ -310,15 +302,7 @@ const details = async (req, res) => {
     result[0]["isDO"] = isDO(result[0], tokenData.vendor_code);
     result[0]["doInfo"] = DO?.length > 0 ? DO[0] : null;
 
-    return resSend(
-      res,
-      true,
-      200,
-      "data fetch scussfully.",
-      result,
-      null
-    );
-
+    return resSend(res, true, 200, "data fetch scussfully.", result, null);
   } catch (error) {
     console.error("[ERROR] PO details", error);
 
