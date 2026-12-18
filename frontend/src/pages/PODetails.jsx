@@ -159,7 +159,7 @@ const PODetails = () => {
     try {
       const response = await apiCallBack("GET", `po/download/latestDocFile?poNo=${id}`, null, token);
       if (response?.status) {
-        const url = `${process.env.REACT_APP_ROOT_URL}sapuploads/po/${response?.data[0].file_name}`;
+        const url = `${process.env.REACT_APP_ROOT_URL}uploads/po/${response?.data[0].file_name}`;
         window.open(url, "_blank");
       }
     } catch (error) {
