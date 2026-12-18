@@ -933,17 +933,11 @@ const login = async (req, res) => {
 
     console.log(`OTP:${otp}`);
     // 3. Response
-    resSend(
-      res,
-      true,
-      200,
-      `OTP Sent successfully : Email ID ${email}, OTP: ${otp}`,
-      {
-        vendor_code,
-        user_type: user.user_type,
-        next_step: "otp_verification",
-      },
-    );
+    resSend(res, true, 200, `OTP Sent successfully : Email ID ${email}`, {
+      vendor_code,
+      user_type: user.user_type,
+      next_step: "otp_verification",
+    });
   } catch (err) {
     console.error("Login error:", err);
     resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null);
