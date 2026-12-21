@@ -965,66 +965,207 @@ exports.list = async (req, res) => {
   try {
     client = await poolClient();
     await client.query("BEGIN");
-    if (!req.query.poNo) {
-      return resSend(res, false, 200, "poNo is requred.", [], null);
-    }
-    const purchasingDocNo = req.query.poNo;
-    const query = `
-            SELECT w.*, 
-                   json_agg(
-                       json_build_object(
-                           'lineitem', wl.lineitem, 
-                           'sublineitem', wl.sublineitem, 
-                           'claim_qty', wl.claim_qty, 
-                           'contractual_start', wl.contractual_start, 
-                           'contractual_completion', wl.contractual_completion, 
-                           'actual_start', wl.actual_start, 
-                           'actual_completion', wl.actual_completion, 
-                           'hinderance', wl.hinderance, 
-                           'claim_amount', wl.claim_amount,
-                           'description', wl.description,
-                           'open_qty', wl.open_qty, 
-                           'unit', wl.unit
 
-                       )
-                   ) AS item
-            FROM public.wdc w
-            LEFT JOIN public.wdc_line wl ON w.id = wl.wdc_id
-            WHERE w.purchasing_doc_no = $1
-            GROUP BY w.id, w.reference_no ORDER BY w.created_at DESC
-        `;
-    const data = await poolQuery({
+    const purchasingDocNo = req.query.poNo;
+    const { wccid , itemId} = req.query;
+
+    if (!purchasingDocNo) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, "PO number is required.", [], null);
+    }
+
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.max(parseInt(req.query.limit, 10) || 50, 1);
+    const offset = (page - 1) * limit;
+
+    const conditions = ["w.eblen = $1"];
+    const values = [purchasingDocNo];
+
+     const addFilter = (column, value) => {
+      if (value?.trim()) {
+        values.push(value.trim());
+        conditions.push(`${column} = $${values.length}`);
+      }
+    };
+
+    addFilter("w.wccid", wccid);
+    addFilter("w.itemid", itemId);
+
+    const whereClause = `WHERE ${conditions.join(" AND ")}`;
+
+    let getWccQuery = `
+      SELECT
+        w.wccid AS "WCC ID",
+        w.eblen AS "PO Number",
+        w.itemid AS "Item ID",
+        w."extension" AS "Extension",
+        w.ext_date AS "Extension Date",
+        w.delay_reason AS "Delay Reason",
+        w.annexure1 AS "Annexure 1",
+        w.annexure2 AS "Annexure 2",
+        w.ld AS "LD",
+        w.ld_reason AS "LD Reason",
+        w.add_del_sow AS "Additional/Deletion of SOW",
+        w.sow_reason AS "SOW Reason",
+        w.growth_work AS "Growth Work",
+        w.growth_reason AS "Growth Work Reason",
+        w.service AS "Service",
+        w.service_details AS "Service Details",
+        w.fine AS "Fine",
+        w.fine_remarks AS "Fine Remarks",
+        w.pbg_amount AS "PBG Amount",
+        w.gurantee_date AS "Guarantee Date",
+        w.header_remarks AS "Header Remarks",
+        w.activity_code AS "Activity Code",
+        w."text" AS "Text",
+        w.uom AS "UOM",
+        w.actual_quantity AS "Actual Quantity",
+        w.allocated_quantity AS "Allocated Quantity",
+        w.percent_comp AS "Percentage Completion",
+        w.schd_comp_date AS "Scheduled Completion Date",
+        w.act_start_date AS "Actual Start Date",
+        w.act_comp_date AS "Actual Completion Date",
+        w.item_remarks AS "Item Remarks",
+
+        w.approver1 AS "Approver 1",
+        w.name1 AS "Approver 1 Name",
+        w.approver2 AS "Approver 2",
+        w.name2 AS "Approver 2 Name",
+        w.approver3 AS "Approver 3",
+        w.name3 AS "Approver 3 Name",
+        w.approver4 AS "Approver 4",
+        w.name4 AS "Approver 4 Name",
+        w.approver5 AS "Approver 5",
+        w.name5 AS "Approver 5 Name",
+        w.approver6 AS "Approver 6",
+        w.name6 AS "Approver 6 Name",
+        w.approver7 AS "Approver 7",
+        w.name7 AS "Approver 7 Name",
+        w.approver8 AS "Approver 8",
+        w.name8 AS "Approver 8 Name",
+        w.approver9 AS "Approver 9",
+        w.name9 AS "Approver 9 Name",
+        w.approver10 AS "Approver 10",
+        w.name10 AS "Approver 10 Name",
+
+        w.created_at AS "Created At",
+        w.last_changed_at AS "Last Changed At",
+        w.created_by AS "Created By",
+        w.created_on AS "Created On"
+
+      FROM public.zmm_wcc w
+      ${whereClause}
+      ORDER BY w.created_at DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
+    `;
+
+
+    const countQuery = `
+      SELECT COUNT(*)::INTEGER AS total_count
+      FROM public.zmm_wcc w
+      ${whereClause}
+    `;
+
+
+    const dataResult = await poolQuery({
       client,
-      query,
-      values: [purchasingDocNo],
+      query: getWccQuery,
+      values: [...values, limit, offset],
     });
 
-    const result = await Promise.all(
-      data.map(async (item) => {
-        return {
-          ...item,
-          action_by_name: await getUserName(
-            client,
-            item.action_by || 0,
-            item.updated_by === "VENDOR" ? "VENDOR" : "HSL",
-          ),
-          action_on_name: await getUserName(
-            client,
-            item.action_on || 0,
-            item.updated_by === "VENDOR" ? "HSL" : "VENDOR",
-          ),
-        };
-      }),
-    );
-    resSend(res, true, 200, "data fetched.", result, null);
+
+    const countResult = await poolQuery({
+      client,
+        query: countQuery,
+        values,
+    });
+
+    const totalCount = parseInt(countResult[0].total_count);
+
+
+    await client.query("COMMIT");
+
+    resSend(res, true, 200, "Data fetched successfully.", dataResult, null,totalCount,page);
+
   } catch (error) {
     if (client) await client.query("ROLLBACK");
+
     console.error("[error]", error);
+
     resSend(res, false, 500, Message.SERVER_ERROR, null, null);
+
   } finally {
     if (client) client.release();
   }
 };
+
+
+// exports.list = async (req, res) => {
+//   let client;
+//   try {
+//     client = await poolClient();
+//     await client.query("BEGIN");
+//     if (!req.query.poNo) {
+//       return resSend(res, false, 200, "poNo is requred.", [], null);
+//     }
+//     const purchasingDocNo = req.query.poNo;
+//     const query = `
+//             SELECT w.*, 
+//                    json_agg(
+//                        json_build_object(
+//                            'lineitem', wl.lineitem, 
+//                            'sublineitem', wl.sublineitem, 
+//                            'claim_qty', wl.claim_qty, 
+//                            'contractual_start', wl.contractual_start, 
+//                            'contractual_completion', wl.contractual_completion, 
+//                            'actual_start', wl.actual_start, 
+//                            'actual_completion', wl.actual_completion, 
+//                            'hinderance', wl.hinderance, 
+//                            'claim_amount', wl.claim_amount,
+//                            'description', wl.description,
+//                            'open_qty', wl.open_qty, 
+//                            'unit', wl.unit
+
+//                        )
+//                    ) AS item
+//             FROM public.wdc w
+//             LEFT JOIN public.wdc_line wl ON w.id = wl.wdc_id
+//             WHERE w.purchasing_doc_no = $1
+//             GROUP BY w.id, w.reference_no ORDER BY w.created_at DESC
+//         `;
+//     const data = await poolQuery({
+//       client,
+//       query,
+//       values: [purchasingDocNo],
+//     });
+
+//     const result = await Promise.all(
+//       data.map(async (item) => {
+//         return {
+//           ...item,
+//           action_by_name: await getUserName(
+//             client,
+//             item.action_by || 0,
+//             item.updated_by === "VENDOR" ? "VENDOR" : "HSL",
+//           ),
+//           action_on_name: await getUserName(
+//             client,
+//             item.action_on || 0,
+//             item.updated_by === "VENDOR" ? "HSL" : "VENDOR",
+//           ),
+//         };
+//       }),
+//     );
+//     resSend(res, true, 200, "data fetched.", result, null);
+//   } catch (error) {
+//     if (client) await client.query("ROLLBACK");
+//     console.error("[error]", error);
+//     resSend(res, false, 500, Message.SERVER_ERROR, null, null);
+//   } finally {
+//     if (client) client.release();
+//   }
+// };
 
 const getUserName = async (client, userCode, userType) => {
   let tableName;
