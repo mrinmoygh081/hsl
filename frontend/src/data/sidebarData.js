@@ -52,8 +52,8 @@ export const sidebarData = [
     link: "/manage-vendor-activities",
   },
   {
-    title: "WDC - JCC",
-    link: "/wdc",
+    title: "WCC",
+    link: "/wcc",
   },
   {
     title: "Invoice And Payment Process",

@@ -246,7 +246,7 @@ function Layout() {
           </>
 
           <Route path="/claim-letter/:id" element={<ClaimLatterSub />} />
-          <Route path="/wdc/:id" element={<WDCSub />} />
+          <Route path="/wcc/:id" element={<WDCSub />} />
           <Route path="/BillSubAttach" element={<BillSubAttach />} />
           <Route path="/BillVendorAttach" element={<BillVendorAttach />} />
           <Route path="/WDCattach" element={<WDCattach />} />

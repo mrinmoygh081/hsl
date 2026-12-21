@@ -94,7 +94,7 @@ const WDCDashboard = () => {
 
   const handleRowClick = (poNumber, referenceNo) => {
     dispatch(poHandler({ poNumber }));
-    navigate(`/wdc/${poNumber}`, {
+    navigate(`/wcc/${poNumber}`, {
       state: { highlightWdcNum: referenceNo },
     });
   };

@@ -14,7 +14,7 @@ const TITLES = {
   "/gst-upload": "GST Upload",
   "/notifications": "Missed Milestone Notifications",
   "/missed-milestones": "Missed Milestone Notifications",
-  "/wdc": "Work Done Certificate",
+  "/wcc": "WCC",
   "/sdbg": "Security Deposits Status",
   "/drawing": "Drawing Submission",
   "/qap": "QAP Submission",
