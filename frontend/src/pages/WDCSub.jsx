@@ -48,25 +48,9 @@ const WCC_COLUMNS = [
   "Actual Completion Date",
   "Item Remarks",
   "Approver 1",
-  "Approver 1 Name",
   "Approver 2",
-  "Approver 2 Name",
   "Approver 3",
-  "Approver 3 Name",
   "Approver 4",
-  "Approver 4 Name",
-  "Approver 5",
-  "Approver 5 Name",
-  "Approver 6",
-  "Approver 6 Name",
-  "Approver 7",
-  "Approver 7 Name",
-  "Approver 8",
-  "Approver 8 Name",
-  "Approver 9",
-  "Approver 9 Name",
-  "Approver 10",
-  "Approver 10 Name",
   "Created By",
   "Created On",
   "Created At",
@@ -83,10 +67,22 @@ const DATE_COLUMNS = new Set([
   "Created On",
 ]);
 
-const formatCellValue = (column, rawValue) => {
+const formatCellValue = (column, rawValue, row) => {
+  const approverMatch = column.match(/^Approver (\d+)$/);
+  if (approverMatch && row) {
+    const idx = approverMatch[1];
+    const code = String(row[`Approver ${idx}`] ?? "").trim();
+    const name = String(row[`Approver ${idx} Name`] ?? "").trim();
+    if (name && code) return `${name}(${code})`;
+    return name || code || "-";
+  }
+
   if (rawValue === null || rawValue === undefined) return "-";
   const text = String(rawValue).trim();
   if (!text) return "-";
+
+  if (text.toUpperCase() === "Y") return "Yes";
+  if (text.toUpperCase() === "N") return "No";
 
   if (EPOCH_COLUMNS.has(column) && /^\d+$/.test(text)) {
     const num = Number(text);
@@ -311,7 +307,7 @@ const WDCSub = () => {
                                 <td className="text-center text-muted">{(page - 1) * limit + index + 1}</td>
                                 {WCC_COLUMNS.map((col) => (
                                   <td key={col} className="text-nowrap">
-                                    {formatCellValue(col, row[col])}
+                                    {formatCellValue(col, row[col], row)}
                                   </td>
                                 ))}
                               </tr>
