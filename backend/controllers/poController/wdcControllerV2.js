@@ -983,8 +983,8 @@ exports.list = async (req, res) => {
 
      const addFilter = (column, value) => {
       if (value?.trim()) {
-        values.push(value.trim());
-        conditions.push(`${column} = $${values.length}`);
+        values.push(`%${value.trim()}%`);
+        conditions.push(`${column} ILIKE $${values.length}`);
       }
     };
 
