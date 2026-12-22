@@ -91,6 +91,8 @@ function replaceUserValues(email_info, m_user) {
   for (const mInfo of email_info) {
     const curr_email = mInfo.u_email || "";
     const u_email = replaceStringVariableToValueByObject(curr_email, usersDetails);
+    // A recipient whose {{placeholder}} was not supplied (e.g. no separate confirming bank) gets no mail
+    if (/{{.*?}}/.test(u_email)) continue;
     result.push({ ...mInfo, u_email });
   }
   return result;

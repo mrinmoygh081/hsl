@@ -2,7 +2,7 @@ import React, { Fragment, useEffect, useState } from "react";
 import SideBar from "../components/SideBar";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { useDispatch, useSelector } from "react-redux";
 import { doHandler, poRemoveHandler } from "../redux/slices/poSlice";
@@ -11,18 +11,23 @@ import axios from "axios";
 import { clrLegend } from "../utils/clrLegend";
 import { logOutFun } from "../utils/logOutFun";
 import { logoutHandler } from "../redux/slices/loginSlice";
-import { Link } from "react-router-dom";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
-import { MdArchive, MdCloudDownload } from "react-icons/md";
+import { MdCloudDownload } from "react-icons/md";
 import { checkTypeArr } from "../utils/smallFun";
 import { formatDate } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
 
+// Every contractual milestone date SAP sends in zpo_milestone; flag links the ones OVMS tracks to their status
 const TIMELINE_MILESTONES = [
   { flag: "01", label: "SDBG", dateKey: "bg_date", ackLabel: "SDBG ACKNOWLEDGEMENT DATE" },
+  { label: "ADVANCE BG", dateKey: "abg_date" },
   { flag: "02", label: "DRAWING", dateKey: "draw_date", ackLabel: "DRAWING ACKNOWLEDGEMENT DATE" },
   { flag: "03", label: "QAP", dateKey: "qap_date", ackLabel: "QAP ACKNOWLEDGEMENT DATE" },
+  { label: "INSPECTION", dateKey: "ins_date" },
   { flag: "04", label: "ILMS", dateKey: "ilms_date", ackLabel: "ILMS ACKNOWLEDGEMENT DATE" },
+  { label: "SHIPPING", dateKey: "ship_date" },
+  { label: "DISPATCH", dateKey: "dispatch_date" },
+  { label: "JRI", dateKey: "jri_date" },
 ];
 
 const getStatusText = (currentStatus, flag) => {
@@ -37,11 +42,10 @@ const getStatusText = (currentStatus, flag) => {
 
 const PODetails = () => {
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const [poDetails, setPoDetails] = useState([]);
   const [file, setFile] = useState(null);
   const { id } = useParams();
-  const { token, user } = useSelector((state) => state.auth);
+  const { token } = useSelector((state) => state.auth);
   const [isPopup, setIsPopup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -168,21 +172,21 @@ const PODetails = () => {
     }
   };
 
-  const getData = async () => {
-    try {
-      const data = await apiCallBack("GET", `po/download/getPoFileList?poNo=${id}`, null, token);
-      console.log(data);
-      if (data?.status) {
-        if (data?.data && data?.data.length > 0) {
-          navigate(`/poarchive/${id}`);
-        } else {
-          toast.warn("PO AMMENDMENT NOT AVAILABLE.");
-        }
-      }
-    } catch (error) {
-      console.error("Error fetching drawing list:", error);
-    }
-  };
+  // const getData = async () => {
+  //   try {
+  //     const data = await apiCallBack("GET", `po/download/getPoFileList?poNo=${id}`, null, token);
+  //     console.log(data);
+  //     if (data?.status) {
+  //       if (data?.data && data?.data.length > 0) {
+  //         navigate(`/poarchive/${id}`);
+  //       } else {
+  //         toast.warn("PO AMMENDMENT NOT AVAILABLE.");
+  //       }
+  //     }
+  //   } catch (error) {
+  //     console.error("Error fetching drawing list:", error);
+  //   }
+  // };
 
   return (
     <>
@@ -301,7 +305,6 @@ const PODetails = () => {
                                           {po?.timeline &&
                                             checkTypeArr(po.timeline) &&
                                             po.timeline.map((item, i) => {
-                                              const primaryStatus = getStatusText(item?.current_status, item?.mo);
                                               const isStatusObj = item?.current_status && typeof item.current_status === "object";
                                               const actualList = checkTypeArr(item?.actualSubmissionData)
                                                 ? item.actualSubmissionData.filter((sub, idx, arr) => arr.findIndex((x) => x.milestoneid === sub.milestoneid) === idx)
@@ -309,19 +312,28 @@ const PODetails = () => {
 
                                               return (
                                                 <Fragment key={i}>
-                                                  {item?.mtext && item?.plan_date && (
-                                                    <div className="card_header_data">
-                                                      <span className="label">{item?.mtext} :</span>
-                                                      <span className="label_data">
-                                                        {item?.plan_date ? formatDate(item?.plan_date) : "Not Updated"}(
-                                                        <span className={`${clrLegend(primaryStatus)} bold`}>{primaryStatus || "Not Uploaded"}</span>)
-                                                      </span>
-                                                    </div>
-                                                  )}
+                                                  {/* Milestones SAP sends as MID / MTEXT / PLAN_DATE rows */}
+                                                  {checkTypeArr(item?.milestones) &&
+                                                    item.milestones.map((ms) => {
+                                                      const msStatus = getStatusText(item?.current_status, ms.mid);
+                                                      return (
+                                                        <div className="card_header_data" key={ms.mid || ms.mtext}>
+                                                          <span className="label">{ms.mtext || ms.mid} :</span>
+                                                          <span className="label_data">
+                                                            {ms.plan_date ? formatDate(ms.plan_date) : "Not Updated"}
+                                                            {msStatus && (
+                                                              <>
+                                                                (<span className={`${clrLegend(msStatus)} bold`}>{msStatus}</span>)
+                                                              </>
+                                                            )}
+                                                          </span>
+                                                        </div>
+                                                      );
+                                                    })}
 
                                                   {isStatusObj &&
                                                     TIMELINE_MILESTONES.map((m) => {
-                                                      const stageStatus = getStatusText(item.current_status, m.flag);
+                                                      const stageStatus = m.flag ? getStatusText(item.current_status, m.flag) : "";
                                                       const stagePlanDate = item?.[m.dateKey];
                                                       const ackDate = item?.acknowledgement_dates?.[m.flag];
                                                       if (!stageStatus && !stagePlanDate && !ackDate) return null;
@@ -331,8 +343,12 @@ const PODetails = () => {
                                                             <div className="card_header_data">
                                                               <span className="label">{m.label} :</span>
                                                               <span className="label_data">
-                                                                {stagePlanDate ? formatDate(stagePlanDate) : "Not Updated"}(
-                                                                <span className={`${clrLegend(stageStatus)} bold`}>{stageStatus || "Not Uploaded"}</span>)
+                                                                {stagePlanDate ? formatDate(stagePlanDate) : "Not Updated"}
+                                                                {m.flag && (
+                                                                  <>
+                                                                    (<span className={`${clrLegend(stageStatus)} bold`}>{stageStatus || "Not Uploaded"}</span>)
+                                                                  </>
+                                                                )}
                                                               </span>
                                                             </div>
                                                           )}

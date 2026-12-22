@@ -5,6 +5,8 @@ export const bgInputs = {
   purchasing_doc_no: "",
   bank_name: "",
   bank_email: "",
+  confirm_bank_email: "",
+  claim_bank_email: "",
   branch_name: "",
   bank_addr1: "",
   bank_addr2: "",
@@ -31,6 +33,46 @@ export const bgInputs = {
   depertment: "",
   isConfirmedBG: false,
   extension: false,
+};
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Start of today, epoch seconds */
+export const todayEpochSec = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return Math.floor(d.getTime() / 1000);
+};
+
+/** Validity / claim dates (epoch seconds): no past dates, claim date not before the validity date */
+export const bgDatesError = (validity, claim) => {
+  const today = todayEpochSec();
+  if (!(Number(validity) >= today)) return "BG Validity Date cannot be a past date.";
+  if (!(Number(claim) >= today)) return "Claim Date cannot be a past date.";
+  if (Number(claim) < Number(validity)) return "Claim Date cannot be earlier than the BG Validity Date.";
+  return "";
+};
+
+export const BANK_ADDRESS_FIELDS = [
+  { name: "bank_addr1", label: "BG Issuing Bank Address" },
+  { name: "bank_addr2", label: "Confirming Branch Address" },
+  { name: "bank_addr3", label: "Invocation / Claim Branch Address" },
+];
+export const BANK_EMAIL_FIELDS = [
+  { name: "bank_email", label: "BG Issuing Bank Email Id" },
+  { name: "confirm_bank_email", label: "BG Confirming Bank Email Id" },
+  { name: "claim_bank_email", label: "Invocation / Claim Email Id" },
+];
+
+/** The three bank addresses, the three bank emails and the dates; "" when valid */
+export const bgEntryError = (bg) => {
+  for (const f of BANK_ADDRESS_FIELDS) {
+    if (!String(bg?.[f.name] || "").trim()) return `${f.label} is required.`;
+  }
+  for (const f of BANK_EMAIL_FIELDS) {
+    if (!EMAIL_REGEX.test(String(bg?.[f.name] || "").trim())) return `Please provide a valid ${f.label}.`;
+  }
+  return bgDatesError(bg?.validity_date, bg?.claim_priod);
 };
 
 export const bgFi = {
@@ -87,6 +129,10 @@ export const BGEntry = async (formDatainput, token, flag) => {
     toast.warn("Please enter a valid BG Amount!");
     return false;
   }
+  if (bgEntryError(formDatainput)) {
+    toast.warn(bgEntryError(formDatainput));
+    return false;
+  }
   let form = {
     ...formDatainput,
     bg_type: formDatainput?.bg_type || formDatainput?.action_type || "NA",
@@ -122,6 +168,8 @@ export const BGEntrySave = async (formDatainput, token) => {
     reference_no,
     bank_name,
     bank_email,
+    confirm_bank_email,
+    claim_bank_email,
     branch_name,
     bank_addr1,
     bank_addr2,
@@ -148,6 +196,8 @@ export const BGEntrySave = async (formDatainput, token) => {
     reference_no,
     bank_name,
     bank_email,
+    confirm_bank_email,
+    claim_bank_email,
     branch_name,
     bank_addr1,
     bank_addr2,

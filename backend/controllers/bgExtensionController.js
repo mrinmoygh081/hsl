@@ -9,6 +9,7 @@ const { getUserDetailsQuery } = require("../utils/mailFunc");
 const { getQuery } = require("../config/pgDbConfig");
 const { BG_EXTENSION_RELEASE, BG_EXTENSION_RELEASE_BANK, BG_EXTENSION_SUBMITTED } = require("../lib/event");
 const { APPROVED, REJECTED } = require("../lib/status");
+const { bankMailUsers } = require("../services/sdbg.services");
 
 async function getBgExtensionList(req, res) {
   let client;
@@ -71,12 +72,16 @@ async function submitBgExtensionByDo(req, res) {
     client = await poolClient();
     const tokenData = req.tokenData;
 
-    const isDO = await checkIsDealingOfficer(req.body.purchasing_doc_no, tokenData.vendor_code);
-    if (!isDO) {
+    const ext = await bgExtensionServices.getBgExtension(client, req.body.reference_no);
+    if (!ext) {
+      return resSend(res, false, 200, "Extension/Release request not found.", null, null);
+    }
+    const isDO = await checkIsDealingOfficer(ext.purchasing_doc_no, tokenData.vendor_code);
+    if (!Number(isDO)) {
       return resSend(res, false, 200, "Please Login as dealing officer.", null, null);
     }
 
-    const resp = await bgExtensionServices.updateBgExtensionByDo(client, tokenData, req.body);
+    const resp = await bgExtensionServices.updateBgExtensionByDo(client, tokenData, req.body, ext);
     if (!resp.success) {
       return resSend(res, false, resp.statusCode, resp.message, resp.error);
     }
@@ -134,7 +139,7 @@ async function notifyVendorOfOutcome(reference_no, status, ext, fiOfficer) {
       if (status === APPROVED) {
         const original = await bgExtensionServices.getOriginalSdbgEntry(client, extRow.sdbg_reference_no);
         if (original?.bank_email) {
-          // Bank confirmation, copying Vendor, Dealing Officer and the Finance Officer who approved
+          // Issuing and confirming bank confirmation, copying Vendor, Dealing Officer and the Finance Officer who approved
           const doDetails = await getQuery({ query: getUserDetailsQuery("do", "$1"), values: [extRow.purchasing_doc_no] });
           const fiDetails = await getQuery({ query: getUserDetailsQuery("bg_assignee", "$1"), values: [fiOfficer] });
           await sendMail(
@@ -142,7 +147,7 @@ async function notifyVendorOfOutcome(reference_no, status, ext, fiOfficer) {
             { ...extRow, status },
             {
               users: [
-                { u_id: original.bg_no, u_name: original.bank_name, u_email: original.bank_email, u_type: "bank" },
+                ...bankMailUsers(original),
                 ...vendorDetails,
                 ...doDetails,
                 ...fiDetails.map((u) => ({ ...u, u_type: "finance_officer" })),

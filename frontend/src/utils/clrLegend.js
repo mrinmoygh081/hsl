@@ -11,7 +11,7 @@ export const clrLegend = (flag) => {
     flag === "JRI COMPLETED"
   ) {
     clr = "green";
-  } else if (flag === "SUBMITTED" || flag === "VENDOR DOCUMENTS") {
+  } else if (flag === "SUBMITTED" || flag === "RE_SUBMITTED" || flag === "VENDOR DOCUMENTS") {
     clr = "orange";
   } else if (flag === "ASSIGNED" || flag === "JRI SCHEDULED" || flag === "DOCUMENT REQUEST") {
     clr = "blue";

@@ -200,6 +200,8 @@ const insertSdbgEntrySave = async (tableName, obj, tokenData) => {
         bank_city: obj.bank_city ? obj.bank_city : null,
         bank_pin_code: obj.bank_pin_code ? obj.bank_pin_code : null,
         bank_email: obj.bank_email ? obj.bank_email : null,
+        confirm_bank_email: obj.confirm_bank_email || null,
+        claim_bank_email: obj.claim_bank_email || null,
 
         bg_no: obj.bg_no ? obj.bg_no : null,
         bg_date: obj.bg_date ? obj.bg_date : null,

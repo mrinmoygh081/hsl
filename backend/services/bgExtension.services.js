@@ -2,7 +2,7 @@
 const { poolQuery } = require("../config/pgDbConfig");
 const { INSERT, UPDATE, USER_TYPE_VENDOR, ASSIGNER } = require("../lib/constant");
 const { successAndErrorObjectBulider } = require("../lib/resSend");
-const { SDBG_EXTENSION, SDBG_ENTRY, SDBG } = require("../lib/tableName");
+const { SDBG_EXTENSION, SDBG_ENTRY, SDBG, EKKO } = require("../lib/tableName");
 const { getPoBgTerms } = require("./poBgTerms.services");
 const { generateQuery, getEpochTime } = require("../lib/utils");
 const { SUBMITTED, FORWARD_TO_FINANCE, REJECTED, APPROVED } = require("../lib/status");
@@ -10,6 +10,7 @@ const { FINANCE } = require("../lib/depertmentMaster");
 const Message = require("../utils/messages");
 const QueryBuilder = require("../utils/QueryBuilder");
 const { validatePayload } = require("../utils/validationCheck");
+const { bgDatesError, dateToEpochSec } = require("./sdbg.services");
 
 const ACTION_TYPE_EXTENSION = "EXTENSION";
 const ACTION_TYPE_RELEASE = "RELEASE";
@@ -17,38 +18,54 @@ const ACTION_TYPE_RELEASE = "RELEASE";
 async function getBgExtensionList(client, params, tokenData) {
   const pageNo = 1;
   const pageSize = 100;
-  let qb = new QueryBuilder(SDBG_EXTENSION);
-  qb.select(["*"]);
+  let qb = new QueryBuilder(`${SDBG_EXTENSION} AS e`);
+  qb.select(["e.*", "s.bg_no AS original_bg_no", "s.bg_file_no AS original_bg_file_no"]);
+  qb.joinTable("LEFT", `${SDBG_ENTRY} AS s`, "s.reference_no = e.sdbg_reference_no");
 
-  if (tokenData.user_type === USER_TYPE_VENDOR) {
-    qb.where("created_by", "=", tokenData.vendor_code);
+  if (params.action_type) {
+    qb.where("e.action_type", "=", params.action_type);
+  }
+
+  if (params.purchasing_doc_no) {
+    // A PO's BG page: every request of the PO, whatever its status (vendor: only their own)
+    qb.where("e.purchasing_doc_no", "=", params.purchasing_doc_no);
+    if (tokenData.user_type === USER_TYPE_VENDOR) {
+      qb.where("e.created_by", "=", tokenData.vendor_code);
+    }
+  } else if (tokenData.user_type === USER_TYPE_VENDOR) {
+    qb.where("e.created_by", "=", tokenData.vendor_code);
   } else if (tokenData.department_id === FINANCE) {
     // Requests go to the Finance Officer who originally accepted the BG; the nodal point sees all
-    qb.where("status", "=", FORWARD_TO_FINANCE);
+    qb.where("e.status", "=", FORWARD_TO_FINANCE);
     if (tokenData.internal_role_id != ASSIGNER) {
       const myBgs = await poolQuery({
         client,
         query: `SELECT DISTINCT reference_no FROM ${SDBG} WHERE status = $1 AND created_by_id = $2`,
         values: [APPROVED, tokenData.vendor_code],
       });
-      qb.whereIn("sdbg_reference_no", myBgs.length ? myBgs.map((r) => r.reference_no) : [""]);
+      qb.whereIn("e.sdbg_reference_no", myBgs.length ? myBgs.map((r) => r.reference_no) : [""]);
     }
   } else {
-    qb.where("status", "=", SUBMITTED);
-  }
-
-  if (params.purchasing_doc_no) {
-    qb.where("purchasing_doc_no", "=", params.purchasing_doc_no);
+    // Dealing Officer: requests pending on the officer's own POs
+    qb.joinTable("INNER", `${EKKO} AS k`, "k.ebeln = e.purchasing_doc_no");
+    qb.where("e.status", "=", SUBMITTED);
+    qb.where("k.ernam", "=", tokenData.vendor_code);
   }
 
   qb.paginate(pageNo, pageSize);
-  qb.orderBy("created_at", "DESC");
+  qb.orderBy("e.created_at", "DESC");
   const buildedQuery = qb.countAllWithPagination();
 
   const result = await poolQuery({ client, query: buildedQuery.dataQuery.sql, values: buildedQuery.dataQuery.params });
   const count = await poolQuery({ client, query: buildedQuery.countQuery.sql, values: buildedQuery.countQuery.params });
 
   return { result, count };
+}
+
+/** One extension/release request */
+async function getBgExtension(client, reference_no) {
+  const result = await poolQuery({ client, query: `SELECT * FROM ${SDBG_EXTENSION} WHERE reference_no = $1`, values: [reference_no] });
+  return result[0];
 }
 
 async function getBgExtensionDetails(client, reference_no) {
@@ -90,9 +107,39 @@ async function saveBgExtension(client, tokenData, bgExtPayload) {
     return successAndErrorObjectBulider(false, 200, Message.INVALID_PAYLOAD, {}, sanityPayload.errors);
   }
 
-  const original = await getOriginalSdbgEntry(client, sanityPayload.data.sdbg_reference_no);
-  if (!original || original.status !== APPROVED) {
+  if (tokenData.user_type !== USER_TYPE_VENDOR) {
+    return successAndErrorObjectBulider(false, 200, "Only the vendor can submit an extended BG or request a BG release.", {}, []);
+  }
+
+  const data = sanityPayload.data;
+  const original = await getOriginalSdbgEntry(client, data.sdbg_reference_no);
+  if (!original || original.status !== APPROVED || original.purchasing_doc_no !== data.purchasing_doc_no) {
     return successAndErrorObjectBulider(false, 200, "No accepted BG found for this reference. Extension/Release can only be requested against an accepted BG.", {}, []);
+  }
+  const owner = await poolQuery({ client, query: `SELECT vendor_code FROM ${SDBG} WHERE reference_no = $1 LIMIT 1`, values: [data.sdbg_reference_no] });
+  if (owner[0]?.vendor_code !== tokenData.vendor_code) {
+    return successAndErrorObjectBulider(false, 200, "This BG does not belong to you.", {}, []);
+  }
+  if (Number(original.release_date) > 0) {
+    return successAndErrorObjectBulider(false, 200, "This BG is already released.", {}, []);
+  }
+  const pending = await poolQuery({
+    client,
+    query: `SELECT reference_no FROM ${SDBG_EXTENSION} WHERE sdbg_reference_no = $1 AND status IN ($2, $3) LIMIT 1`,
+    values: [data.sdbg_reference_no, SUBMITTED, FORWARD_TO_FINANCE],
+  });
+  if (pending.length) {
+    return successAndErrorObjectBulider(false, 200, `Request ${pending[0].reference_no} is already pending against this BG.`, {}, []);
+  }
+
+  if (data.action_type === ACTION_TYPE_EXTENSION) {
+    const validity = dateToEpochSec(data.validity_date);
+    const dateError =
+      bgDatesError(validity, dateToEpochSec(data.claim_date)) ||
+      (validity <= Number(original.validity_date) ? "The new BG Validity Date must be later than the current validity date." : "");
+    if (dateError) {
+      return successAndErrorObjectBulider(false, 200, dateError, {}, []);
+    }
   }
 
   const { q, val } = generateQuery(INSERT, SDBG_EXTENSION, sanityPayload.data);
@@ -101,11 +148,21 @@ async function saveBgExtension(client, tokenData, bgExtPayload) {
   return successAndErrorObjectBulider(true, 200, Message.DATA_SEND_SUCCESSFULL, response, response);
 }
 
-async function updateBgExtensionByDo(client, tokenData, bgExtPayload) {
+/**
+ * Dealing Officer on a request still with the DO: an extended BG is forwarded to Finance;
+ * a release request is forwarded to Finance or rejected with a reason.
+ */
+async function updateBgExtensionByDo(client, tokenData, bgExtPayload, ext) {
   const sanityPayload = bgExtSubmitDoPaylad(bgExtPayload, tokenData);
 
   if (!sanityPayload.success) {
     return successAndErrorObjectBulider(false, 200, Message.INVALID_PAYLOAD, {}, sanityPayload.errors);
+  }
+  if (ext.status !== SUBMITTED) {
+    return successAndErrorObjectBulider(false, 200, `This request is ${ext.status}. No action is pending with the Dealing Officer.`, {}, []);
+  }
+  if (ext.action_type === ACTION_TYPE_EXTENSION && sanityPayload.data.status === REJECTED) {
+    return successAndErrorObjectBulider(false, 200, "An extended BG is forwarded to Finance; it can't be rejected by the Dealing Officer.", {}, []);
   }
   const { reference_no, ...other } = sanityPayload.data;
   const { q, val } = generateQuery(UPDATE, SDBG_EXTENSION, other, { reference_no });
@@ -160,18 +217,23 @@ async function applyExtensionToOriginalBg(client, ext) {
   const original = await getOriginalSdbgEntry(client, ext.sdbg_reference_no);
   if (!original) return;
 
-  const slots = ["extension_date1", "extension_date2", "extension_date3", "extension_date4", "extension_date5", "extension_date6"];
-  const nextEmptySlot = slots.find((slot) => !original[slot]);
+  // Next free extension slot (1..6); unused slots hold 0
+  const slot = [1, 2, 3, 4, 5, 6].find((n) => !Number(original[`extension_date${n}`]));
 
   // sdbg_extension stores dates as native DATE columns; sdbg_entry stores BG dates as epoch seconds.
-  const newValidityEpoch = Math.floor(new Date(ext.validity_date).getTime() / 1000);
+  const newValidityEpoch = dateToEpochSec(ext.validity_date);
 
   const updatePayload = {
     validity_date: newValidityEpoch,
   };
-  if (ext.bg_date) updatePayload.bg_date = Math.floor(new Date(ext.bg_date).getTime() / 1000);
+  if (ext.claim_date) updatePayload.claim_priod = dateToEpochSec(ext.claim_date);
+  if (ext.bg_date) updatePayload.bg_date = dateToEpochSec(ext.bg_date);
   if (ext.bank_gu_no) updatePayload.bg_no = ext.bank_gu_no;
-  if (nextEmptySlot) updatePayload[nextEmptySlot] = newValidityEpoch;
+  if (Number(ext.bg_amount) > 0) updatePayload.bg_ammount = Number(ext.bg_amount);
+  if (slot) {
+    updatePayload[`extension_date${slot}`] = newValidityEpoch;
+    updatePayload[`extension${slot}_reference_no`] = ext.reference_no;
+  }
 
   const { q, val } = generateQuery(UPDATE, SDBG_ENTRY, updatePayload, { reference_no: ext.sdbg_reference_no });
   await poolQuery({ client, query: q, values: val });
@@ -194,6 +256,7 @@ function bgExtSubmitPaylad(payload, tokenData) {
     action_type: { required: true, type: "string" },
     reason: { required: true, type: "string" },
     validity_date: { required: isExtension, type: "date" },
+    claim_date: { required: isExtension, type: "date" },
     bg_date: { required: false, type: "date" },
     bg_amount: { required: false, type: "string" },
     bank_gu_no: { required: false, type: "string" },
@@ -221,6 +284,7 @@ function bgExtSubmitPaylad(payload, tokenData) {
     purchasing_doc_no: payload.purchasing_doc_no,
     action_type: payload.action_type,
     validity_date: payload.validity_date || null,
+    claim_date: isExtension ? payload.claim_date : null,
     bg_date: payload.bg_date || null,
     bg_amount: payload.bg_amount || null,
     reason: payload.reason,
@@ -295,6 +359,7 @@ function bgExtSubmitFiPaylad(payload, tokenData) {
 
 module.exports = {
   getBgExtensionList,
+  getBgExtension,
   getBgExtensionDetails,
   getOriginalSdbgEntry,
   saveBgExtension,

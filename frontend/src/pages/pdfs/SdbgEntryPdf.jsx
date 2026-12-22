@@ -34,9 +34,9 @@ function SdbgEntry() {
                 <th>PO No.</th>
                 <th>Bankers Name</th>
                 <th>Bankers Branch</th>
-                <th>Bankers Address1</th>
-                <th>Bankers Address2</th>
-                <th>Bankers Address3</th>
+                <th>BG Issuing Bank Address</th>
+                <th>Confirming Branch Address</th>
+                <th>Invocation / Claim Branch Address</th>
                 <th>Bankers City</th>
                 <th>Bank Pincode</th>
                 <th>Bank Guarantee No</th>
@@ -44,7 +44,7 @@ function SdbgEntry() {
                 <th>BG Amount</th>
                 <th>Yard No</th>
                 <th>Validity Date</th>
-                <th>Claim Period</th>
+                <th>Claim Date</th>
                 <th>BG Type</th>
               </tr>
             </thead>

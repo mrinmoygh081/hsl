@@ -68,13 +68,12 @@ const details = async (req, res) => {
       return resSend(res, false, 404, "No PO number found !!", [], null);
     }
 
-    // ONE MILESTONE RECORD PER PO
+    // EVERY MILESTONE ROW SAP SENT FOR THE PO (latest first)
     const timeLineQuery = `
       SELECT *
       FROM zpo_milestone
       WHERE ebeln = $1
-      ORDER BY created_at DESC NULLS LAST
-      LIMIT 1
+      ORDER BY created_at DESC NULLS LAST, mid ASC
     `;
 
     // ACTUAL SUBMISSION DATE
@@ -217,6 +216,24 @@ const details = async (req, res) => {
 
     if (timeline?.length) {
       const milestone = { ...timeline[0] };
+      // Per-milestone rows (MID / MTEXT / PLAN_DATE), one per milestone id
+      const seenMid = new Set();
+      milestone.milestones = timeline
+        .filter((row) => row.mtext || row.plan_date)
+        .filter((row) => {
+          const key = row.mid || row.mtext;
+          if (seenMid.has(key)) return false;
+          seenMid.add(key);
+          return true;
+        })
+        .map((row) => ({ mid: row.mid, mtext: row.mtext, plan_date: row.plan_date, mo: row.mo }))
+        .sort((a, b) => String(a.mid).localeCompare(String(b.mid)));
+      // Header date columns: the latest non-empty value across the rows
+      for (const row of timeline) {
+        for (const [key, value] of Object.entries(row)) {
+          if (key.endsWith("_date") && !milestone[key] && value) milestone[key] = value;
+        }
+      }
       const statusMap = {};
       curret_data.forEach((item) => {
         statusMap[item.flag] = item.current_status;

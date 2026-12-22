@@ -10,9 +10,23 @@ import DatePicker from "react-datepicker";
 import { reConfirm } from "../utils/reConfirm";
 import { inputOnWheelPrevent } from "../utils/inputOnWheelPrevent";
 import { clrLegend } from "../utils/clrLegend";
-import { BGEntry, BGEntrySave, bgFi, bgInputs } from "../Helpers/BG";
+import { BGEntry, BGEntrySave, bgEntryError, bgFi, bgInputs } from "../Helpers/BG";
+import { BGBankDetailsFields, BGValidityClaimFields } from "../components/BGEntryFields";
 import { IoClose } from "react-icons/io5";
-import { ACTION_ABG, ACTION_DD, ACTION_IB, ACTION_O, ACTION_PBG, ACTION_SDBG, ACTION_RM, ACTION_MBG, BG_TYPES, BG_MODES, BG_CURRENCIES } from "../constants/BGconstants";
+import {
+  APPROVED,
+  BG_MODES,
+  BG_CURRENCIES,
+  BG_ACTION_TYPES,
+  BG_EXTENSION,
+  BG_RELEASE,
+  DO_ACTIONABLE,
+  FINANCE_ACTIONABLE,
+  FORWARD_TO_FINANCE,
+  HOLD,
+  REJECTED,
+} from "../constants/BGconstants";
+
 import { logOutFun } from "../utils/logOutFun";
 import { logoutHandler } from "../redux/slices/loginSlice";
 import { doHandler, poRemoveHandler } from "../redux/slices/poSlice";
@@ -27,6 +41,13 @@ import { FaDownload } from "react-icons/fa";
 import "react-datepicker/dist/react-datepicker.css";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
+import BGRequests from "../components/BGRequests";
+
+const BG_TABS = [
+  { key: "BG", label: "BG Submission" },
+  { key: BG_EXTENSION, label: "Submission of Extended BG" },
+  { key: BG_RELEASE, label: "Request for Release of BG" },
+];
 
 const SDBGSub = () => {
   const dispatch = useDispatch();
@@ -56,19 +77,11 @@ const SDBGSub = () => {
   });
 
   const [entryState, setEntryState] = useState({});
-  const [isExtPopup, setIsExtPopup] = useState(false);
-  const [extTarget, setExtTarget] = useState(null);
-  const [extForm, setExtForm] = useState({
-    action_type: "",
-    validity_date: "",
-    bg_date: "",
-    bg_amount: "",
-    bank_gu_no: "",
-    reason: "",
-    bg_filename: "",
-    bg_file_path: "",
-  });
-  const [isExtUploading, setIsExtUploading] = useState(false);
+  // Reference no of a rejected BG being re-submitted (same reference no)
+  const [resubmitRef, setResubmitRef] = useState("");
+  // Latest status / assigned Finance Officer of the BG open in the Check BG Entry popup
+  const [checkTarget, setCheckTarget] = useState({ latest: "", officer: null });
+  const [activeTab, setActiveTab] = useState("BG");
   const HSL_LOGO_BASE64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA...";
 
   let bg = { ...bgInputs, purchasing_doc_no: id };
@@ -133,6 +146,9 @@ const SDBGSub = () => {
       poBgTerms?.bg_percentage ? `, ${poBgTerms.bg_percentage}% of PO value` : ""
     }).`;
   };
+
+  // Latest status of a BG reference (rows of one reference no)
+  const latestStatus = (rows) => [...(rows || [])].sort((a, b) => Number(b.created_at) - Number(a.created_at))[0]?.status || "";
 
   // Latest Finance Officer the nodal point assigned to a BG reference
   const assignedOfficer = (rows) => {
@@ -229,9 +245,7 @@ const SDBGSub = () => {
       !formDatainput?.bg_no ||
       remarks.trim() === "" ||
       !formDatainput?.bank_name ||
-      !formDatainput?.bank_email ||
       !formDatainput?.branch_name ||
-      !formDatainput?.bank_addr1 ||
       !formDatainput?.bank_city ||
       !formDatainput?.bank_pin_code ||
       !formDatainput?.bg_date ||
@@ -244,8 +258,9 @@ const SDBGSub = () => {
     ) {
       return toast.warn("Please provide all required fields");
     }
-    if (bgNumberError(formDatainput)) {
-      return toast.warn(bgNumberError(formDatainput));
+    const entryError = bgNumberError(formDatainput) || bgEntryError(formDatainput);
+    if (entryError) {
+      return toast.warn(entryError);
     }
     if (!formDatainput?.isConfirmedBG) {
       return toast.warn("Please confirm that the BG is in the prescribed format.");
@@ -264,22 +279,25 @@ const SDBGSub = () => {
         // BG entry fields
         bank_name: formDatainput.bank_name,
         bank_email: formDatainput.bank_email,
+        confirm_bank_email: formDatainput.confirm_bank_email,
+        claim_bank_email: formDatainput.claim_bank_email,
         branch_name: formDatainput.branch_name,
         bank_addr1: formDatainput.bank_addr1,
-        bank_addr2: formDatainput.bank_addr2 || "",
-        bank_addr3: formDatainput.bank_addr3 || "",
+        bank_addr2: formDatainput.bank_addr2,
+        bank_addr3: formDatainput.bank_addr3,
         bank_city: formDatainput.bank_city,
         bank_pin_code: formDatainput.bank_pin_code,
-        bg_date: formDatainput.bg_date,
-        bg_recived_date: formDatainput.bg_recived_date,
+        bg_date: Number(formDatainput.bg_date),
+        bg_recived_date: Number(formDatainput.bg_recived_date),
         bg_ammount: formDatainput.bg_ammount,
         yard_no: formDatainput.yard_no || "",
-        validity_date: formDatainput.validity_date,
-        claim_priod: formDatainput.claim_priod,
+        validity_date: Number(formDatainput.validity_date),
+        claim_priod: Number(formDatainput.claim_priod),
         bg_type: formDatainput?.bg_type || "",
         bg_mode: formDatainput.bg_mode,
         currency: formDatainput.currency,
         isConfirmedBG: formDatainput.isConfirmedBG ? "true" : "false",
+        reference_no: resubmitRef || undefined,
       };
 
       const response = await apiCallBack("POST", `po/sdbg/submitSDBG`, payload, token);
@@ -303,6 +321,7 @@ const SDBGSub = () => {
           inputFileRef.current.value = null;
         }
         setSelectedActionType("");
+        setResubmitRef("");
         setUploadResponse(null);
         getSDBG();
       } else {
@@ -330,62 +349,18 @@ const SDBGSub = () => {
     }
   };
 
-  const handleExtFileUpload = async (file) => {
-    if (!file) return;
-    setIsExtUploading(true);
-    const uploadFormData = new FormData();
-    uploadFormData.append("type", "BGX");
-    uploadFormData.append("ref", user?.vendor_code || "vendor");
-    uploadFormData.append("file", file);
-
-    try {
-      const response = await apiCallBack("POST", "upload/fileStream", uploadFormData, token);
-      if (response?.data?.filePath) {
-        setExtForm((prev) => ({ ...prev, bg_filename: response.data.fileName, bg_file_path: response.data.filePath }));
-        toast.success("File uploaded successfully!");
-      } else {
-        toast.warning("Failed to upload file. Please try again.");
-      }
-    } catch (error) {
-      console.error("File upload failed:", error);
-      toast.warning("Failed to upload file. Please try again.");
+  // Vendor (or the DO on behalf) re-submits a rejected BG with the same reference no
+  const openResubmit = async (referenceNo, actionType) => {
+    const res = await apiCallBack("POST", "po/sdbg/getspecificbg", { reference_no: referenceNo, purchasing_doc_no: id }, token);
+    const entry = res?.data?.[res.data.length - 1];
+    if (!entry) {
+      return toast.warn("Could not load BG details for this request.");
     }
-    setIsExtUploading(false);
-  };
-
-  const submitExtensionOrRelease = async () => {
-    if (!extForm.action_type) {
-      return toast.warn("Please select Extension or Release.");
-    }
-    if (!extForm.reason) {
-      return toast.warn("Please provide a reason.");
-    }
-    if (extForm.action_type === "EXTENSION" && (!extForm.validity_date || !extForm.bg_filename)) {
-      return toast.warn("Please provide the new validity date and upload the revised BG document issued by the bank.");
-    }
-
-    const payload = {
-      sdbg_reference_no: extTarget?.reference_no,
-      file_no: extTarget?.bg_file_no,
-      purchasing_doc_no: id,
-      action_type: extForm.action_type,
-      validity_date: extForm.validity_date || undefined,
-      bg_date: extForm.bg_date || undefined,
-      bg_amount: extForm.bg_amount || undefined,
-      bank_gu_no: extForm.bank_gu_no || undefined,
-      reason: extForm.reason,
-      bg_filename: extForm.bg_filename || undefined,
-      bg_file_path: extForm.bg_file_path || undefined,
-    };
-
-    const res = await apiCallBack("POST", "bg-extension", payload, token);
-    if (res?.status) {
-      toast.success(res?.message || "Request submitted successfully");
-      setIsExtPopup(false);
-      setExtForm({ action_type: "", validity_date: "", bg_date: "", bg_amount: "", bank_gu_no: "", reason: "", bg_filename: "", bg_file_path: "" });
-    } else {
-      toast.error(res?.message || "Failed to submit request");
-    }
+    setFormDatainput({ ...bgInputs, ...entry, purchasing_doc_no: id, isConfirmedBG: false });
+    setFormData({ sdbgFile: null, remarks: "", bg_no: "", uploadedFilePath: "", uploadedFileName: "" });
+    setSelectedActionType(actionType);
+    setResubmitRef(referenceNo);
+    setIsPopup(true);
   };
 
   const uploadSDBGSave = async () => {
@@ -397,11 +372,16 @@ const SDBGSub = () => {
     }
   };
   const rejectSDBG = async (flag = "REJECTED") => {
+    const reason = String(formDatainput?.comment ?? formDatainput?.department ?? "").trim();
+    if (!reason) {
+      return toast.warn("Please enter the reason for rejection in Remarks.");
+    }
     let form = {
       purchasing_doc_no: id,
       reference_no: formDatainput?.reference_no,
       status: flag,
       remarks: "SDBG REJECTED by Dealing Officer",
+      reject_reason: reason,
     };
     const d = await postAPI("po/sdbg/sdbgSubmitByDealingOfficer", form, token);
     if (d?.status) {
@@ -440,7 +420,7 @@ const SDBGSub = () => {
     } else if (flag === "RETURN_TO_DO") {
       payloadRemarks = payloadRemarks || "SDBG Entry returned to dealing officer for correction";
     } else if (flag === "REJECTED") {
-      payloadRemarks = "Rejected by Finance Officer";
+      payloadRemarks = `Rejected by Finance Officer: ${payloadRemarks}`;
     } else if (flag === "HOLD") {
       payloadRemarks = "Hold by Finance Officer";
     }
@@ -467,20 +447,12 @@ const SDBGSub = () => {
     }
   };
 
-  const handleReturnClick = (referenceNo) => {
-    const entry = entryState[referenceNo];
-    if (entry?.showRemarksInput) {
-      if (entry?.remarks && entry?.remarks.trim()) {
-        reConfirm({ file: true }, () => financeEntry("RETURN_TO_DO", referenceNo), "You're going to return the SDBG Entry to Dealing Officer to recheck. Please confirm!");
-      } else {
-        toast.warn("Remarks cannot be blank.");
-      }
-    } else {
-      setEntryState((prevState) => ({
-        ...prevState,
-        [referenceNo]: { ...entry, showRemarksInput: true },
-      }));
+  // Return to the Dealing Officer / reject to the vendor: both need the Finance remarks
+  const handleRemarksAction = (flag, referenceNo, confirmMessage) => {
+    if (!entryState[referenceNo]?.remarks?.trim()) {
+      return toast.warn("Remarks cannot be blank.");
     }
+    reConfirm({ file: true }, () => financeEntry(flag, referenceNo), confirmMessage);
   };
 
   const handleRemarksChange = (referenceNo, value) => {
@@ -545,6 +517,11 @@ const SDBGSub = () => {
     }
   };
 
+  // Accepted BGs of the PO: an extended BG or a release request is raised against one of these
+  const acceptedBgs = Object.entries(groupedByRefNo(allsdbg || []))
+    .filter(([, rows]) => rows.some((r) => r.status === APPROVED))
+    .map(([reference_no, rows]) => ({ reference_no, bg_no: rows.find((r) => r.bg_no)?.bg_no }));
+
   useEffect(() => {
     if (allsdbg && allsdbg.length > 0) {
       const gData = groupedByActionType(allsdbg);
@@ -605,11 +582,13 @@ const SDBGSub = () => {
     addText("BG Tracking No", entry?.bg_file_no || "");
     addText("BG Entry Date", formatDateToDDMMYY(entry?.created_at));
     addText("Bankers Name", entry?.bank_name || "");
-    addText("Bankers Email Id", entry?.bank_email || "");
+    addText("BG Issuing Bank Email Id", entry?.bank_email || "");
+    addText("BG Confirming Bank Email Id", entry?.confirm_bank_email || "");
+    addText("Invocation / Claim Email Id", entry?.claim_bank_email || "");
     addText("Bankers Branch", entry?.branch_name || "");
-    addText("Bankers Address1", entry?.bank_addr1 || "");
-    addText("Bankers Address2", entry?.bank_addr2 || "");
-    addText("Bankers Address3", entry?.bank_addr3 || "");
+    addText("BG Issuing Bank Address", entry?.bank_addr1 || "");
+    addText("Confirming Branch Address", entry?.bank_addr2 || "");
+    addText("Invocation / Claim Branch Address", entry?.bank_addr3 || "");
     addText("Bankers City", entry?.bank_city || "");
     addText("Bank Pincode", entry?.bank_pin_code || "");
     addText("Bank Guarantee No", entry?.bg_no || "");
@@ -620,8 +599,8 @@ const SDBGSub = () => {
     addText("Department", entry?.department || "");
     addText("PO Number", entry?.purchasing_doc_no || "");
     addText("Yard No", entry?.yard_no || "");
-    addText("Validity Date", formatDateToDDMMYY(entry?.validity_date));
-    addText("Claim Period", formatDateToDDMMYY(entry?.claim_priod));
+    addText("BG Validity Date", formatDateToDDMMYY(entry?.validity_date));
+    addText("Claim Date", formatDateToDDMMYY(entry?.claim_priod));
     // Optionally add extension and release dates
     addText("Extension Date 1", formatDateToDDMMYY(entry?.extension_date1));
     addText("Extension Date 2", formatDateToDDMMYY(entry?.extension_date2));
@@ -683,6 +662,30 @@ const SDBGSub = () => {
                 <div className="container">
                   <div className="row g-5 g-xl-8">
                     <div className="col-12">
+                      <ul className="nav nav-tabs mb-3" role="tablist">
+                        {BG_TABS.map((tab) => (
+                          <li className="nav-item" key={tab.key} role="presentation">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={activeTab === tab.key}
+                              className={`nav-link fw-bold ${activeTab === tab.key ? "active" : ""}`}
+                              onClick={() => setActiveTab(tab.key)}
+                            >
+                              {tab.label}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    {activeTab !== "BG" && (
+                      <div className="col-12">
+                        <div className="card-body p-3">
+                          <BGRequests key={activeTab} poNo={id} actionType={activeTab} acceptedBgs={acceptedBgs} isDO={isDO} />
+                        </div>
+                      </div>
+                    )}
+                    <div className="col-12" style={{ display: activeTab === "BG" ? undefined : "none" }}>
                       <div className="screen_header">
                         {/* Vendor & DO */}
                         {(user?.user_type === ASSIGNER || user?.user_type === USER_VENDOR || isDO) && (
@@ -694,7 +697,7 @@ const SDBGSub = () => {
                         )}
                       </div>
                     </div>
-                    <div className="col-12">
+                    <div className="col-12" style={{ display: activeTab === "BG" ? undefined : "none" }}>
                       <div className="card-body p-3">
                         <div className="tab-content">
                           <div className="table-responsive">
@@ -747,7 +750,8 @@ const SDBGSub = () => {
                                                     </td>
                                                     <td className="text-center align-middle" style={{ minWidth: "180px", whiteSpace: "nowrap" }}>
                                                       <div className="d-flex align-items-center justify-content-center gap-2 flex-wrap">
-                                                        {isDO && ite.some((data) => data.status !== "ASSIGNED") && (
+                                                        {/* DO acts only while the BG is with the DO; locked once forwarded to Finance */}
+                                                        {isDO && DO_ACTIONABLE.includes(latestStatus(ite)) && (
                                                           <button
                                                             onClick={() => {
                                                               setIsEntryPopup(true);
@@ -765,8 +769,8 @@ const SDBGSub = () => {
                                                       {/* Finance nodal point: assign the forwarded BG to a Finance Officer */}
                                                       {user?.department_id === DEPT_FI &&
                                                         user?.internal_role_id === ASSIGNER &&
-                                                        ite.some((data) => data.status === "FORWARD_TO_FINANCE") &&
-                                                        !ite.some((data) => data.status === "APPROVED" || data.status === "REJECTED") && (
+                                                        latestStatus(ite) === FORWARD_TO_FINANCE &&
+                                                        !assignedOfficer(ite) && (
                                                           <button
                                                             onClick={() => {
                                                               setAssign({ ...assign, reference_no: item, assigned_to: assignedOfficer(ite) });
@@ -783,6 +787,7 @@ const SDBGSub = () => {
                                                           <button
                                                             onClick={() => {
                                                               setIsCheckEntryPopup(true);
+                                                              setCheckTarget({ latest: latestStatus(ite), officer: assignedOfficer(ite) });
                                                               setFormDatainput({
                                                                 ...formDatainput,
                                                                 reference_no: item,
@@ -794,20 +799,12 @@ const SDBGSub = () => {
                                                             {user?.user_type === USER_VENDOR ? "VIEW" : "ACTION"}
                                                           </button>
                                                         )}
-                                                      {user?.user_type === USER_VENDOR && ite && ite.some((data) => data.status === "APPROVED") && (
+                                                      {(user?.user_type === USER_VENDOR || isDO) && latestStatus(ite) === REJECTED && (
                                                         <button
-                                                          onClick={async () => {
-                                                            const res = await apiCallBack("POST", "po/sdbg/getspecificbg", { reference_no: item, purchasing_doc_no: id }, token);
-                                                            const entry = res?.data?.[res.data.length - 1];
-                                                            if (!entry) {
-                                                              return toast.warn("Could not load BG details for this request.");
-                                                            }
-                                                            setExtTarget(entry);
-                                                            setIsExtPopup(true);
-                                                          }}
-                                                          className="btn btn-sm fw-bold btn-success px-3 shadow-sm"
+                                                          onClick={() => openResubmit(item, ite[0]?.action_type)}
+                                                          className="btn btn-sm fw-bold btn-warning px-3 shadow-sm"
                                                         >
-                                                          REQUEST EXT/RELEASE
+                                                          RE-SUBMIT
                                                         </button>
                                                       )}
                                                       </div>
@@ -860,7 +857,8 @@ const SDBGSub = () => {
             <div className="card-header border-0 pt-5">
               <h3 className="card-title align-items-start flex-column">
                 <span className="card-label fw-bold fs-3 mb-1">
-                  UPLOAD BG{user?.user_type !== USER_VENDOR && isDO ? " (on behalf of vendor)" : ""}
+                  {resubmitRef ? `RE-SUBMIT BG (Ref No: ${resubmitRef})` : "UPLOAD BG"}
+                  {user?.user_type !== USER_VENDOR && isDO ? " (on behalf of vendor)" : ""}
                 </span>
               </h3>
               <button
@@ -868,6 +866,7 @@ const SDBGSub = () => {
                 onClick={() => {
                   setIsPopup(false);
                   setSelectedActionType("");
+                  setResubmitRef("");
                   setFormData({
                     sdbgFile: null,
                     remarks: "",
@@ -894,18 +893,15 @@ const SDBGSub = () => {
                       setSelectedActionType(e.target.value);
                     }}
                     value={selectedActionType}
+                    disabled={!!resubmitRef}
                   >
+                    {resubmitRef && !BG_ACTION_TYPES.includes(selectedActionType) && <option value={selectedActionType}>{selectedActionType}</option>}
                     <option value="">Choose Action Type</option>
-                    <option value="ADVANCE BANK GUARANTEE">ADVANCE BANK GUARANTEE</option>
-                    <option value="E-ADVANCE BANK GUARANTEE">E-ADVANCE BANK GUARANTEE</option>
-                    <option value="ADDITIONAL BANK GUARANTEE">ADDITIONAL BANK GUARANTEE</option>
-                    <option value="E-ADDITIONAL BANK GUARANTEE">E-ADDITIONAL BANK GUARANTEE</option>
-                    <option value="CORPORATE GUARANTEE">CORPORATE GUARANTEE</option>
-                    <option value="INDEMNITY BOND">INDEMNITY BOND</option>
-                    <option value="INSURANCE SURETY BOND">INSURANCE SURETY BOND</option>
-                    <option value="PERFORMANCE BANK GUARANTEE">PERFORMANCE BANK GUARANTEE</option>
-                    <option value="E-PERFORMANCE BANK GUARANTEE">E-PERFORMANCE BANK GUARANTEE</option>
-                    <option value="SECURITY DEPOSIT">SECURITY DEPOSIT</option>
+                    {BG_ACTION_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -944,21 +940,6 @@ const SDBGSub = () => {
 
               <div className="col-md-6 col-12">
                 <div className="mb-3">
-                  <label className="form-label">Bankers Email Id</label>
-                  &nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <input
-                    type="email"
-                    className="form-control"
-                    name="bank_email"
-                    value={formDatainput?.bank_email || ""}
-                    onChange={(e) => setFormDatainput((prev) => ({ ...prev, bank_email: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
                   <label className="form-label">Bankers Branch</label>
                   &nbsp;&nbsp;
                   <span className="mandatorystart">*</span>
@@ -966,31 +947,7 @@ const SDBGSub = () => {
                 </div>
               </div>
 
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">Bankers Address1</label>
-                  &nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <input type="text" className="form-control" name="bank_addr1" value={formDatainput?.bank_addr1 || ""} onChange={handleInputChange2} maxLength={45} />
-                  <small>{formDatainput?.bank_addr1?.length || 0}/45 characters</small>
-                </div>
-              </div>
-
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">Bankers Address2</label>
-                  <input type="text" className="form-control" name="bank_addr2" value={formDatainput?.bank_addr2 || ""} onChange={handleInputChange2} maxLength={45} />
-                  <small>{formDatainput?.bank_addr2?.length || 0}/45 characters</small>
-                </div>
-              </div>
-
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">Bankers Address3</label>
-                  <input type="text" className="form-control" name="bank_addr3" value={formDatainput?.bank_addr3 || ""} onChange={handleInputChange2} maxLength={45} />
-                  <small>{formDatainput?.bank_addr3?.length || 0}/45 characters</small>
-                </div>
-              </div>
+              <BGBankDetailsFields bg={formDatainput} setBg={setFormDatainput} onTextChange={handleInputChange2} />
 
               <div className="col-md-6 col-12">
                 <div className="mb-3">
@@ -1127,45 +1084,7 @@ const SDBGSub = () => {
                 </div>
               </div>
 
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">Validity Date</label>
-                  &nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <DatePicker
-                    selected={parseDateFromEpoch(formDatainput.validity_date)}
-                    onChange={(date) => {
-                      setFormDatainput((prevData) => ({
-                        ...prevData,
-                        validity_date: convertToEpochh(date),
-                      }));
-                    }}
-                    dateFormat="dd/MM/yyyy"
-                    className="form-control"
-                  />
-                </div>
-              </div>
-
-              <div className="col-md-6 col-12">
-                <div className="mb-3">
-                  <label className="form-label">Claim Period</label>
-                  &nbsp;&nbsp;
-                  <span className="mandatorystart">*</span>
-                  <DatePicker
-                    selected={parseDateFromEpoch(formDatainput.claim_priod)}
-                    onChange={(date) => {
-                      setFormDatainput((prevData) => ({
-                        ...prevData,
-                        claim_priod: convertToEpochh(date),
-                      }));
-                    }}
-                    dateFormat="dd/MM/yyyy"
-                    className="form-control"
-                  />
-                </div>
-              </div>
-
-
+              <BGValidityClaimFields bg={formDatainput} setBg={setFormDatainput} />
 
               {/* Remarks */}
               <div className="col-12">
@@ -1201,7 +1120,7 @@ const SDBGSub = () => {
               {/* Submit Button */}
               <div className="col-12">
                 <div className="mb-3 d-flex justify-content-between">
-                  <DynamicButton label="SUBMIT" onClick={() => updateSDBG("SUBMITTED")} className="btn fw-bold btn-primary" />
+                  <DynamicButton label={resubmitRef ? "RE-SUBMIT" : "SUBMIT"} onClick={() => updateSDBG("SUBMITTED")} className="btn fw-bold btn-primary" />
                 </div>
               </div>
             </div>
@@ -1259,65 +1178,13 @@ const SDBGSub = () => {
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Bankers Email Id</label>
-                    &nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
-                    <input
-                      type="email"
-                      className="form-control"
-                      name="bank_email"
-                      value={formDatainput?.bank_email || ""}
-                      onChange={(e) => setFormDatainput((prev) => ({ ...prev, bank_email: e.target.value }))}
-                    />
-                  </div>
-                </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
                     <label className="form-label">Bankers Branch</label>
                     &nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
                     <input type="text" className="form-control" name="branch_name" value={formDatainput?.branch_name || ""} onChange={handleInputChange2} />
                   </div>
                 </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Bankers Address1</label>
-                    &nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
-                    <input type="text" className="form-control" name="bank_addr1" value={formDatainput?.bank_addr1 || ""} onChange={handleInputChange2} maxLength={45} />
-                    <small>{formDatainput?.bank_addr1?.length || 0}/45 characters</small>
-                  </div>
-                </div>
-
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Bankers Address2</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      name="bank_addr2"
-                      value={formDatainput?.bank_addr2 || ""}
-                      onChange={handleInputChange2}
-                      maxLength={45} // Restrict user input directly
-                    />
-                    <small>{formDatainput?.bank_addr2?.length || 0}/45 characters</small>
-                  </div>
-                </div>
-
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Bankers Address3</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      name="bank_addr3"
-                      value={formDatainput?.bank_addr3 || ""}
-                      onChange={handleInputChange2}
-                      maxLength={45} // Restrict user input directly
-                    />
-                    <small>{formDatainput?.bank_addr3?.length || 0}/45 characters</small>
-                  </div>
-                </div>
+                <BGBankDetailsFields bg={formDatainput} setBg={setFormDatainput} onTextChange={handleInputChange2} />
 
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
@@ -1447,45 +1314,10 @@ const SDBGSub = () => {
                     />
                   </div>
                 </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Validity Date</label>
-                    &nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
-                    <DatePicker
-                      selected={formDatainput.validity_date ? new Date(formDatainput.validity_date * 1000) : null}
-                      onChange={(date) => {
-                        setFormDatainput((prevData) => ({
-                          ...prevData,
-                          validity_date: new Date(convertToEpoch(date)),
-                        }));
-                      }}
-                      dateFormat="dd/MM/yyyy"
-                      className="form-control"
-                    />
-                  </div>
-                </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Claim Period</label>
-                    &nbsp;&nbsp;
-                    <span className="mandatorystart">*</span>
-                    <DatePicker
-                      selected={formDatainput.claim_priod ? new Date(formDatainput.claim_priod * 1000) : null}
-                      onChange={(date) => {
-                        setFormDatainput((prevData) => ({
-                          ...prevData,
-                          claim_priod: new Date(convertToEpoch(date)),
-                        }));
-                      }}
-                      dateFormat="dd/MM/yyyy"
-                      className="form-control"
-                    />
-                  </div>
-                </div>
+                <BGValidityClaimFields bg={formDatainput} setBg={setFormDatainput} />
                 <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">Remarks</label>
+                    <label className="form-label">Remarks (reason, if rejecting)</label>
                     &nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
                     <textarea
@@ -1535,7 +1367,7 @@ const SDBGSub = () => {
                       confirmMessage="You're going to forward the SDBG to Finance Dept. Please confirm!"
                     />
                     <button
-                      onClick={() => reConfirm({ file: true }, () => rejectSDBG("REJECTED"), "You're going to Reject the SDBG. Please confirm!")}
+                      onClick={() => reConfirm({ file: true }, () => rejectSDBG("REJECTED"), "You're going to Reject the SDBG and return it to the vendor. Please confirm!")}
                       className="btn fw-bold btn-danger"
                       type="submit"
                     >
@@ -1615,8 +1447,20 @@ const SDBGSub = () => {
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Bankers Email Id</label>
+                    <label className="form-label">BG Issuing Bank Email Id</label>
                     <p>{formDatainput?.bank_email}</p>
+                  </div>
+                </div>
+                <div className="col-md-6 col-12">
+                  <div className="mb-3">
+                    <label className="form-label">BG Confirming Bank Email Id</label>
+                    <p>{formDatainput?.confirm_bank_email}</p>
+                  </div>
+                </div>
+                <div className="col-md-6 col-12">
+                  <div className="mb-3">
+                    <label className="form-label">Invocation / Claim Email Id</label>
+                    <p>{formDatainput?.claim_bank_email}</p>
                   </div>
                 </div>
                 <div className="col-md-6 col-12">
@@ -1627,7 +1471,7 @@ const SDBGSub = () => {
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Bankers Address1</label>
+                    <label className="form-label">BG Issuing Bank Address</label>
                     <p>{formDatainput?.bank_addr1}</p>
                   </div>
                 </div>
@@ -1635,7 +1479,7 @@ const SDBGSub = () => {
                   <>
                     <div className="col-md-6 col-12">
                       <div className="mb-3">
-                        <label className="form-label">Bankers Address2</label>
+                        <label className="form-label">Confirming Branch Address</label>
                         <p>{formDatainput?.bank_addr2}</p>
                       </div>
                     </div>
@@ -1645,7 +1489,7 @@ const SDBGSub = () => {
                   <>
                     <div className="col-md-6 col-12">
                       <div className="mb-3">
-                        <label className="form-label">Bankers Address3</label>
+                        <label className="form-label">Invocation / Claim Branch Address</label>
                         <p>{formDatainput?.bank_addr3}</p>
                       </div>
                     </div>
@@ -1722,13 +1566,13 @@ const SDBGSub = () => {
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Validity Date</label>
+                    <label className="form-label">BG Validity Date</label>
                     <p>{formDatainput?.validity_date ? formatDate(formDatainput?.validity_date * 1000) : ""}</p>
                   </div>
                 </div>
                 <div className="col-md-6 col-12">
                   <div className="mb-3">
-                    <label className="form-label">Claim Period</label>
+                    <label className="form-label">Claim Date</label>
                     <p>{formDatainput?.claim_priod ? formatDate(formDatainput.claim_priod * 1000) : ""}</p>
                   </div>
                 </div>
@@ -1857,43 +1701,63 @@ const SDBGSub = () => {
                     </div>
                   </>
                 )}
-                <div className="col-md-6 col-12">
-                  {entryState[formDatainput?.reference_no]?.showRemarksInput && (
-                    <div className="col-12 mb-3">
-                      <label className="form-label">Remarks</label>
-                      <textarea
-                        className="form-control"
-                        value={entryState[formDatainput?.reference_no]?.remarks}
-                        onChange={(e) => handleRemarksChange(formDatainput?.reference_no, e.target.value)}
-                      />
-                    </div>
-                  )}
-                </div>
                 <div className="col-12">
                   <label className="form-check-label" htmlFor="isConfirmedBG">
                     Correct and Confirmed BG in Prescribed Format is being forwarded.
                   </label>
                 </div>
-                {user?.department_id === DEPT_FI && (
-                  <>
-                    <div className="col-12">
-                      <div className="mb-3 d-flex justify-content-between">
-                        <button
-                          onClick={() =>
-                            reConfirm({ file: true }, () => financeEntry("APPROVED", formDatainput?.reference_no), "You're going to receiving the SDBG Entry. Please confirm!")
-                          }
-                          className="btn fw-bold btn-success me-3"
-                          type="button"
-                        >
-                          RECEIVED
-                        </button>
-                        <button onClick={() => handleReturnClick(formDatainput?.reference_no)} className="btn fw-bold btn-primary" type="button">
-                          {entryState[formDatainput?.reference_no]?.showRemarksInput ? "Confirm Return to Dept" : "Return to Dept"}
-                        </button>
+                {/* Assigned Finance Officer (or the nodal point) acts while the BG is pending with Finance */}
+                {user?.department_id === DEPT_FI &&
+                  FINANCE_ACTIONABLE.includes(checkTarget.latest) &&
+                  (user?.internal_role_id === ASSIGNER || checkTarget.officer === user?.vendor_code) && (
+                    <>
+                      {checkTarget.latest !== HOLD && (
+                        <div className="col-12 mb-3">
+                          <label className="form-label">Remarks (required to Return / Reject)</label>
+                          <textarea
+                            className="form-control"
+                            value={entryState[formDatainput?.reference_no]?.remarks || ""}
+                            onChange={(e) => handleRemarksChange(formDatainput?.reference_no, e.target.value)}
+                          />
+                        </div>
+                      )}
+                      <div className="col-12">
+                        <div className="mb-3 d-flex justify-content-between">
+                          <button
+                            onClick={() =>
+                              reConfirm({ file: true }, () => financeEntry("APPROVED", formDatainput?.reference_no), "You're going to receiving the SDBG Entry. Please confirm!")
+                            }
+                            className="btn fw-bold btn-success me-3"
+                            type="button"
+                          >
+                            RECEIVED
+                          </button>
+                          {checkTarget.latest !== HOLD && (
+                            <>
+                              <button
+                                onClick={() =>
+                                  handleRemarksAction("RETURN_TO_DO", formDatainput?.reference_no, "You're going to return the SDBG Entry to Dealing Officer to recheck. Please confirm!")
+                                }
+                                className="btn fw-bold btn-primary"
+                                type="button"
+                              >
+                                Return to Dept
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleRemarksAction("REJECTED", formDatainput?.reference_no, "You're going to Reject the BG and return it to the vendor. Please confirm!")
+                                }
+                                className="btn fw-bold btn-danger"
+                                type="button"
+                              >
+                                REJECT
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  )}
               </div>
             )}
           </div>
@@ -1936,106 +1800,6 @@ const SDBGSub = () => {
                 <div className="col-12">
                   <div className="mb-3 d-flex justify-content-between">
                     <DynamicButton label="ASSIGN" onClick={assignSDBGByFinance} className="btn fw-bold btn-primary" />
-                  </div>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Vendor: Request Extension / Release against an already-accepted BG */}
-      {isExtPopup && (
-        <div className="popup active">
-          <div className="card card-xxl-stretch mb-5 mb-xxl-8">
-            <div className="card-header border-0 pt-5">
-              <h3 className="card-title align-items-start flex-column">
-                <span className="card-label fw-bold fs-3 mb-1">Request Extension / Release</span>
-              </h3>
-              <button className="btn fw-bold btn-danger" onClick={() => setIsExtPopup(false)}>
-                Close
-              </button>
-            </div>
-            <form>
-              <div className="row">
-                <div className="col-12">
-                  <div className="mb-3">
-                    <label className="form-label">Against BG No</label>
-                    <p>
-                      {extTarget?.bg_no} (Tracking No: {extTarget?.bg_file_no || "-"})
-                    </p>
-                  </div>
-                </div>
-                <div className="col-md-6 col-12">
-                  <div className="mb-3">
-                    <label className="form-label">
-                      Request Type <span className="mandatorystart">*</span>
-                    </label>
-                    <select className="form-select" value={extForm.action_type} onChange={(e) => setExtForm((prev) => ({ ...prev, action_type: e.target.value }))}>
-                      <option value="">Select</option>
-                      <option value="EXTENSION">Extension</option>
-                      <option value="RELEASE">Release</option>
-                    </select>
-                  </div>
-                </div>
-
-                {extForm.action_type === "EXTENSION" && (
-                  <>
-                    <div className="col-md-6 col-12">
-                      <div className="mb-3">
-                        <label className="form-label">
-                          New Validity Date <span className="mandatorystart">*</span>
-                        </label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          value={extForm.validity_date}
-                          onChange={(e) => setExtForm((prev) => ({ ...prev, validity_date: e.target.value }))}
-                        />
-                      </div>
-                    </div>
-                    <div className="col-md-6 col-12">
-                      <div className="mb-3">
-                        <label className="form-label">Revised BG Date (if changed)</label>
-                        <input type="date" className="form-control" value={extForm.bg_date} onChange={(e) => setExtForm((prev) => ({ ...prev, bg_date: e.target.value }))} />
-                      </div>
-                    </div>
-                    <div className="col-md-6 col-12">
-                      <div className="mb-3">
-                        <label className="form-label">Revised BG Amount (if changed)</label>
-                        <input type="text" className="form-control" inputMode="decimal" value={extForm.bg_amount} onChange={(e) => setExtForm((prev) => ({ ...prev, bg_amount: amountOnly(e.target.value) }))} />
-                      </div>
-                    </div>
-                    <div className="col-md-6 col-12">
-                      <div className="mb-3">
-                        <label className="form-label">Revised BG Number (if changed)</label>
-                        <input type="text" className="form-control" value={extForm.bank_gu_no} onChange={(e) => setExtForm((prev) => ({ ...prev, bank_gu_no: e.target.value }))} />
-                      </div>
-                    </div>
-                    <div className="col-12">
-                      <div className="mb-3">
-                        <label className="form-label">
-                          Revised BG Document from Bank <span className="mandatorystart">*</span>
-                        </label>
-                        <input type="file" className="form-control" accept=".pdf" onChange={(e) => handleExtFileUpload(e.target.files[0])} />
-                        {extForm.bg_filename && <small>Uploaded: {extForm.bg_filename}</small>}
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                <div className="col-12">
-                  <div className="mb-3">
-                    <label className="form-label">
-                      Reason / Remarks <span className="mandatorystart">*</span>
-                    </label>
-                    <textarea className="form-control" rows="3" value={extForm.reason} onChange={(e) => setExtForm((prev) => ({ ...prev, reason: e.target.value }))} />
-                  </div>
-                </div>
-
-                <div className="col-12">
-                  <div className="mb-3">
-                    <DynamicButton label="SUBMIT" onClick={submitExtensionOrRelease} className="btn fw-bold btn-primary" disabled={isExtUploading} />
                   </div>
                 </div>
               </div>

@@ -21,20 +21,30 @@ const {
 } = require("../../lib/constant");
 const { EKKO, SDBG_ENTRY, SDBG, ACTUAL_SUBMISSION_DB, SDBG_SAVE, SDBG_RECOMMENDATION, EMPLAYEE_MASTER_PA0002 } = require("../../lib/tableName");
 const { FINANCE } = require("../../lib/depertmentMaster");
-const { ASSIGNED, RE_SUBMITTED, REJECTED, FORWARD_TO_FINANCE, RETURN_TO_DO, APPROVED, SUBMITTED, SAVED } = require("../../lib/status");
+const { ASSIGNED, RE_SUBMITTED, REJECTED, FORWARD_TO_FINANCE, RETURN_TO_DO, APPROVED, SUBMITTED, SAVED, HOLD } = require("../../lib/status");
 const { sendMail } = require("../../services/mail.services");
 const { BG_UPLOAD_BY_VENDOR, BG_ENTRY_BY_DO, BG_ASSIGN, BG_RETURN_TO_DO, BG_RECEIVED, BG_APPROVED_BANK_CONFIRM, BG_SUBMITTED_ON_BEHALF } = require("../../lib/event");
 const { resolveSubmitter, notifyOnBehalf } = require("../../services/onBehalf.services");
 const { makeHttpRequest } = require("../../config/sapServerConfig");
 const { zfi_bgm_1_Payload } = require("../../services/sap.services");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
-const { getAssigneeList, checkIsApprovedRejected, insertSdbgEntrySave } = require("../../services/lastassignee.servces");
-const { sdbgPayloadVendor, sdbgEntryPayload } = require("../../services/sdbg.services");
+const { getAssigneeList, insertSdbgEntrySave } = require("../../services/lastassignee.servces");
+const { sdbgPayloadVendor, sdbgEntryPayload, bgBankDetailsError, bgDatesError, bankMailUsers } = require("../../services/sdbg.services");
 const { getPoBgTerms, getBgAmountWarning } = require("../../services/poBgTerms.services");
 const Message = require("../../utils/messages");
 const QueryBuilder = require("../../utils/QueryBuilder");
 
-// SDBG SUBMISSION BY VENDOR
+// Latest status of a BG reference decides who may act on it next
+const DO_ACTIONABLE = [SUBMITTED, RE_SUBMITTED, RETURN_TO_DO];
+const FINANCE_ACTIONABLE = [FORWARD_TO_FINANCE, ASSIGNED, HOLD];
+
+const getLatestSdbg = async (client, purchasing_doc_no, reference_no) => {
+  const q = `SELECT status, action_type, vendor_code FROM ${SDBG} WHERE purchasing_doc_no = $1 AND reference_no = $2 ORDER BY created_at DESC, id DESC LIMIT 1`;
+  const result = await poolQuery({ client, query: q, values: [purchasing_doc_no, reference_no] });
+  return result[0] || null;
+};
+
+// SDBG SUBMISSION BY VENDOR (a new BG, or a rejected BG re-submitted with the same reference no)
 
 const submitSDBG = async (req, res) => {
   let client;
@@ -69,17 +79,34 @@ const submitSDBG = async (req, res) => {
       remarks: submitter.onBehalf ? req.body?.remarks || "Submitted by Dealing Officer on behalf of vendor" : req.body?.remarks,
     };
 
-    // Generate reference number
-    const actionType = String(payload.action_type || "").trim();
+    const resubmitRef = String(req.body?.reference_no || "").trim();
+    let reference_no;
 
-    if (!actionType) {
-      await client.query("ROLLBACK");
-      return resSend(res, false, 400, "Action type is required.", null, null);
+    if (resubmitRef) {
+      // A BG rejected by the Dealing Officer or Finance comes back to the vendor with the same reference no
+      const previous = await getLatestSdbg(client, payload.purchasing_doc_no, resubmitRef);
+      if (!previous || previous.vendor_code !== submitter.vendorCode) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, "BG reference not found for this PO.", null, null);
+      }
+      if (previous.status !== REJECTED) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, "Only a rejected BG can be re-submitted.", null, null);
+      }
+      reference_no = resubmitRef;
+      payload.action_type = previous.action_type;
+      payload.status = RE_SUBMITTED;
+    } else {
+      const actionType = String(payload.action_type || "").trim();
+
+      if (!actionType) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 400, "Action type is required.", null, null);
+      }
+
+      reference_no = create_reference_no(actionType.substring(0, 2).toUpperCase(), submitter.vendorCode);
+      payload.status = SUBMITTED;
     }
-
-    const referenceType = actionType.substring(0, 2).toUpperCase();
-
-    const reference_no = create_reference_no(referenceType, submitter.vendorCode);
 
     payload.reference_no = reference_no;
 
@@ -100,17 +127,8 @@ const submitSDBG = async (req, res) => {
     if (!sdbgPayload1.success || !sdbgPayload2.success) {
       await client.query("ROLLBACK");
 
-      return resSend(
-        res,
-        false,
-        400,
-        Message.VALIDATION_UNSUCCESSFULL,
-        {
-          sdbgPayload1,
-          sdbgPayload2,
-        },
-        null,
-      );
+      const message = (!sdbgPayload1.success ? sdbgPayload1 : sdbgPayload2).message || Message.VALIDATION_UNSUCCESSFULL;
+      return resSend(res, false, 400, message, { sdbgPayload1, sdbgPayload2 }, null);
     }
 
     // Insert SDBG master
@@ -122,8 +140,10 @@ const submitSDBG = async (req, res) => {
       values: qb1.val,
     });
 
-    // Insert SDBG entry
-    const qb2 = generateQuery(INSERT, SDBG_ENTRY, sdbgPayload2.data);
+    // Insert SDBG entry (re-submission replaces the rejected entry of the same reference no)
+    const qb2 = resubmitRef
+      ? generateQuery(UPDATE, SDBG_ENTRY, sdbgPayload2.data, { purchasing_doc_no: payload.purchasing_doc_no, reference_no })
+      : generateQuery(INSERT, SDBG_ENTRY, sdbgPayload2.data);
 
     await poolQuery({
       client,
@@ -287,10 +307,15 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         return resSend(res, false, 200, "Please Login as dealing officer.", null, null);
       }
 
-      const check = await checkIsApprovedRejected(SDBG, obj.purchasing_doc_no, obj.reference_no, APPROVED, REJECTED);
-      if (check > 0) {
-        return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
+      // Once forwarded to Finance (or rejected / accepted) the Dealing Officer can no longer act
+      const latest = await getLatestSdbg(client, obj.purchasing_doc_no, obj.reference_no);
+      if (!DO_ACTIONABLE.includes(latest?.status)) {
+        return resSend(res, false, 200, `This BG is ${latest?.status || "not found"}. No action is pending with the Dealing Officer.`, null, null);
       }
+      if (obj.status === REJECTED && !String(obj.reject_reason || "").trim()) {
+        return resSend(res, false, 200, "Please give the reason for rejecting the BG.", null, null);
+      }
+      const financeOfficer = obj.status === FORWARD_TO_FINANCE ? await getAssignedFinanceOfficer(client, obj.purchasing_doc_no, obj.reference_no) : null;
       if (obj.status === FORWARD_TO_FINANCE) {
         if (
           !obj.bank_addr1 ||
@@ -329,6 +354,10 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         if (!/^\d+(\.\d{1,2})?$/.test(String(obj.bg_ammount).trim()) || !(Number(obj.bg_ammount) > 0)) {
           return resSend(res, false, 200, "BG Amount must be a number greater than 0.", null, null);
         }
+        const detailsError = bgBankDetailsError(obj) || bgDatesError(obj.validity_date, obj.claim_priod);
+        if (detailsError) {
+          return resSend(res, false, 200, detailsError, null, null);
+        }
         let sdbgQueryInsert = await insertSdbgEntrySave(SDBG_ENTRY, obj, tokenData);
         if (!sdbgQueryInsert) {
           return resSend(res, false, 201, "Data not insert in sdbg Entry table!!", null, null);
@@ -341,31 +370,33 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
           query: deleteSdbgSaveQuery,
           values: [obj.reference_no],
         });
-        handelEmail(obj, tokenData);
+        handelEmail({ ...obj, assigned_to: financeOfficer }, tokenData);
       }
 
-      const Q = `SELECT file_name,file_path,action_type,vendor_code,bg_no FROM ${SDBG} WHERE purchasing_doc_no = $1 AND reference_no = $2`;
+      const Q = `SELECT file_name,file_path,action_type,vendor_code,bg_no FROM ${SDBG} WHERE purchasing_doc_no = $1 AND reference_no = $2 ORDER BY created_at DESC LIMIT 1`;
       let sdbgResult = await poolQuery({
         client,
         query: Q,
         values: [obj.purchasing_doc_no, obj.reference_no],
       });
       let sdbgDataResult = sdbgResult[0];
+      // Forwarded BGs go to the Finance nodal point, who assigns a Finance Officer once;
+      // a re-submitted BG goes straight back to the officer already assigned
+      const forwardTo = financeOfficer || FINANCE_NODAL;
       const insertPayloadForSdbg = {
         reference_no: obj.reference_no,
         purchasing_doc_no: obj.purchasing_doc_no,
         ...sdbgDataResult,
-        remarks: obj.status === REJECTED ? `This BG is ${REJECTED}` : `BG entry forwarded to Finance.`,
+        remarks: obj.status === REJECTED ? `Rejected by Dealing Officer: ${String(obj.reject_reason).trim()}` : `BG entry forwarded to Finance.`,
         status: obj.status,
         assigned_from: tokenData.vendor_code,
-        // Forwarded BGs go to the Finance nodal point, who assigns a Finance Officer
-        assigned_to: obj.status == REJECTED ? sdbgDataResult?.vendor_code : FINANCE_NODAL,
+        assigned_to: obj.status == REJECTED ? sdbgDataResult?.vendor_code : forwardTo,
         created_at: getEpochTime(),
         created_by_name: "Dealing officer",
         created_by_id: tokenData.vendor_code,
         updated_by: "HSL",
         action_by: tokenData.vendor_code,
-        action_on: obj.status == REJECTED ? sdbgDataResult?.vendor_code : FINANCE_NODAL,
+        action_on: obj.status == REJECTED ? sdbgDataResult?.vendor_code : forwardTo,
       };
 
       let insertsdbg_q = generateQuery(INSERT, SDBG, insertPayloadForSdbg);
@@ -375,7 +406,21 @@ const sdbgSubmitByDealingOfficer = async (req, res) => {
         values: insertsdbg_q["val"],
       });
 
-      let msg = obj.status === REJECTED ? `This BG is Rejected.` : `Forwarded to Finance nodal point successfully!`;
+      if (obj.status === REJECTED) {
+        await poolQuery({
+          client,
+          query: `UPDATE ${SDBG_ENTRY} SET status = $1 WHERE purchasing_doc_no = $2 AND reference_no = $3`,
+          values: [REJECTED, obj.purchasing_doc_no, obj.reference_no],
+        });
+        handelEmail({ ...insertPayloadForSdbg }, tokenData);
+      }
+
+      let msg =
+        obj.status === REJECTED
+          ? `This BG is Rejected and returned to the vendor.`
+          : financeOfficer
+          ? `Forwarded to Finance Officer ${financeOfficer} successfully!`
+          : `Forwarded to Finance nodal point successfully!`;
       const warning = obj.status === FORWARD_TO_FINANCE ? await getBgAmountWarning(client, obj.purchasing_doc_no, obj.bg_ammount) : null;
       return resSend(res, true, 200, msg, { ...sdbgQuery[0], warning }, null);
     } catch (error) {
@@ -424,9 +469,14 @@ const sdbgUpdateByFinance = async (req, res) => {
       if (!forwarded.length) {
         return resSend(res, false, 200, "This BG is not forwarded to Finance yet.", null, null);
       }
+      // A BG is assigned to one Finance Officer only, once
       const currentOfficer = await getAssignedFinanceOfficer(client, obj.purchasing_doc_no, obj.reference_no);
-      if (currentOfficer === obj.assigned_to) {
-        return resSend(res, false, 200, `The BG is already assigned to : ${obj.assigned_to} `, null, null);
+      if (currentOfficer) {
+        return resSend(res, false, 200, `The BG is already assigned to ${currentOfficer}. It can't be reassigned.`, null, null);
+      }
+      const latest = await getLatestSdbg(client, obj.purchasing_doc_no, obj.reference_no);
+      if (latest?.status !== FORWARD_TO_FINANCE) {
+        return resSend(res, false, 200, `This BG is ${latest?.status || "not found"}. Only a BG forwarded to Finance can be assigned.`, null, null);
       }
 
       await client.query("BEGIN");
@@ -466,6 +516,18 @@ const sdbgUpdateByFinance = async (req, res) => {
         return resSend(res, false, 200, "This BG is not assigned to you!", null, null);
       }
     }
+    if (![APPROVED, REJECTED, RETURN_TO_DO, HOLD].includes(obj.status)) {
+      return resSend(res, false, 200, "Please send a valid status.", null, null);
+    }
+    // Only a BG pending with Finance can be acted on; a held BG can only be received
+    const latest = await getLatestSdbg(client, obj.purchasing_doc_no, obj.reference_no);
+    if (!FINANCE_ACTIONABLE.includes(latest?.status)) {
+      return resSend(res, false, 200, `This BG is ${latest?.status || "not found"}. No action is pending with Finance.`, null, null);
+    }
+    if (latest.status === HOLD && obj.status != APPROVED) {
+      return resSend(res, false, 200, `YOU CAN ONLY RECIVED WHEN BG IS HOLD.`, null, null);
+    }
+
     await client.query("BEGIN");
     const get_sdbg_entry_query = `SELECT * FROM ${SDBG_ENTRY} WHERE purchasing_doc_no = $1 AND reference_no = $2`;
     let get_sdbg_entry_data = await poolQuery({
@@ -473,9 +535,6 @@ const sdbgUpdateByFinance = async (req, res) => {
       query: get_sdbg_entry_query,
       values: [obj.purchasing_doc_no, obj.reference_no],
     });
-    if (get_sdbg_entry_data[0]?.status === RETURN_TO_DO) {
-      return resSend(res, false, 200, `This BG is ${RETURN_TO_DO}.Befoure take action by DO. YOU CAN not do any action!`, null, null);
-    }
 
     const star = `file_name,file_path,vendor_code,action_type,bg_no`;
 
@@ -485,21 +544,6 @@ const sdbgUpdateByFinance = async (req, res) => {
       query: get_sdbg_query,
       values: [obj.purchasing_doc_no, obj.reference_no],
     });
-
-    const check = await checkIsApprovedRejected(SDBG, obj.purchasing_doc_no, obj.reference_no, APPROVED, REJECTED);
-    if (check > 0) {
-      return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
-    }
-
-    const checkIsHold = `SELECT COUNT(status) AS count_val FROM ${SDBG} WHERE purchasing_doc_no = $1 AND reference_no = $2 AND status = $3`;
-    const checkIsHoldQry = await getQuery({
-      query: checkIsHold,
-      values: [obj.purchasing_doc_no, obj.reference_no, "HOLD"],
-    });
-    const isHold = checkIsHoldQry[0].count_val;
-    if (isHold == 1 && obj.status != APPROVED) {
-      return resSend(res, false, 200, `YOU CAN ONLY RECIVED WHEN BG IS HOLD.`, null, null);
-    }
 
     const check_it_forward_to_finance = `SELECT COUNT(status) AS count_val FROM ${SDBG} WHERE purchasing_doc_no = $1 AND status = $2`;
 
@@ -524,11 +568,22 @@ const sdbgUpdateByFinance = async (req, res) => {
       uFile = get_sdbg_entry_data[0]?.bg_file_no || null;
     }
 
+    // Rejected BGs go back to the vendor, returned ones to the Dealing Officer
+    const nextOn =
+      obj.status === REJECTED
+        ? action_type_with_vendor_code[0]?.vendor_code
+        : obj.status === RETURN_TO_DO
+        ? (await getPoDetails(client, { ebeln: obj.purchasing_doc_no }, "ernam"))?.ernam
+        : null;
     const insertPayloadForSdbg = {
       reference_no: obj.reference_no,
       purchasing_doc_no: obj.purchasing_doc_no,
       remarks: obj.remarks,
       status: obj.status,
+      assigned_from: tokenData.vendor_code,
+      assigned_to: nextOn,
+      action_by: tokenData.vendor_code,
+      action_on: nextOn,
       action_type: action_type_with_vendor_code[0]?.action_type,
       vendor_code: action_type_with_vendor_code[0]?.vendor_code,
       file_name: action_type_with_vendor_code[0]?.file_name,
@@ -548,12 +603,13 @@ const sdbgUpdateByFinance = async (req, res) => {
       values: insertsdbg_q["val"],
     });
 
-    // bg_file_no/bank_email/bank_name are email-only fields, not sdbg table columns
+    // bg_file_no and the bank fields are email-only fields, not sdbg table columns
     handelEmail(
       {
         ...insertPayloadForSdbg,
         bg_file_no: uFile,
         bank_email: get_sdbg_entry_data[0]?.bank_email,
+        confirm_bank_email: get_sdbg_entry_data[0]?.confirm_bank_email,
         bank_name: get_sdbg_entry_data[0]?.bank_name,
       },
       tokenData,
@@ -681,7 +737,7 @@ async function handelEmail(payload, tokenData) {
   let emailUserDetailsQuery;
   let emailUserDetails;
   let dataObj = payload;
-  if (tokenData.user_type === USER_TYPE_VENDOR && payload.status == SUBMITTED) {
+  if (tokenData.user_type === USER_TYPE_VENDOR && (payload.status == SUBMITTED || payload.status == RE_SUBMITTED)) {
     // BG_UPLOAD_BY_VENDOR
     emailUserDetailsQuery = getUserDetailsQuery("do", "$1");
     emailUserDetails = await getQuery({
@@ -706,7 +762,7 @@ async function handelEmail(payload, tokenData) {
     dataObj = { ...dataObj, vendor_name: vendorDetail?.u_name };
     await sendMail(BG_RECEIVED, dataObj, { users: emailUserDetails }, BG_RECEIVED);
 
-    // On acceptance only, send the confirmation to the Banker, copying Vendor, Dealing Officer and Finance Officer
+    // On acceptance only, send the confirmation to the issuing and confirming banks, copying Vendor, Dealing Officer and Finance Officer
     if (payload.status == APPROVED && payload.bank_email) {
       const fiOfficerDetails = await getQuery({
         query: getUserDetailsQuery("bg_assignee", "$1"),
@@ -716,7 +772,7 @@ async function handelEmail(payload, tokenData) {
       await sendMail(
         BG_APPROVED_BANK_CONFIRM,
         dataObj,
-        { users: [{ u_id: payload.bg_no, u_name: payload.bank_name, u_email: payload.bank_email, u_type: "bank" }, ...emailUserDetails, ...fiOfficer] },
+        { users: [...bankMailUsers(payload), ...emailUserDetails, ...fiOfficer] },
         BG_APPROVED_BANK_CONFIRM,
       );
     }
@@ -740,6 +796,11 @@ async function handelEmail(payload, tokenData) {
   if (tokenData.dept_id != USER_TYPE_VENDOR && payload.status == FORWARD_TO_FINANCE) {
     emailUserDetails = await getQuery({ query: getUserDetailsQuery("finance_nodal") });
     await sendMail(BG_ENTRY_BY_DO, dataObj, { users: emailUserDetails }, BG_ENTRY_BY_DO);
+    // A re-submitted BG goes back to the Finance Officer already assigned
+    if (payload.assigned_to && payload.assigned_to !== FINANCE_NODAL) {
+      const officer = await getQuery({ query: getUserDetailsQuery("bg_assignee", "$1"), values: [payload.assigned_to] });
+      await sendMail(BG_ASSIGN, dataObj, { users: officer }, BG_ASSIGN);
+    }
   }
 }
 
@@ -821,9 +882,9 @@ async function insertSdbgSave(req, res) {
       return resSend(res, false, 200, "Please Login as dealing officer.", null, null);
     }
 
-    const check = await checkIsApprovedRejected(SDBG, obj.purchasing_doc_no, obj.reference_no, APPROVED, REJECTED);
-    if (check > 0) {
-      return resSend(res, false, 200, `You can't take any action against this reference no.`, null, null);
+    const latest = await getLatestSdbg(client, obj.purchasing_doc_no, obj.reference_no);
+    if (!DO_ACTIONABLE.includes(latest?.status)) {
+      return resSend(res, false, 200, `This BG is ${latest?.status || "not found"}. No action is pending with the Dealing Officer.`, null, null);
     }
 
     let sdbgEntryQuery = await insertSdbgEntrySave(SDBG_SAVE, obj, tokenData);

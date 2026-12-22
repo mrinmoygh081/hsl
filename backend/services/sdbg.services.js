@@ -6,6 +6,71 @@ const { VALIDATION_SUCCESSFULL } = require("../utils/messages");
 const { validatePayload } = require("../utils/validationCheck");
 const { BG_MODES } = require("../lib/constant");
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IST_OFFSET_SEC = 19800;
+
+/** Start of today (IST) in epoch seconds */
+const todayEpochSec = () => Math.floor((Math.floor(Date.now() / 1000) + IST_OFFSET_SEC) / 86400) * 86400 - IST_OFFSET_SEC;
+
+/** "yyyy-mm-dd" (a DATE value) to epoch seconds at IST midnight */
+const dateToEpochSec = (date) => {
+  if (!date) return null;
+  // pg returns a DATE as local midnight, so read a Date by its local calendar day
+  const pad = (n) => String(n).padStart(2, "0");
+  const text = date instanceof Date ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : String(date).slice(0, 10);
+  return Math.floor(Date.parse(`${text}T00:00:00+05:30`) / 1000);
+};
+
+/**
+ * BG validity and claim dates (epoch seconds): no past dates, claim date not before the validity date.
+ * @returns {string} error message, "" when valid
+ */
+const bgDatesError = (validity, claim) => {
+  const today = todayEpochSec();
+  if (!(Number(validity) >= today)) return "BG Validity Date cannot be a past date.";
+  if (!(Number(claim) >= today)) return "Claim Date cannot be a past date.";
+  if (Number(claim) < Number(validity)) return "Claim Date cannot be earlier than the BG Validity Date.";
+  return "";
+};
+
+const BANK_ADDRESS_FIELDS = {
+  bank_addr1: "BG Issuing Bank Address",
+  bank_addr2: "Confirming Branch Address",
+  bank_addr3: "Invocation / Claim Branch Address",
+};
+const BANK_EMAIL_FIELDS = {
+  bank_email: "BG Issuing Bank Email Id",
+  confirm_bank_email: "BG Confirming Bank Email Id",
+  claim_bank_email: "Invocation / Claim Email Id",
+};
+
+/**
+ * The three bank addresses and the three bank email ids are mandatory.
+ * @returns {string} error message, "" when valid
+ */
+const bgBankDetailsError = (bg) => {
+  for (const [field, label] of Object.entries(BANK_ADDRESS_FIELDS)) {
+    if (!String(bg?.[field] || "").trim()) return `${label} is required.`;
+  }
+  for (const [field, label] of Object.entries(BANK_EMAIL_FIELDS)) {
+    if (!EMAIL_REGEX.test(String(bg?.[field] || "").trim())) return `Please provide a valid ${label}.`;
+  }
+  return "";
+};
+
+/** Bank mail recipients: the issuing bank and, when different, the confirming bank */
+const bankMailUsers = (entry) => {
+  const users = [];
+  if (entry?.bank_email) {
+    users.push({ u_id: entry.bg_no, u_name: entry.bank_name, u_email: entry.bank_email, u_type: "bank" });
+  }
+  const confirming = String(entry?.confirm_bank_email || "").trim();
+  if (confirming && confirming.toLowerCase() !== String(entry?.bank_email || "").trim().toLowerCase()) {
+    users.push({ u_id: entry.bg_no, u_name: entry.bank_name, u_email: confirming, u_type: "confirming_bank" });
+  }
+  return users;
+};
+
 /**
  * Modify SDBG Payload object to insert data
  * @param {Object} payload
@@ -24,12 +89,14 @@ const sdbgEntryPayload = (payload, status) => {
     vendor_address2: { required: false, type: "string" },
     branch_name: { required: false, type: "string" },
     ifsc_code: { required: false, type: "string" },
-    bank_addr1: { required: false, type: "string" },
-    bank_addr2: { required: false, type: "string" },
-    bank_addr3: { required: false, type: "string" },
+    bank_addr1: { required: true, type: "string" },
+    bank_addr2: { required: true, type: "string" },
+    bank_addr3: { required: true, type: "string" },
     bank_city: { required: false, type: "string" },
     bank_name: { required: true, type: "string" },
     bank_email: { required: true, type: "string", max: 255 },
+    confirm_bank_email: { required: true, type: "string", max: 255 },
+    claim_bank_email: { required: true, type: "string", max: 255 },
     bank_pin_code: { required: false, type: "string", max: 7 },
     bg_ammount: { required: true, type: "number", min: 1, max: 5000000000 },
     bg_date: { required: true, type: "number", min: 10000 },
@@ -56,16 +123,9 @@ const sdbgEntryPayload = (payload, status) => {
     );
   }
 
-  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  if (!EMAIL_REGEX.test(String(payload.bank_email))) {
-    return successAndErrorObjectBulider(
-      false,
-      200,
-      "Please provide a valid Banker's Email Id.",
-      {},
-      []
-    );
+  const detailsError = bgBankDetailsError(payload) || bgDatesError(payload.validity_date, payload.claim_priod);
+  if (detailsError) {
+    return successAndErrorObjectBulider(false, 200, detailsError, {}, []);
   }
 
   if (!BG_MODES.includes(payload.bg_mode)) {
@@ -93,6 +153,8 @@ const sdbgEntryPayload = (payload, status) => {
     bank_city: payload.bank_city,
     bank_name: payload.bank_name,
     bank_email: payload.bank_email,
+    confirm_bank_email: payload.confirm_bank_email,
+    claim_bank_email: payload.claim_bank_email,
     ifsc_code: payload.ifsc_code,
     branch_name: payload.branch_name,
     bank_pin_code: payload.bank_pin_code,
@@ -108,8 +170,6 @@ const sdbgEntryPayload = (payload, status) => {
     created_at: payload.created_at,
     created_by: payload.created_by,
   };
-
-  console.log("payloadObj", payloadObj);
 
   return successAndErrorObjectBulider(
     true,
@@ -166,4 +226,12 @@ const sdbgPayloadVendor = (payload, status) => {
   return successAndErrorObjectBulider(true, 200, VALIDATION_SUCCESSFULL, payloadObj, []);
 };
 
-module.exports = { sdbgPayloadVendor, sdbgEntryPayload };
+module.exports = {
+  sdbgPayloadVendor,
+  sdbgEntryPayload,
+  bgDatesError,
+  bgBankDetailsError,
+  bankMailUsers,
+  todayEpochSec,
+  dateToEpochSec,
+};
