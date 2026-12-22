@@ -1,6 +1,5 @@
 import React, { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { toast } from "react-toastify";
 import { useDispatch, useSelector } from "react-redux";
 import * as XLSX from "xlsx";
 import MainHeader from "../../components/MainHeader";
@@ -82,45 +81,6 @@ const TaskList = () => {
     }
   };
 
-  // ✅ BTN details fetch karne ke liye (btn_type nikalne ke liye)
-  const getBTNDetails = async (poNumber, btnNum) => {
-    try {
-      const response = await apiCallBack("GET", `po/btn?id=${poNumber}`, null, token);
-      if (response?.status && response?.data && Array.isArray(response.data)) {
-        const btnData = response.data.find((item) => item.btn_num === btnNum);
-        return btnData || null;
-      }
-      return null;
-    } catch (error) {
-      console.error("Error fetching BTN details:", error);
-      return null;
-    }
-  };
-
-  // ✅ Action button available hai ya nahi check karne ke liye
-  const shouldShowActionButton = (btnData, isDOValue) => {
-    if (!btnData) return false;
-
-    const isMaterialBillAction =
-      isDOValue &&
-      [
-        "hybrid-bill-material",
-        "advance-bill",
-        "claim-against-pbg",
-        "bill-incorrect-deductions",
-        "ld-penalty-refund",
-        "other-retentions",
-        "claim-against-jcc",
-        "bg-retention-release",
-      ].includes(btnData.btn_type);
-
-    const isServiceBillAction =
-      btnData.btn_type === "service-contract-bills" &&
-      (user?.vendor_code === btnData?.bill_certifing_authority || isDOValue || (user?.vendor_code && btnData?.delegate_to && user.vendor_code === btnData.delegate_to));
-
-    return isMaterialBillAction || isServiceBillAction;
-  };
-
   const handleRowClick = async (row) => {
     if (!row?.purchasing_doc_no || !row?.doc_type) {
       console.error("Invalid row:", row);
@@ -129,66 +89,10 @@ const TaskList = () => {
     const po = { poNumber: row.purchasing_doc_no };
     const docTypeLower = row.doc_type.toLowerCase();
 
-    // ✅ BTN ke liye: seedha Action/View page pe navigate karo, Checklist list page pe nahi
     if (docTypeLower === "btn") {
       dispatch(poHandler(po));
-      const loadingToast = toast.loading("Loading BTN details...");
-
-      try {
-        const isDOValue = await checkIsDO(row.purchasing_doc_no);
-        const btnData = await getBTNDetails(row.purchasing_doc_no, row.btn_num);
-
-        if (!btnData) {
-          toast.dismiss(loadingToast);
-          toast.error("BTN details not found!");
-          return;
-        }
-
-        const hasActionButton = shouldShowActionButton(btnData, isDOValue);
-        let navigationPath = "";
-        let navigationState = {};
-
-        if (hasActionButton) {
-          let type = btnData.btn_type;
-
-          if (btnData.btn_type === "bill-incorrect-deductions" || btnData.btn_type === "other-retentions") {
-            type = "any-other";
-          }
-
-          if (btnData.btn_type === "service-contract-bills") {
-            navigationPath = `/checklist/bill-service/edit/${row.purchasing_doc_no}`;
-            navigationState = {
-              btn_num: btnData.btn_num,
-              bill_ca: btnData.bill_certifing_authority,
-            };
-          } else {
-            navigationPath = `/checklist/${type}/edit/${row.purchasing_doc_no}`;
-            navigationState = btnData.btn_num;
-          }
-        } else {
-          let type = "";
-
-          if (btnData.btn_type === "hybrid-bill-material") type = "hybrid-bill-material";
-          else if (btnData.btn_type === "service-contract-bills") type = "bill-service";
-          else if (btnData.btn_type === "advance-bill") type = "advance-bill";
-          else if (btnData.btn_type === "claim-against-pbg") type = "claim-against-pbg";
-          else if (btnData.btn_type === "bill-incorrect-deductions") type = "any-other";
-          else if (btnData.btn_type === "other-retentions") type = "any-other";
-          else if (btnData.btn_type === "claim-against-jcc") type = "claim-against-jcc";
-          else if (btnData.btn_type === "bg-retention-release") type = "bg-retention-release";
-          else if (btnData.btn_type === "ld-penalty-refund") type = "ld-penalty-refund";
-
-          navigationPath = `/checklist/${type}/view/${row.purchasing_doc_no}`;
-          navigationState = `${btnData.btn_num}`;
-        }
-
-        toast.dismiss(loadingToast);
-        navigate(navigationPath, { state: navigationState });
-      } catch (error) {
-        console.error("Error in BTN handleRowClick:", error);
-        toast.dismiss(loadingToast);
-        toast.error("Failed to load BTN details!");
-      }
+      await checkIsDO(row.purchasing_doc_no);
+      navigate(`/invoice-and-payment-process/${row.purchasing_doc_no}`);
       return;
     }
 
