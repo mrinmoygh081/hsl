@@ -209,7 +209,7 @@ const PODetails = () => {
                             <h1>Purchase Order Details</h1>
                             <div className="d-flex">
                               {console.log("poDetails", poDetails)}
-                              <button
+                              {/* <button
                                 className="btn btn-primary me-3"
                                 onClick={() => setIsPopup(true)}
                                 style={{
@@ -220,7 +220,7 @@ const PODetails = () => {
                               </button>
                               <button className="btn btn-primary me-2" onClick={handleViewTNCMinutes}>
                                 Document Attachement
-                              </button>
+                              </button> */}
                               {isLanEnv && (
                                 <button type="button" className="btn btn-primary me-2" onClick={handleSyncLatestPO} disabled={isSyncing} title="Pull" aria-label="Pull Latest PO">
                                   {isSyncing ? (

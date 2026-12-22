@@ -1998,3 +1998,21 @@ table th {
     display: none;
   }
 }
+
+/* Highlight active milestone in sidebar */
+.aside-dark .menu .menu-item .menu-link.active {
+  background-color: #2b2b40 !important;
+  border-left: 4px solid #cbb852;
+  padding-left: 21px;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.aside-dark .menu .menu-item .menu-link.active .menu-title {
+  color: #cbb852 !important;
+}
+
+.aside-dark .menu .menu-item .menu-link.active .menu-icon,
+.aside-dark .menu .menu-item .menu-link.active .menu-icon .svg-icon {
+  color: #cbb852 !important;
+}
