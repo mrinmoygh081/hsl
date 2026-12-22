@@ -967,7 +967,7 @@ exports.list = async (req, res) => {
     await client.query("BEGIN");
 
     const purchasingDocNo = req.query.poNo;
-    const { wccid , itemId} = req.query;
+    const { wccid, itemId } = req.query;
 
     if (!purchasingDocNo) {
       await client.query("ROLLBACK");
@@ -981,7 +981,7 @@ exports.list = async (req, res) => {
     const conditions = ["w.eblen = $1"];
     const values = [purchasingDocNo];
 
-     const addFilter = (column, value) => {
+    const addFilter = (column, value) => {
       if (value?.trim()) {
         values.push(`%${value.trim()}%`);
         conditions.push(`${column} ILIKE $${values.length}`);
@@ -1060,13 +1060,11 @@ exports.list = async (req, res) => {
       OFFSET $${values.length + 2}
     `;
 
-
     const countQuery = `
       SELECT COUNT(*)::INTEGER AS total_count
       FROM public.zmm_wcc w
       ${whereClause}
     `;
-
 
     const dataResult = await poolQuery({
       client,
@@ -1074,20 +1072,33 @@ exports.list = async (req, res) => {
       values: [...values, limit, offset],
     });
 
+    updatedData = await Promise.all(
+      dataResult.map(async (item) => ({
+        ...item,
+        "Created By Name": await getUserName(client, item["Created By"], "HSL"),
+      })),
+    );
 
     const countResult = await poolQuery({
       client,
-        query: countQuery,
-        values,
+      query: countQuery,
+      values,
     });
 
     const totalCount = parseInt(countResult[0].total_count);
 
-
     await client.query("COMMIT");
 
-    resSend(res, true, 200, "Data fetched successfully.", dataResult, null,totalCount,page);
-
+    resSend(
+      res,
+      true,
+      200,
+      "Data fetched successfully.",
+      updatedData,
+      null,
+      totalCount,
+      page,
+    );
   } catch (error) {
     if (client) await client.query("ROLLBACK");
 
