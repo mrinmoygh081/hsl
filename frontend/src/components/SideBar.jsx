@@ -1,7 +1,8 @@
-import React, { Fragment } from "react";
+import React, { Fragment, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { logoutHandler } from "../redux/slices/loginSlice";
 import { Link } from "react-router-dom";
+import { FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import { sidebarData, sidebarHSLData, sidebarServicePOData } from "../data/sidebarData";
 import { poRemoveHandler } from "../redux/slices/poSlice";
 import { reConfirm } from "../utils/reConfirm";
@@ -9,6 +10,15 @@ import { reConfirm } from "../utils/reConfirm";
 export default function SideBar({ id }) {
   const dispatch = useDispatch();
   const { po, poType } = useSelector((state) => state.selectedPO);
+  const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem("hsl_sidebar_collapsed") === "true");
+
+  useEffect(() => {
+    document.body.classList.toggle("hsl-sidebar-collapsed", collapsed);
+    sessionStorage.setItem("hsl_sidebar_collapsed", String(collapsed));
+    return () => {
+      document.body.classList.remove("hsl-sidebar-collapsed");
+    };
+  }, [collapsed]);
 
   const logOutFun = () => {
     dispatch(logoutHandler());
@@ -72,6 +82,16 @@ export default function SideBar({ id }) {
 
         {/* /Aside menu */}
       </div>
+      <button
+        type="button"
+        className="hsl-sidebar-toggle"
+        onClick={() => setCollapsed((prev) => !prev)}
+        title={collapsed ? "Show Sidebar" : "Hide Sidebar"}
+        aria-label={collapsed ? "Show Sidebar" : "Hide Sidebar"}
+        aria-expanded={!collapsed}
+      >
+        {collapsed ? <FaChevronRight size={13} /> : <FaChevronLeft size={13} />}
+      </button>
     </>
   );
 }
