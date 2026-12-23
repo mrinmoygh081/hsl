@@ -18,6 +18,7 @@ import { BsChatRightText } from "react-icons/bs";
 import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
 import { PAYMENT_STATUS } from "../constants/BTNContants";
 import HrSearchableSelect from "../components/HrSearchableSelect";
+import { reConfirm } from "../utils/reConfirm";
 
 // Material bill finance flow: the Nodal Officer assigns a Dealing Finance Officer or processes the bill himself;
 // processing (statutory deductions, submit to SAP / return to DO) happens on the bill page.
@@ -176,6 +177,38 @@ const Checklist = () => {
   // Upload visibility comes from the API's PO-owner check, not only Redux isDO state.
   const canUploadPaymentAdvice =
     checkTypeArr(paymentData) && paymentData.some((item) => item?.can_upload === true);
+
+  const submitSapReversal = async (item, type, title) => {
+    try {
+      const response = await apiCallBack("POST", "po/btn/sap-reversal", {
+        btn_num: item.btn_num,
+        purchasing_doc_no: item.purchasing_doc_no,
+        type,
+      }, token);
+      if (response?.status) {
+        const result = response?.data || {};
+        const documentNo = type === "miro" ? result.mirorevdocno : result.f41revdoc;
+        const fiscalYear = type === "miro" ? result.mirorevfiscalyear : result.f41revfiscalYear;
+        const documentInfo = documentNo ? ` SAP reversal document: ${documentNo}${fiscalYear ? `/${fiscalYear}` : ""}.` : "";
+        toast.success(`${response.message || `${title} reversal completed.`}${documentInfo}`);
+        await getData();
+      } else {
+        toast.error(response?.message || `${title} reversal failed.`);
+      }
+    } catch (error) {
+      console.error(`${title} reversal failed:`, error);
+      toast.error(`${title} reversal failed.`);
+    }
+  };
+
+  const reverseSapDocument = (item, type) => {
+    const title = type === "miro" ? "MIRO" : "Retention (F-41)";
+    reConfirm(
+      { file: true },
+      () => submitSapReversal(item, type, title),
+      `Reverse the SAP ${title} document for BTN ${item.btn_num}?`,
+    );
+  };
 
   const uploadPaymentAdvice = async (btnNum, file) => {
     if (!file) return;
@@ -646,6 +679,42 @@ const Checklist = () => {
                                                   >
                                                     VIEW
                                                   </button>
+
+                                                  {Number(user?.department_id) === DEPT_FI &&
+                                                    firstItem?.sap_miro_no &&
+                                                    firstItem?.sap_miro_fiscal_year && (
+                                                      <>
+                                                        <button
+                                                          type="button"
+                                                          className="btn btn-sm btn-danger m-1"
+                                                          disabled={firstItem?.miro_reversal_status === "Y"}
+                                                          onClick={() => reverseSapDocument(firstItem, "miro")}
+                                                        >
+                                                          {firstItem?.miro_reversal_status === "Y" ? "MIRO Reversed" : "MIRO Reversal"}
+                                                        </button>
+                                                        <button
+                                                          type="button"
+                                                          className="btn btn-sm btn-danger m-1"
+                                                          disabled={firstItem?.f41_reversal_status === "Y" || !firstItem?.sap_f41_doc || !firstItem?.sap_f41_fiscal_year}
+                                                          onClick={() => reverseSapDocument(firstItem, "f41")}
+                                                          title={!firstItem?.sap_f41_doc ? "F-41 document details are not available" : ""}
+                                                        >
+                                                          {firstItem?.f41_reversal_status === "Y" ? "Retention Reversed" : "Retention Reversal"}
+                                                        </button>
+                                                        {firstItem?.sap_miro_reversal_doc_no && (
+                                                          <small className="d-block text-muted ms-1">
+                                                            MIRO reversal document: {firstItem.sap_miro_reversal_doc_no}
+                                                            {firstItem?.sap_miro_reversal_fiscal_year ? `/${firstItem.sap_miro_reversal_fiscal_year}` : ""}
+                                                          </small>
+                                                        )}
+                                                        {firstItem?.sap_f41_reversal_doc_no && (
+                                                          <small className="d-block text-muted ms-1">
+                                                            Retention reversal document: {firstItem.sap_f41_reversal_doc_no}
+                                                            {firstItem?.sap_f41_reversal_fiscal_year ? `/${firstItem.sap_f41_reversal_fiscal_year}` : ""}
+                                                          </small>
+                                                        )}
+                                                      </>
+                                                    )}
 
                                                   {/* ✅ ASSIGN button — department_id === 15 */}
                                                   {showAssignButton && (

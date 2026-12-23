@@ -21,6 +21,7 @@ const {
   getBtnDeductions,
   setBtnPaymentMode,
   financeActionBtn,
+  reverseMaterialBillSapDocument,
 } = require("../controllers/btnControllers");
 
 const {
@@ -66,6 +67,7 @@ router.get("/deductions", verifyAccessToken, getBtnDeductions);
 
 // Finance Officer: process the bill or return it to the Dealing Officer with observations
 router.post("/financeAction", verifyAccessToken, checkServerAccess(LAN_SERVER), financeActionBtn);
+router.post("/sap-reversal", verifyAccessToken, checkServerAccess(LAN_SERVER), reverseMaterialBillSapDocument);
 
 // Finance: Regular / TReDS payment flag (To-Be 6.16)
 router.post("/paymentMode", verifyAccessToken, checkServerAccess(LAN_SERVER), setBtnPaymentMode);
