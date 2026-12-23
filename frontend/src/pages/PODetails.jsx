@@ -19,7 +19,7 @@ import DynamicButton from "../Helpers/DynamicButton";
 
 // Every contractual milestone date SAP sends in zpo_milestone; flag links the ones OVMS tracks to their status
 const TIMELINE_MILESTONES = [
-  { flag: "01", label: "SDBG", dateKey: "bg_date", ackLabel: "SDBG ACKNOWLEDGEMENT DATE" },
+  { flag: "01", label: "BG", dateKey: "bg_date", ackLabel: "BG ACKNOWLEDGEMENT DATE" },
   { label: "ADVANCE BG", dateKey: "abg_date" },
   { flag: "02", label: "DRAWING", dateKey: "draw_date", ackLabel: "DRAWING ACKNOWLEDGEMENT DATE" },
   { flag: "03", label: "QAP", dateKey: "qap_date", ackLabel: "QAP ACKNOWLEDGEMENT DATE" },
@@ -53,8 +53,6 @@ const PODetails = () => {
   window.addEventListener("popstate", () => {
     dispatch(poRemoveHandler());
   });
-
-  const currentStage = poDetails?.[0]?.currentStage?.current;
 
   useEffect(() => {
     (async () => {
@@ -282,6 +280,22 @@ const PODetails = () => {
                                           <span className="label_data">{po?.currency || ""}</span>
                                         </div>
                                         <div className="card_header_data">
+                                          <span className="label">BG Percentage:</span>
+                                          <span className="label_data">{po?.bg_value ?? ""}</span>
+                                        </div>
+                                        <div className="card_header_data">
+                                          <span className="label">Advance BG Percentage:</span>
+                                          <span className="label_data">{po?.abg_value ?? ""}</span>
+                                        </div>
+                                        <div className="card_header_data">
+                                          <span className="label">Payment Term:</span>
+                                          <span className="label_data">{po?.zterm || ""}</span>
+                                        </div>
+                                        <div className="card_header_data">
+                                          <span className="label">Payment Term Description:</span>
+                                          <span className="label_data">{po?.text1 || ""}</span>
+                                        </div>
+                                        <div className="card_header_data">
                                           <span className="label_data">{/* PO Acceptance Date */}</span>
                                         </div>
                                       </div>
@@ -293,15 +307,6 @@ const PODetails = () => {
                                     <div className="col-8">
                                       <div className="card card-xxl-stretch mb-5 mb-xxl-8">
                                         <div className="card-body py-3">
-                                          <div className="card_header_data">
-                                            <span className="label" style={{ fontSize: "medium" }}>
-                                              Current Stage:
-                                            </span>
-                                            <span className="label_data" style={{ fontSize: "medium" }}>
-                                              {currentStage || "Not available"}
-                                            </span>
-                                          </div>
-
                                           {po?.timeline &&
                                             checkTypeArr(po.timeline) &&
                                             po.timeline.map((item, i) => {
@@ -316,9 +321,10 @@ const PODetails = () => {
                                                   {checkTypeArr(item?.milestones) &&
                                                     item.milestones.map((ms) => {
                                                       const msStatus = getStatusText(item?.current_status, ms.mid);
+                                                      const milestoneName = String(ms.mtext || ms.mid).trim().toUpperCase() === "SDBG" ? "BG" : ms.mtext || ms.mid;
                                                       return (
                                                         <div className="card_header_data" key={ms.mid || ms.mtext}>
-                                                          <span className="label">{ms.mtext || ms.mid} :</span>
+                                                          <span className="label">{milestoneName} :</span>
                                                           <span className="label_data">
                                                             {ms.plan_date ? formatDate(ms.plan_date) : "Not Updated"}
                                                             {msStatus && (
