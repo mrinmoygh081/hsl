@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const inspectionReleaseNoteController = require("../controllers/poController/inspectionReleaseNoteController");
-const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 const { verifyAccessToken } = require("../services/jwt.services");
 
 /* -------------------------------------------------------------
@@ -11,7 +11,7 @@ const { verifyAccessToken } = require("../services/jwt.services");
 router.post(
   "/submitIRN",
   verifyAccessToken,
-  dynamicallyUpload.single("file"),
+  ...docUpload(["PDF", "ZIP"]).single("file"),
   inspectionReleaseNoteController.inspectionReleaseNote
 );
 

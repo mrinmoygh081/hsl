@@ -12,18 +12,29 @@ import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
-import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES, INSP_DESIGN_ACTIONS, INSP_DESIGN_COMMENT } from "../constants/dispatchConstants";
+import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES, INSP_DESIGN_COMMENT } from "../constants/dispatchConstants";
+import { ICL_ACTIONS, INSPECTION_STATUS_ACTIONS } from "../constants/docActionTypes";
 import usePoIsDO from "../hooks/usePoIsDO";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 
-// Vendor uploads inspection documents; Design dept comments and gives dispatch clearance (To-Be 6.7)
-const VENDOR_ACTIONS = [
-  "INSPECTION CALL LETTER",
-  "FINAL INSPECTION/FATS CALL LETTER",
-  "OTHERS",
-];
+// Vendor uploads inspection documents; the DO replies and the Design dept comments (To-Be 6.7).
+// The same screen serves the Inspection Call Letter and the Inspection Status (visit reports) pages.
+export const ICL_CONFIG = {
+  title: "Inspection Call Letter",
+  api: "po/inspectionCallLetter",
+  submitPath: "insp",
+  vendorActions: ICL_ACTIONS,
+  withDates: true,
+};
+export const INSPECTION_STATUS_CONFIG = {
+  title: "Inspection Status",
+  api: "po/inspectionStatus",
+  submitPath: "inspStatus",
+  vendorActions: INSPECTION_STATUS_ACTIONS,
+  withDates: false,
+};
 
-const InspectionCall = () => {
+const InspectionCall = ({ config = ICL_CONFIG }) => {
   const [isPopup, setIsPopup] = useState(false);
   const [inspectioncall, setInspectioncall] = useState([]);
   const { id } = useParams();
@@ -35,7 +46,7 @@ const InspectionCall = () => {
   // Vendor uploads; the PO's Dealing Officer replies (Design department can also respond)
   const isDO = usePoIsDO(id);
   const canAct = isVendor || isDesign || isDO;
-  const actionOptions = isVendor ? VENDOR_ACTIONS : INSP_DESIGN_ACTIONS;
+  const actionOptions = config.vendorActions;
   const { clearance, reload: reloadClearance } = useDispatchClearance(id, token);
   const [formData, setFormData] = useState({
     actionType: "",
@@ -51,7 +62,7 @@ const InspectionCall = () => {
     try {
       const data = await apiCallBack(
         "GET",
-        `po/inspectioncallletter/list?poNo=${id}`,
+        `${config.api}/list?poNo=${id}`,
         null,
         token
       );
@@ -79,10 +90,10 @@ const InspectionCall = () => {
       if (!InspectioncallFile) {
         return toast.warn("Please select a file to upload.");
       }
-      if (!fromDate || !toDate) {
+      if (config.withDates && (!fromDate || !toDate)) {
         return toast.warn("Please provide valid From Date and To Date.");
       }
-      if (fromDate > toDate) {
+      if (config.withDates && fromDate > toDate) {
         return toast.warn("From Date cannot be greater than To Date.");
       }
     }
@@ -101,13 +112,15 @@ const InspectionCall = () => {
         formDataToSend.append("action_type", actionType || INSP_DESIGN_COMMENT);
       } else if (isVendor) {
         formDataToSend.append("action_type", actionType);
-        formDataToSend.append("from_date", fromDate);
-        formDataToSend.append("to_date", toDate);
+        if (config.withDates) {
+          formDataToSend.append("from_date", fromDate);
+          formDataToSend.append("to_date", toDate);
+        }
       }
 
       const response = await apiCallBack(
         "POST",
-        "po/inspectionCallLetter/insp",
+        `${config.api}/${config.submitPath}`,
         formDataToSend,
         token
       );
@@ -139,7 +152,7 @@ const InspectionCall = () => {
         <div className="page d-flex flex-row flex-column-fluid">
           <SideBar />
           <div className="wrapper d-flex flex-column flex-row-fluid">
-            <Header title={"Inspection Call Letter"} id={id} />
+            <Header title={config.title} id={id} />
             <div className="content d-flex flex-column flex-column-fluid">
               <div className="post d-flex flex-column-fluid">
                 <div className="container">
@@ -169,8 +182,12 @@ const InspectionCall = () => {
                                   <th>File Info</th>
                                   <th>Action By</th>
                                   <th>Action Type</th>
-                                  <th>From Date</th>
-                                  <th>To Date</th>
+                                  {config.withDates && (
+                                    <>
+                                      <th>From Date</th>
+                                      <th>To Date</th>
+                                    </>
+                                  )}
                                   <th className="min-w-150px">Remarks</th>
                                 </tr>
                               </thead>
@@ -180,7 +197,7 @@ const InspectionCall = () => {
                                     <tr></tr>
                                     <tr>
                                       <td colSpan={10}>
-                                        <SkeletonLoader col={7} row={6} />
+                                        <SkeletonLoader col={config.withDates ? 7 : 5} row={6} />
                                       </td>
                                     </tr>
                                   </>
@@ -211,16 +228,16 @@ const InspectionCall = () => {
                                             {inspection.created_by_id})
                                           </td>
                                           <td>{inspection.action_type}</td>
-                                          <td className="table_center">
-                                            {inspection.from_date
-                                              ? formatDate(inspection.from_date)
-                                              : "--"}
-                                          </td>
-                                          <td className="table_center">
-                                            {inspection.to_date
-                                              ? formatDate(inspection.to_date)
-                                              : "--"}
-                                          </td>
+                                          {config.withDates && (
+                                            <>
+                                              <td className="table_center">
+                                                {inspection.from_date ? formatDate(inspection.from_date) : "--"}
+                                              </td>
+                                              <td className="table_center">
+                                                {inspection.to_date ? formatDate(inspection.to_date) : "--"}
+                                              </td>
+                                            </>
+                                          )}
                                           <td>{inspection.remarks}</td>
                                         </tr>
                                       ))}
@@ -291,6 +308,8 @@ const InspectionCall = () => {
                         </div>
                       </div>
 
+                      {config.withDates && (
+                        <>
                       <div className="col-md-6 col-12">
                         <div className="mb-3">
                           <label className="form-label">
@@ -331,6 +350,8 @@ const InspectionCall = () => {
                           />
                         </div>
                       </div>
+                        </>
+                      )}
                     </>
                   )}
 

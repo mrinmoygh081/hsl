@@ -13,6 +13,25 @@ const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const { getLastAssignee, getAssigneeList, checkIsAssigned, getFristRow, checkIsApprovedRejected, checkPoType } = require("../../services/lastassignee.servces");
 const { isDealingOfficer } = require("../../services/onBehalf.services");
+const { DRAWING_ACTIONS, DRAWING_REVISED, DRAWING_3D_MODEL } = require("../../lib/docActionTypes");
+const { FILE_GROUPS, extOf, typeLabel } = require("../../lib/docUpload");
+const { unlink } = require("fs");
+
+// Vendor upload rules: action type from the list; a revised drawing goes against an existing reference and is
+// required after ACCEPTED (with observations) / REJECTED; 3D models are STP / IGS, drawings PDF / AutoCAD.
+const drawingSubmitError = (payload, file, latestStatus) => {
+  const action = payload.actionType;
+  if (!DRAWING_ACTIONS.includes(action)) return "Please choose a valid Action Type.";
+  const isRevision = [ACCEPTED, REJECTED].includes(latestStatus);
+  if (action === DRAWING_REVISED && !payload.reference_no) return "Revised drawings can be submitted only against an existing reference no.";
+  if (isRevision && action !== DRAWING_REVISED) return `Please choose "${DRAWING_REVISED}" to submit the revised drawing.`;
+  if ((!payload.reference_no || isRevision) && !file) return "Please upload the drawing file.";
+  if (file) {
+    const allowed = action === DRAWING_3D_MODEL ? FILE_GROUPS.MODEL_3D : [...FILE_GROUPS.PDF, ...FILE_GROUPS.CAD];
+    if (!allowed.includes(extOf(file.originalname))) return `${action}: only ${typeLabel(allowed)} files are allowed.`;
+  }
+  return null;
+};
 
 // true = no action allowed on this reference.
 // APPROVED / ACKNOWLEDGED closes the reference for everyone. After REJECTED the vendor may upload again,
@@ -415,9 +434,19 @@ const submitDrawingFn = async (req, res) => {
         return resSend(res, false, 200, Message.YOU_CANT_TAKE_ACTION_AGAINST_REF_NO, null, null);
       }
       existingReferenceNo = payload.reference_no;
-      // officer is optional on re-upload: keep the officer of the last submission
-      if (!payload.assign_to) {
-        payload.assign_to = refRows.find((r) => r.status === SUBMITTED && r.assign_to)?.assign_to;
+      // the officer stays the one of the last submission
+      payload.assign_to = refRows.find((r) => r.status === SUBMITTED && r.assign_to)?.assign_to || payload.assign_to;
+    }
+
+    if (tokenData.user_type == USER_TYPE_VENDOR) {
+      const latestStatus = existingReferenceNo ? (await getQuery({
+        query: `SELECT status FROM ${DRAWING} WHERE purchasing_doc_no = $1 AND reference_no = $2 ORDER BY created_at DESC, id DESC LIMIT 1`,
+        values: [payload.purchasing_doc_no, existingReferenceNo],
+      }))[0]?.status : null;
+      const err = drawingSubmitError(payload, req.file, latestStatus);
+      if (err) {
+        if (req.file) unlink(req.file.path, () => {});
+        return resSend(res, false, 400, err, null, null);
       }
     }
 

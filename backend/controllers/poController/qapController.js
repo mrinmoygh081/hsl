@@ -10,6 +10,7 @@ const { QAP_UPLOAD_BY_VENDOR, QAP_ASSIGNMENT, QAP_APPROVE_REJECT, QAP_ACCEPT_UPD
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
 const Messages = require("../../utils/messages");
+const { QAP_ACTIONS, QAP_FILE_ACTIONS } = require("../../lib/docActionTypes");
 
 // Departments allowed to keep a QAP draft (same ids as the frontend: 2 = Design, 3 = QAP)
 const QAP_DRAFT_DEPARTMENTS = new Set([USER_TYPE_HSL_DRAWING, 3]);
@@ -172,6 +173,12 @@ const submitQAP = async (req, res) => {
       }
     }
     if (tokenData.user_type === USER_TYPE_VENDOR) {
+      if (!QAP_ACTIONS.includes(payload.action_type)) {
+        return resSend(res, false, 200, "Please choose a valid Action Type.", null, null);
+      }
+      if (QAP_FILE_ACTIONS.includes(payload.action_type) && !filePath) {
+        return resSend(res, false, 200, Messages.FILE_REQUIRED_MSG, null, null);
+      }
       if (payload.reference_no || payload.reference_no != "") {
         let count_val = await checkIsApprovedOrRejected(client, purchasing_doc_no, payload.reference_no, true);
         if (count_val > 0) {

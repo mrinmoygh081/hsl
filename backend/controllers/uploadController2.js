@@ -58,11 +58,11 @@ const hasActivePdfContent = (filePath) => {
 };
 
 // --- HELPER 3: ZIP CONTENT INSPECTOR (Stop ZIP Bombs / Exes) ---
-const validateZipContents = async (zipPath) => {
+const validateZipContents = async (zipPath, allowOffice = false) => {
     try {
         const directory = await unzipper.Open.file(zipPath);
-        // Allowed extensions INSIDE the zip
-        const allowed = ['.pdf', '.png', '.jpg', '.jpeg', '.docx', '.xlsx'];
+        // Allowed extensions INSIDE the zip. Word / Excel only for HR compliance uploads.
+        const allowed = ['.pdf', '.png', '.jpg', '.jpeg', ...(allowOffice ? ['.docx', '.xlsx'] : [])];
         let totalSize = 0;
 
         for (const file of directory.files) {
@@ -196,7 +196,7 @@ const uploaFileStreamController2 = async (req, res) => {
 
           } else if (realType.ext === "zip") {
             // GAP 1 & 4 FIX: Check Zip Contents & Size
-            const isZipSafe = await validateZipContents(tempFilePath);
+            const isZipSafe = await validateZipContents(tempFilePath, /^hr$/i.test(formFields.type || ""));
             if (!isZipSafe) {
               throw new Error(
                 "SECURITY_RISK: Zip contains forbidden files or is too large.",

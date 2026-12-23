@@ -1,335 +1,154 @@
+/**
+ * Inspection documents: Inspection Call Letter (table inspection_call_letter) and Inspection Status
+ * (table inspection_status). Both share one flow: the vendor uploads, the PO's Dealing Officer replies and the
+ * Design department can respond. Dispatch clearance (grant / not grant) stays on the Inspection Call Letter.
+ */
 const { resSend } = require("../../lib/resSend");
 const { query, getQuery } = require("../../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../../lib/utils");
-const { INSERT, USER_TYPE_VENDOR, INSP_DESIGN_ACTIONS } = require("../../lib/constant");
+const { INSERT, USER_TYPE_VENDOR, INSP_DESIGN_ACTIONS, INSP_DESIGN_COMMENT } = require("../../lib/constant");
 const { DRAWING } = require("../../lib/depertmentMaster");
-const { INSP_DESIGN_RESPONSE, DISPATCH_DOC_REPLY } = require("../../lib/event");
+const { INSP_DESIGN_RESPONSE, DISPATCH_DOC_REPLY, INSP_CALL_LETTER_UPLOAD } = require("../../lib/event");
 const { isDealingOfficer } = require("../../services/onBehalf.services");
 const { notifyPoUsers } = require("../../services/poMail.services");
 const { getLatestDispatchClearance } = require("../../services/dispatch.services");
-const { INSPECTIONCALLLETTER } = require("../../lib/tableName");
+const { INSPECTIONCALLLETTER, INSPECTIONSTATUS } = require("../../lib/tableName");
 const { inspectionCallLetterPayload } = require("../../services/po.services");
-const { INSP_CALL_LETTER_UPLOAD } = require("../../lib/event");
 const { getUserDetailsQuery } = require("../../utils/mailFunc");
 const { sendMail } = require("../../services/mail.services");
+const { ICL_ACTIONS, INSPECTION_STATUS_ACTIONS } = require("../../lib/docActionTypes");
 const Message = require("../../utils/messages");
 
 const INSP_DO_REPLY = "DO OBSERVATION";
 
-// ----------------------------------------------------------------------
+const isValidDate = (date) => {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+};
 
+/** From / To date of the inspection: optional, but valid when given */
+const datesError = (from_date, to_date) => {
+  if (from_date && !isValidDate(from_date)) return "Invalid From Date. Use YYYY-MM-DD format.";
+  if (to_date && !isValidDate(to_date)) return "Invalid To Date. Use YYYY-MM-DD format.";
+  if (from_date && to_date && from_date > to_date) return "From Date cannot be greater than To Date.";
+  return null;
+};
 
+/**
+ * @param {{ table: string, document: string, vendorActions: string[], designActions: string[], withDates: boolean }} cfg
+ */
+const makeInspectionDocHandlers = (cfg) => {
+  const submit = async (req, res) => {
+    try {
+      const tokenData = { ...req.tokenData };
+      const { purchasing_doc_no } = req.body || {};
+      if (!purchasing_doc_no) return resSend(res, false, 400, "Purchasing document number is required.", null, null);
 
-const inspectionCallLetter = async (req, res) => {
-  try {
-    let fileData = {};
-
-    if (req.file) {
-      fileData = {
-        fileName: req.file.filename,
-        filePath: req.file.path,
-        fileType: req.file.mimetype,
-        fileSize: req.file.size,
-      };
-    }
-
-    const tokenData = { ...req.tokenData };
-
-
-    const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
-
-    // Vendor uploads; the PO's Dealing Officer replies (Design department can also respond)
-    const isDesign =
-      !isVendor && Number(tokenData.department_id) === DRAWING;
-    const isDO =
-      !isVendor && !!req.body?.purchasing_doc_no &&
-      (await isDealingOfficer(null, req.body.purchasing_doc_no, tokenData.vendor_code));
-
-    if (!isVendor && !isDesign && !isDO) {
-      return resSend(
-        res,
-        false,
-        200,
-        "Only the vendor, the Dealing Officer or the Design department can act on inspection documents.",
-        null,
-        null
-      );
-    }
-
-    const by = isVendor ? "VENDOR" : "HSL";
-
-    // Purchasing document number is mandatory
-    if (!req.body?.purchasing_doc_no) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Purchasing document number is required.",
-        null,
-        null
-      );
-    }
-
-    // Optional From Date and To Date validation
-    const { from_date, to_date } = req.body;
-
-    const isValidDate = (date) => {
-      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return false;
+      const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
+      const isDesign = !isVendor && Number(tokenData.department_id) === DRAWING;
+      const isDO = !isVendor && (await isDealingOfficer(null, purchasing_doc_no, tokenData.vendor_code));
+      if (!isVendor && !isDesign && !isDO) {
+        return resSend(res, false, 200, "Only the vendor, the Dealing Officer or the Design department can act on inspection documents.", null, null);
       }
 
-      const parsedDate = new Date(`${date}T00:00:00Z`);
+      const from_date = cfg.withDates ? req.body.from_date || null : null;
+      const to_date = cfg.withDates ? req.body.to_date || null : null;
+      const dateErr = datesError(from_date, to_date);
+      if (dateErr) return resSend(res, false, 400, dateErr, null, null);
 
-      return (
-        !isNaN(parsedDate.getTime()) &&
-        parsedDate.toISOString().slice(0, 10) === date
-      );
-    };
-
-    if (from_date && !isValidDate(from_date)) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Invalid From Date. Use YYYY-MM-DD format.",
-        null,
-        null
-      );
-    }
-
-    if (to_date && !isValidDate(to_date)) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Invalid To Date. Use YYYY-MM-DD format.",
-        null,
-        null
-      );
-    }
-
-    if (from_date && to_date && from_date > to_date) {
-      return resSend(
-        res,
-        false,
-        400,
-        "From Date cannot be greater than To Date.",
-        null,
-        null
-      );
-    }
-
-    // Get PO vendor code
-    const vendorCode = isVendor
-      ? tokenData.vendor_code
-      : (
-          await getQuery({
-            query: `SELECT lifnr FROM ekko WHERE ebeln = $1`,
-            values: [req.body.purchasing_doc_no],
-          })
-        )[0]?.lifnr;
-
-    if (!vendorCode) {
-      return resSend(
-        res,
-        false,
-        200,
-        "PO not found.",
-        null,
-        null
-      );
-    }
-
-    const payload = {
-      ...req.body,
-      from_date: from_date || null,
-      to_date: to_date || null,
-      vendor_code: vendorCode,
-      created_at: getEpochTime(),
-      created_by_id: isVendor
+      const vendorCode = isVendor
         ? tokenData.vendor_code
-        : tokenData.sub || tokenData.vendor_code,
-      updated_by: by,
-      ...fileData,
-    };
+        : (await getQuery({ query: `SELECT lifnr FROM ekko WHERE ebeln = $1`, values: [purchasing_doc_no] }))[0]?.lifnr;
+      if (!vendorCode) return resSend(res, false, 200, "PO not found.", null, null);
 
-    // Officer replies need remarks
-    if (!isVendor && !String(payload.remarks || "").trim()) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Remarks are mandatory.",
-        null,
-        null
-      );
-    }
+      const payload = {
+        ...req.body,
+        from_date,
+        to_date,
+        vendor_code: vendorCode,
+        created_at: getEpochTime(),
+        created_by_id: isVendor ? tokenData.vendor_code : tokenData.sub || tokenData.vendor_code,
+        updated_by: isVendor ? "VENDOR" : "HSL",
+        fileName: req.file?.filename,
+        filePath: req.file?.path,
+      };
 
-    // A Dealing Officer reply (Design actions stay with the Design department)
-    const isDesignAction = isDesign && INSP_DESIGN_ACTIONS.includes(payload.action_type);
-    if (!isVendor && !isDesignAction && isDO) {
-      payload.action_type = INSP_DO_REPLY;
-      payload.from_date = null;
-      payload.to_date = null;
-    }
-
-    // Vendor cannot perform Design actions
-    if (
-      isVendor &&
-      payload.action_type &&
-      INSP_DESIGN_ACTIONS.includes(payload.action_type)
-    ) {
-      return resSend(
-        res,
-        false,
-        200,
-        "This action is reserved for the Design department.",
-        null,
-        null
-      );
-    }
-
-    // Validate Design action only when supplied
-    if (
-      isDesign && !isDO &&
-      payload.action_type &&
-      !INSP_DESIGN_ACTIONS.includes(payload.action_type)
-    ) {
-      return resSend(
-        res,
-        false,
-        400,
-        "Invalid Design action.",
-        null,
-        null
-      );
-    }
-
-    // Prepare insert payload
-    const insertObj = inspectionCallLetterPayload(payload);
-
-    const { q, val } = generateQuery(
-      INSERT,
-      INSPECTIONCALLLETTER,
-      insertObj
-    );
-
-    const response = await query({
-      query: q,
-      values: val,
-    });
-
-    if (response.rowCount) {
-      if (payload.action_type === INSP_DO_REPLY) {
-        notifyPoUsers(
-          DISPATCH_DOC_REPLY,
-          insertObj.purchasing_doc_no,
-          { ...insertObj, document: "Inspection Call Letter" },
-          "vendor",
-          vendorCode
-        );
-      } else if (isDesign) {
-        notifyPoUsers(
-          INSP_DESIGN_RESPONSE,
-          insertObj.purchasing_doc_no,
-          insertObj
-        );
+      if (isVendor) {
+        if (!cfg.vendorActions.includes(payload.action_type)) return resSend(res, false, 400, "Please choose a valid Action Type.", null, null);
+        if (!req.file) return resSend(res, false, 400, "Please select a file to upload.", null, null);
       } else {
-        handleEmail(insertObj);
+        if (!String(payload.remarks || "").trim()) return resSend(res, false, 400, "Remarks are mandatory.", null, null);
+        const isDesignAction = isDesign && cfg.designActions.includes(payload.action_type);
+        if (!isDesignAction && isDO) {
+          // a Dealing Officer reply (Design actions stay with the Design department)
+          payload.action_type = INSP_DO_REPLY;
+          payload.from_date = null;
+          payload.to_date = null;
+        } else if (!isDesignAction) {
+          return resSend(res, false, 400, "Invalid Design action.", null, null);
+        }
       }
 
-      return resSend(
-        res,
-        true,
-        200,
-        "Inspection call letter inserted successfully!",
-        response,
-        null
-      );
+      const insertObj = inspectionCallLetterPayload(payload);
+      const { q, val } = generateQuery(INSERT, cfg.table, insertObj);
+      const response = await query({ query: q, values: val });
+      if (!response.rowCount) return resSend(res, false, 400, "No data inserted", null, null);
+
+      const mailData = { ...insertObj, document: cfg.document };
+      if (payload.action_type === INSP_DO_REPLY) {
+        notifyPoUsers(DISPATCH_DOC_REPLY, purchasing_doc_no, mailData, "vendor", vendorCode);
+      } else if (isDesign) {
+        notifyPoUsers(INSP_DESIGN_RESPONSE, purchasing_doc_no, mailData);
+      } else {
+        handleEmail(mailData);
+      }
+      return resSend(res, true, 200, `${cfg.document} submitted successfully!`, response, null);
+    } catch (error) {
+      console.error(`${cfg.document} Error:`, error);
+      return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
     }
+  };
 
-    return resSend(
-      res,
-      false,
-      400,
-      "No data inserted",
-      null,
-      null
-    );
+  const list = async (req, res) => {
+    try {
+      const { poNo, from_date, to_date } = req.query;
+      if (!poNo) return resSend(res, false, 400, "Please send poNo", null, "");
 
-  } catch (error) {
-    console.error("Inspection Call Letter Error:", error);
+      let sql = `SELECT d.* FROM ${cfg.table} AS d WHERE purchasing_doc_no = $1`;
+      const values = [poNo];
+      if (cfg.withDates && from_date && to_date) {
+        sql += ` AND from_date >= $2 AND to_date <= $3`;
+        values.push(from_date, to_date);
+      }
+      sql += ` ORDER BY created_at DESC`;
 
-    return resSend(
-      res,
-      false,
-      500,
-      Message.SOMTHING_WENT_WRONG,
-      null,
-      null
-    );
-  }
+      const result = await query({ query: sql, values });
+      return resSend(res, true, 200, `${cfg.document} fetched`, result.rows, "");
+    } catch (err) {
+      console.error(`${cfg.document} list`, err);
+      return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, "");
+    }
+  };
+
+  return { submit, list };
 };
 
+const callLetter = makeInspectionDocHandlers({
+  table: INSPECTIONCALLLETTER,
+  document: "Inspection Call Letter",
+  vendorActions: ICL_ACTIONS,
+  designActions: INSP_DESIGN_ACTIONS,
+  withDates: true,
+});
 
-
-
-const List = async (req, res) => {
-  try {
-    const { poNo, from_date, to_date } = req.query;
-
-    if (!poNo) {
-      return resSend(res, false, 400, "Please send poNo", null, "");
-    }
-
-    let insp_call_query = `
-      SELECT call_ltr.*
-      FROM inspection_call_letter AS call_ltr
-      WHERE purchasing_doc_no = $1
-    `;
-
-    const values = [poNo];
-
-    // Apply date filter only when both dates are provided
-    if (from_date && to_date) {
-      insp_call_query += `
-        AND from_date >= $2
-        AND to_date <= $3
-      `;
-      values.push(from_date, to_date);
-    }
-
-    insp_call_query += ` ORDER BY created_at DESC`;
-
-    const result = await query({
-      query: insp_call_query,
-      values
-    });
-
-    return resSend(
-      res,
-      true,
-      200,
-      "Inspection call letter fetched",
-      result.rows,
-      ""
-    );
-
-  } catch (err) {
-    console.error("data not fetched", err);
-
-    return resSend(
-      res,
-      false,
-      500,
-      Message.SOMTHING_WENT_WRONG,
-      null,
-      ""
-    );
-  }
-};
-
-
+const inspectionStatus = makeInspectionDocHandlers({
+  table: INSPECTIONSTATUS,
+  document: "Inspection Status",
+  vendorActions: INSPECTION_STATUS_ACTIONS,
+  designActions: [INSP_DESIGN_COMMENT],
+  withDates: false,
+});
 
 /** Latest dispatch clearance of the PO (To-Be 6.7). GET /po/inspectionCallLetter/clearance?poNo= */
 const dispatchClearance = async (req, res) => {
@@ -343,31 +162,20 @@ const dispatchClearance = async (req, res) => {
   }
 };
 
+/** Vendor upload: mail the PO's Dealing Officer */
 async function handleEmail(data) {
   try {
-    console.log("EMAIL DATA:", data);
-
-    const poNo = data.purchasing_doc_no;
-
-    const getDoQuery = getUserDetailsQuery("do", "$1");
-
-    const doDetails = await getQuery({
-      query: getDoQuery,
-      values: [poNo],
-    });
-
-    console.log("DO DETAILS:", doDetails);
-
-    await sendMail(
-      INSP_CALL_LETTER_UPLOAD,
-      data,
-      { users: doDetails },
-      INSP_CALL_LETTER_UPLOAD
-    );
-
+    const doDetails = await getQuery({ query: getUserDetailsQuery("do", "$1"), values: [data.purchasing_doc_no] });
+    await sendMail(INSP_CALL_LETTER_UPLOAD, data, { users: doDetails }, INSP_CALL_LETTER_UPLOAD);
   } catch (error) {
     console.error("handleEmail ERROR:", error.message, error.stack);
   }
 }
 
-module.exports = { inspectionCallLetter, List, dispatchClearance };
+module.exports = {
+  inspectionCallLetter: callLetter.submit,
+  List: callLetter.list,
+  inspectionStatusSubmit: inspectionStatus.submit,
+  inspectionStatusList: inspectionStatus.list,
+  dispatchClearance,
+};

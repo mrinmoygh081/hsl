@@ -321,6 +321,7 @@ const fileNameType = {
   pbg: "BTN",
   "submit-jcc": "BTN",
   insp: "INSPL",
+  inspStatus: "INSPS",
   tncminutes: "TNC",
   submit: "DRAWING",
   qrSubmit: "QR",

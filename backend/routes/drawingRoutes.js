@@ -2,6 +2,7 @@ const express = require("express");
 const { verifyAccessToken } = require("../services/jwt.services");
 const drawingController = require("../controllers/poController/drawingController");
 const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 
 const router = express.Router();
 
@@ -12,7 +13,8 @@ const router = express.Router();
 router.post(
   "/submit",
   verifyAccessToken,
-  dynamicallyUpload.single("file"),
+  // drawings in PDF / AutoCAD, 3D models in STP / IGS
+  ...docUpload(["PDF", "CAD", "MODEL_3D"]).single("file"),
   drawingController.submitDrawingFn
 );
 

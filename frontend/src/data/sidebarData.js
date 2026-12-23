@@ -8,7 +8,7 @@ export const sidebarData = [
     link: "/sdbg",
   },
   {
-    title: "Drawing Approval Status",
+    title: "Binding Data",
     link: "/drawing",
   },
   {
@@ -22,6 +22,10 @@ export const sidebarData = [
   {
     title: "Inspection Call Letter",
     link: "/inspection",
+  },
+  {
+    title: "Inspection Status",
+    link: "/inspection-status",
   },
   {
     title: "Dispatch Clearance",

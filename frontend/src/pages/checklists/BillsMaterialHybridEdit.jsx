@@ -210,8 +210,7 @@ const AnyOtherDynamicFields = ({ typeKey, valueKey, amountKey, remarksKey, fileK
   );
 };
 
-const escapeHtml = (v) =>
-  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const escapeHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /** SAP MIRO / ZFBC rejected the Finance approval: show SAP's own messages */
 const showSapError = ({ stage, messages } = {}) => {
@@ -684,7 +683,6 @@ const BillsMaterialHybridEdit = () => {
                                                 Simple bill - vendor uploaded the invoice only
                                               </div>
                                             </td>
-                                            {console.log("doGrns", doGrns)}
                                             <td className="btn_value" style={{ minWidth: "420px" }}>
                                               <GrnSelect poNo={id} token={token} invoiceNo={data?.invoice_no} btnNum={state} value={doGrns} onChange={setDoGrns} />
                                               <div className="mt-2">
@@ -855,7 +853,11 @@ const BillsMaterialHybridEdit = () => {
                                           <td>BG Retention</td>
                                           <td className="btn_value">
                                             <b>{bgRetention.toFixed(2)}</b>
-                                            {bgRetentionPct > 0 && <span className="ms-1">({bgRetentionPct}% of Net Basic {num(data?.net_claim_amount).toFixed(2)})</span>}
+                                            {bgRetentionPct > 0 && (
+                                              <span className="ms-1">
+                                                ({bgRetentionPct}% of Net Basic {num(data?.net_claim_amount).toFixed(2)})
+                                              </span>
+                                            )}
                                             {canDoEdit && deductionDefaults && (
                                               <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
                                                 {deductionDefaults.bg_approved

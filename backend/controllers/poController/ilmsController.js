@@ -3,6 +3,7 @@ const { resSend } = require("../../lib/resSend");
 const { getQuery, poolClient, poolQuery } = require("../../config/pgDbConfig");
 const { generateQuery, getEpochTime } = require("../../lib/utils");
 const { INSERT, USER_TYPE_VENDOR, MID_ILMS, BLANK_ASSIGN_USER_CODE } = require("../../lib/constant");
+const { ILMS_ACTIONS } = require("../../lib/docActionTypes");
 const { ILMS } = require("../../lib/tableName");
 const { SUBMITTED, ACCEPTED, APPROVED,REJECTED } = require("../../lib/status");
 const { sendMail } = require("../../services/mail.services");
@@ -61,6 +62,9 @@ const submitILMS = async (req, res) => {
       return resSend(res, false, 200, Message.LOGIN_AS_VALID_USER, Message.API_HAS_NO_ACCESS, null);
     }
 
+    if (isVendor && !ILMS_ACTIONS.includes(body.type)) {
+      return resSend(res, false, 200, "Please choose a valid Action Type.", null, null);
+    }
     if (isVendor && !fileData.file_name) {
       return resSend(res, false, 200, Message.MANDATORY_INPUTS_REQUIRED, "File Missing", null);
     }

@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const controllers = require("../controllers/poController/shippingDocumentsController");
-const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 const { verifyAccessToken } = require("../services/jwt.services");
 
 /* -------------------------------------------------------------
@@ -11,7 +11,7 @@ const { verifyAccessToken } = require("../services/jwt.services");
 router.post(
   "/sdoc",
   verifyAccessToken,
-  dynamicallyUpload.single("file"),
+  ...docUpload(["PDF", "ZIP"]).array("file", 20),
   controllers.shippingDocuments
 );
 
