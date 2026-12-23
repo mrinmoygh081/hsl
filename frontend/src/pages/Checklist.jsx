@@ -19,6 +19,7 @@ import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
 import { PAYMENT_STATUS } from "../constants/BTNContants";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import { reConfirm } from "../utils/reConfirm";
+import RetentionReleasePopup from "../components/RetentionReleasePopup";
 
 // Material bill finance flow: the Nodal Officer assigns a Dealing Finance Officer or processes the bill himself;
 // processing (statutory deductions, submit to SAP / return to DO) happens on the bill page.
@@ -34,6 +35,7 @@ const Checklist = () => {
   const [xlsxData, setXlsxData] = useState([]);
   const { pathname, state } = useLocation();
   const [isAssignPopup, setIsAssignPopup] = useState(false);
+  const [retentionReleaseItem, setRetentionReleaseItem] = useState(null);
   const [empOption, setEmpOption] = useState([]);
   const [financeEmpOption, setFinanceEmpOption] = useState([]);
   const [assign, setAssign] = useState({
@@ -701,6 +703,16 @@ const Checklist = () => {
                                                         >
                                                           {firstItem?.f41_reversal_status === "Y" ? "Retention Reversed" : "Retention Reversal"}
                                                         </button>
+                                                        {firstItem?.sap_f41_doc && firstItem?.sap_f41_fiscal_year && (
+                                                          <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-success m-1"
+                                                            disabled={firstItem?.f41_reversal_status === "Y" || firstItem?.miro_reversal_status === "Y"}
+                                                            onClick={() => setRetentionReleaseItem(firstItem)}
+                                                          >
+                                                            Retention Release
+                                                          </button>
+                                                        )}
                                                         {firstItem?.sap_miro_reversal_doc_no && (
                                                           <small className="d-block text-muted ms-1">
                                                             MIRO reversal document: {firstItem.sap_miro_reversal_doc_no}
@@ -905,6 +917,14 @@ const Checklist = () => {
                               }}
                               onClick={closePopup}
                             />
+
+                            {retentionReleaseItem && (
+                              <RetentionReleasePopup
+                                item={retentionReleaseItem}
+                                token={token}
+                                onClose={() => setRetentionReleaseItem(null)}
+                              />
+                            )}
 
                             {isAssignPopup && (
                               <div className="popup active">

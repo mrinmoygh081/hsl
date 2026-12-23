@@ -388,4 +388,18 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
   return { live: true, success: true, status: SAP_ZFBC_SENT, miro_no, fiscal_year, response: zfbc.raw };
 }
 
-module.exports = { postBillToSap, reverseSapDocument, collectDeductions, buildPoItems, isSapLive, SAP_ZFBC_PENDING, SAP_ZFBC_SENT, SAP_NOT_CONNECTED };
+module.exports = {
+  postBillToSap,
+  reverseSapDocument,
+  collectDeductions,
+  buildPoItems,
+  isSapLive,
+  callSap,
+  pick,
+  isSuccess,
+  sapMessages,
+  sapCallError,
+  SAP_ZFBC_PENDING,
+  SAP_ZFBC_SENT,
+  SAP_NOT_CONNECTED,
+};
