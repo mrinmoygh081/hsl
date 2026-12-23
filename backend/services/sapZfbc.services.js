@@ -29,6 +29,7 @@ const SAP_ZFBC_SENT = "SENT";
 const SAP_NOT_CONNECTED = "SAP is not connected";
 const DEFAULT_MIRO_URL = "http://10.100.2.45:50100/sap/bc/zovms_miro?sap-client=200";
 const DEFAULT_ZFBC_URL = "http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200";
+const DEFAULT_MIRO_REVERSAL_URL = "http://10.100.2.45:50100/sap/bc/zovms_miro_rev?sap-client=200";
 const SAP_TIMEOUT_MS = 60000;
 /** MIRO / ZFBC have their own SAP basic-auth user (not the SAP_API_AUTH_* user of the other SAP calls) */
 const sapMiroAuth = () => ({
@@ -166,6 +167,45 @@ async function callSap(url, payload) {
   return { statusCode: res?.statusCode, body, raw: String(raw || "").slice(0, 4000) };
 }
 
+/** Reverse an SAP MIRO or F-41 document and mark its BTN reversal status only on SAP success. */
+async function reverseSapDocument(client, { btn_num, purchasing_doc_no, type }) {
+  const isMiro = type === "miro";
+  const row = (await poolQuery({
+    client,
+    query: `SELECT sap_miro_no, sap_miro_fiscal_year, sap_f41_doc, sap_f41_fiscal_year,
+                   miro_reversal_status, f41_reversal_status
+              FROM btn_do WHERE btn_num = $1 AND purchasing_doc_no = $2 FOR UPDATE`,
+    values: [btn_num, purchasing_doc_no],
+  }))[0];
+  if (!row) return { success: false, message: "BTN Dealing Officer record not found." };
+
+  const statusColumn = isMiro ? "miro_reversal_status" : "f41_reversal_status";
+  if (row[statusColumn] === "Y") return { success: true, alreadyReversed: true, message: "This SAP document has already been reversed." };
+
+  const payload = isMiro
+    ? { mirodocno: row.sap_miro_no, mirofiscalyear: String(row.sap_miro_fiscal_year || ""), f41doc: "", f41_fiscal_year: "" }
+    : { mirodocno: "", mirofiscalyear: "", f41doc: row.sap_f41_doc, f41_fiscal_year: String(row.sap_f41_fiscal_year || "") };
+  if (isMiro && (!payload.mirodocno || !payload.mirofiscalyear)) {
+    return { success: false, message: "MIRO document number or fiscal year is missing." };
+  }
+  if (!isMiro && (!payload.f41doc || !payload.f41_fiscal_year)) {
+    return { success: false, message: "F-41 document number or fiscal year is missing." };
+  }
+
+  const result = await callSap(process.env.SAP_MIRO_REVERSAL_API_URL || DEFAULT_MIRO_REVERSAL_URL, payload);
+  if (!isSuccess(result)) {
+    const messages = sapMessages(result.body);
+    return { success: false, message: messages.join("; ") || "SAP reversal failed.", response: result.raw };
+  }
+
+  await poolQuery({
+    client,
+    query: `UPDATE btn_do SET ${statusColumn} = 'Y' WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+    values: [btn_num, purchasing_doc_no],
+  });
+  return { success: true, message: isMiro ? "MIRO reversed successfully." : "Retention (F-41) reversed successfully." };
+}
+
 /** Value of the first key of obj that matches one of keys, case ignored (SAP sends invoiceDocNo, fiscalYear, ...) */
 const pick = (obj, keys) => {
   if (!obj || typeof obj !== "object") return undefined;
@@ -265,19 +305,32 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
     }
     miro_no = pick(miro.body, ["invoiceDocNo", "mirono", "miro_no", "belnr", "invoicedocnumber"]);
     fiscal_year = pick(miro.body, ["fiscalYear", "fiscal_year", "gjahr"]) || currentYear();
+    const f41_doc = pick(miro.body, ["f41Doc", "f41_doc"]);
+    const f41_fiscal_year = pick(miro.body, ["f41FiscalYear", "f41_fiscal_year"]);
     if (!isSuccess(miro) || !miro_no) {
       console.error("[ERROR] SAP MIRO response", miro.statusCode, miro.raw);
       const messages = sapMessages(miro.body);
       if (!messages.length && isSuccess(miro)) messages.push("SAP did not return the MIRO document number.");
-      return sapFailure("MIRO", messages, { response: miro.raw });
+      // SAP can create the F-41 document even when MIRO reports a posting error. Keep those
+      // returned identifiers outside the approval transaction so Finance can reverse them.
+      if (f41_doc && f41_fiscal_year) {
+        await getQuery({
+          query: `UPDATE btn_do SET sap_f41_doc = $1, sap_f41_fiscal_year = $2, sap_miro_response = $3, sap_miro_at = $4
+                   WHERE btn_num = $5 AND purchasing_doc_no = $6`,
+          values: [String(f41_doc), String(f41_fiscal_year), miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
+        });
+      }
+      return sapFailure("MIRO", messages, { response: miro.raw, f41_doc: f41_doc ? String(f41_doc) : null, f41_fiscal_year: f41_fiscal_year ? String(f41_fiscal_year) : null });
     }
     miro_no = String(miro_no);
     fiscal_year = String(fiscal_year);
     // Outside the approval transaction: kept even if ZFBC fails and the approval rolls back
     await getQuery({
-      query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2, sap_miro_response = $3, sap_miro_at = $4
-               WHERE btn_num = $5 AND purchasing_doc_no = $6`,
-      values: [miro_no, fiscal_year, miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
+      query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2,
+                     sap_f41_doc = COALESCE($3, sap_f41_doc), sap_f41_fiscal_year = COALESCE($4, sap_f41_fiscal_year),
+                     sap_miro_response = $5, sap_miro_at = $6
+               WHERE btn_num = $7 AND purchasing_doc_no = $8`,
+      values: [miro_no, fiscal_year, f41_doc ? String(f41_doc) : null, f41_fiscal_year ? String(f41_fiscal_year) : null, miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
     });
   }
 
@@ -298,4 +351,4 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
   return { live: true, success: true, status: SAP_ZFBC_SENT, miro_no, fiscal_year, response: zfbc.raw };
 }
 
-module.exports = { postBillToSap, collectDeductions, buildPoItems, isSapLive, SAP_ZFBC_PENDING, SAP_ZFBC_SENT, SAP_NOT_CONNECTED };
+module.exports = { postBillToSap, reverseSapDocument, collectDeductions, buildPoItems, isSapLive, SAP_ZFBC_PENDING, SAP_ZFBC_SENT, SAP_NOT_CONNECTED };

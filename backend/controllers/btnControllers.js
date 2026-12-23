@@ -38,7 +38,7 @@ const { notifyPoUsers } = require("../services/poMail.services");
 const { getSelectedGrns, listPoGrns, toStoredGrns, isGrnValueMatched, parseGrnNos } = require("../services/grnSelection.services");
 const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions, getPoMaxLd } = require("../services/btnDeduction.services");
 const { checkGstCompliance, getBgRetention } = require("../services/btnRetention.services");
-const { postBillToSap, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
+const { postBillToSap, reverseSapDocument, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
 const { calculateMaterialLd } = require("../services/ldCalculation.services");
 const { resSend } = require("../lib/resSend");
 const {
@@ -310,6 +310,12 @@ const fetchBTNList = async (req, res) => {
         SERVICE_BTN.BILL_CERTIFING_AUTHORITY,
         SERVICE_BTN.DELEGATE_TO,
         SERVICE_BTN.DELEGATE_ACTION_BY,
+        BTN_DO.SAP_MIRO_NO,
+        BTN_DO.SAP_MIRO_FISCAL_YEAR,
+        BTN_DO.SAP_F41_DOC,
+        BTN_DO.SAP_F41_FISCAL_YEAR,
+        BTN_DO.MIRO_REVERSAL_STATUS,
+        BTN_DO.F41_REVERSAL_STATUS,
         COALESCE(BTN.INVOICE_NO, SERVICE_BTN.INVOICE_NO, btn_jcc.INVOICE_NO, btn_pbg.INVOICE_NO, btn_any_other_claim.letter_reference_no, btn_adv_bill_against_bg.INVOICE_NO) AS invoice_no,
         COALESCE(NULLIF(T_ASSIGN_BY.CNAME, ''), V_ASSIGN_BY.name) AS ASSIGN_BY_NAME,
         COALESCE(NULLIF(T_ASSIGN_TO.CNAME, ''), V_ASSIGN_TO.name) AS ASSIGN_TO_NAME,
@@ -329,6 +335,8 @@ const fetchBTNList = async (req, res) => {
       btn_any_other_claim AS btn_any_other_claim ON (LIST.BTN_NUM = btn_any_other_claim.BTN_NUM)
     LEFT JOIN 
       btn_adv_bill_against_bg AS btn_adv_bill_against_bg ON (LIST.BTN_NUM = btn_adv_bill_against_bg.BTN_NUM)
+    LEFT JOIN
+      BTN_DO AS BTN_DO ON (LIST.BTN_NUM = BTN_DO.BTN_NUM AND LIST.PURCHASING_DOC_NO = BTN_DO.PURCHASING_DOC_NO)
     LEFT JOIN 
         PA0002 AS T_ASSIGN_BY ON (T_ASSIGN_BY.PERNR::CHARACTER varying = LIST.ASSIGN_BY)
     LEFT JOIN 
@@ -2289,6 +2297,36 @@ const financeActionBtn = async (req, res) => {
   }
 };
 
+/** Finance-only SAP reversal for the MIRO or retention (F-41) document. */
+const reverseMaterialBillSapDocument = async (req, res) => {
+  let client;
+  try {
+    if (Number(req.tokenData?.department_id) !== Number(USER_TYPE_HSL_FINANCE)) {
+      return resSend(res, false, 403, Message.YOU_ARE_UN_AUTHORIZED, null, null);
+    }
+    const { btn_num, purchasing_doc_no, type } = req.body || {};
+    if (!btn_num || !purchasing_doc_no || !["miro", "f41"].includes(type)) {
+      return resSend(res, false, 400, "Please provide btn_num, purchasing_doc_no, and type (miro or f41).", null, null);
+    }
+
+    client = await poolClient();
+    await client.query("BEGIN");
+    const result = await reverseSapDocument(client, { btn_num, purchasing_doc_no, type });
+    if (!result.success) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 400, result.message, result.response || null, null);
+    }
+    await client.query("COMMIT");
+    return resSend(res, true, 200, result.message, null, null);
+  } catch (error) {
+    if (client) await client.query("ROLLBACK");
+    console.error("[ERROR] reverseMaterialBillSapDocument", error);
+    return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);
+  } finally {
+    if (client) client.release();
+  }
+};
+
 /**
  * Finance flags a material bill's payment as REGULAR or through the TReDS platform (To-Be 6.16).
  * POST /po/btn/paymentMode { btn_num, purchasing_doc_no, payment_mode }
@@ -2978,6 +3016,7 @@ module.exports = {
   getBtnGstCompliance,
   getBtnLdCalculation,
   financeActionBtn,
+  reverseMaterialBillSapDocument,
   setBtnPaymentMode,
   getBtnDeductionDefaults,
   getBtnDeductions,
