@@ -148,7 +148,6 @@ const BillsMaterialHybrid = () => {
   const hasInvoiceValue = num(form.invoice_value) > 0;
   const grnDiff = round2(num(form.invoice_value) - grnTotal);
   const isGrnMatched = isGrnValueMatched(form.invoice_value, grnTotal);
-  const gateEntries = [...new Set((form.grns || []).map((g) => g.gate_entry_no).filter(Boolean))].join(", ");
   const bgRetentionPct = num(bg?.bg_retention_percent);
   const bgRetention = round2((num(form?.net_claim_amount) * bgRetentionPct) / 100);
   const gstAmount = round2(Math.max(0, num(form?.net_with_gst) - num(form?.net_claim_amount)));
@@ -555,12 +554,7 @@ const BillsMaterialHybrid = () => {
                                             <GrnSelect poNo={id} token={token} invoiceNo={debouncedInvoiceNo} value={form.grns} onChange={(grns) => setForm((prev) => ({ ...prev, grns }))} />
                                           </td>
                                         </tr>
-                                        <tr>
-                                          <td>Gate Entry No.</td>
-                                          <td className="btn_value">
-                                            <b>{gateEntries || "--"}</b>
-                                          </td>
-                                        </tr>
+                                        {/* Gate Entry No. is intentionally hidden from this form. */}
                                         <tr>
                                           <td>Total GRN Value</td>
                                           <td className="btn_value">
