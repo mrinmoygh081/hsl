@@ -186,7 +186,11 @@ const Checklist = () => {
         type,
       }, token);
       if (response?.status) {
-        toast.success(response.message || `${title} reversal completed.`);
+        const result = response?.data || {};
+        const documentNo = type === "miro" ? result.mirorevdocno : result.f41revdoc;
+        const fiscalYear = type === "miro" ? result.mirorevfiscalyear : result.f41revfiscalYear;
+        const documentInfo = documentNo ? ` SAP reversal document: ${documentNo}${fiscalYear ? `/${fiscalYear}` : ""}.` : "";
+        toast.success(`${response.message || `${title} reversal completed.`}${documentInfo}`);
         await getData();
       } else {
         toast.error(response?.message || `${title} reversal failed.`);
@@ -697,6 +701,18 @@ const Checklist = () => {
                                                         >
                                                           {firstItem?.f41_reversal_status === "Y" ? "Retention Reversed" : "Retention Reversal"}
                                                         </button>
+                                                        {firstItem?.sap_miro_reversal_doc_no && (
+                                                          <small className="d-block text-muted ms-1">
+                                                            MIRO reversal document: {firstItem.sap_miro_reversal_doc_no}
+                                                            {firstItem?.sap_miro_reversal_fiscal_year ? `/${firstItem.sap_miro_reversal_fiscal_year}` : ""}
+                                                          </small>
+                                                        )}
+                                                        {firstItem?.sap_f41_reversal_doc_no && (
+                                                          <small className="d-block text-muted ms-1">
+                                                            Retention reversal document: {firstItem.sap_f41_reversal_doc_no}
+                                                            {firstItem?.sap_f41_reversal_fiscal_year ? `/${firstItem.sap_f41_reversal_fiscal_year}` : ""}
+                                                          </small>
+                                                        )}
                                                       </>
                                                     )}
 

@@ -316,6 +316,10 @@ const fetchBTNList = async (req, res) => {
         BTN_DO.SAP_F41_FISCAL_YEAR,
         BTN_DO.MIRO_REVERSAL_STATUS,
         BTN_DO.F41_REVERSAL_STATUS,
+        BTN_DO.SAP_MIRO_REVERSAL_DOC_NO,
+        BTN_DO.SAP_MIRO_REVERSAL_FISCAL_YEAR,
+        BTN_DO.SAP_F41_REVERSAL_DOC_NO,
+        BTN_DO.SAP_F41_REVERSAL_FISCAL_YEAR,
         COALESCE(BTN.INVOICE_NO, SERVICE_BTN.INVOICE_NO, btn_jcc.INVOICE_NO, btn_pbg.INVOICE_NO, btn_any_other_claim.letter_reference_no, btn_adv_bill_against_bg.INVOICE_NO) AS invoice_no,
         COALESCE(NULLIF(T_ASSIGN_BY.CNAME, ''), V_ASSIGN_BY.name) AS ASSIGN_BY_NAME,
         COALESCE(NULLIF(T_ASSIGN_TO.CNAME, ''), V_ASSIGN_TO.name) AS ASSIGN_TO_NAME,
@@ -2314,10 +2318,10 @@ const reverseMaterialBillSapDocument = async (req, res) => {
     const result = await reverseSapDocument(client, { btn_num, purchasing_doc_no, type });
     if (!result.success) {
       await client.query("ROLLBACK");
-      return resSend(res, false, 400, result.message, result.response || null, null);
+      return resSend(res, false, 400, result.message, result.sapResponse || null, null);
     }
     await client.query("COMMIT");
-    return resSend(res, true, 200, result.message, null, null);
+    return resSend(res, true, 200, result.message, result.sapResponse || null, null);
   } catch (error) {
     if (client) await client.query("ROLLBACK");
     console.error("[ERROR] reverseMaterialBillSapDocument", error);

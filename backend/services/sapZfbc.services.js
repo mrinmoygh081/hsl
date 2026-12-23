@@ -195,15 +195,29 @@ async function reverseSapDocument(client, { btn_num, purchasing_doc_no, type }) 
   const result = await callSap(process.env.SAP_MIRO_REVERSAL_API_URL || DEFAULT_MIRO_REVERSAL_URL, payload);
   if (!isSuccess(result)) {
     const messages = sapMessages(result.body);
-    return { success: false, message: messages.join("; ") || "SAP reversal failed.", response: result.raw };
+    return { success: false, message: messages.join("; ") || "SAP reversal failed.", sapResponse: result.body || result.raw };
   }
+
+  const reversalDoc = isMiro
+    ? pick(result.body, ["mirorevdocno", "miro_rev_doc_no"])
+    : pick(result.body, ["f41revdoc", "f41_rev_doc"]);
+  const reversalYear = isMiro
+    ? pick(result.body, ["mirorevfiscalyear", "miro_rev_fiscal_year"])
+    : pick(result.body, ["f41revfiscalYear", "f41_rev_fiscal_year"]);
+  const docColumn = isMiro ? "sap_miro_reversal_doc_no" : "sap_f41_reversal_doc_no";
+  const yearColumn = isMiro ? "sap_miro_reversal_fiscal_year" : "sap_f41_reversal_fiscal_year";
 
   await poolQuery({
     client,
-    query: `UPDATE btn_do SET ${statusColumn} = 'Y' WHERE btn_num = $1 AND purchasing_doc_no = $2`,
-    values: [btn_num, purchasing_doc_no],
+    query: `UPDATE btn_do SET ${statusColumn} = 'Y', ${docColumn} = $1, ${yearColumn} = $2
+             WHERE btn_num = $3 AND purchasing_doc_no = $4`,
+    values: [reversalDoc ? String(reversalDoc) : null, reversalYear ? String(reversalYear) : null, btn_num, purchasing_doc_no],
   });
-  return { success: true, message: isMiro ? "MIRO reversed successfully." : "Retention (F-41) reversed successfully." };
+  return {
+    success: true,
+    message: isMiro ? "MIRO reversed successfully." : "Retention (F-41) reversed successfully.",
+    sapResponse: result.body,
+  };
 }
 
 /** Value of the first key of obj that matches one of keys, case ignored (SAP sends invoiceDocNo, fiscalYear, ...) */
