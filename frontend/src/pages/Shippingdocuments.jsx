@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useRef, useState } from "react";
+import React, { Fragment, useEffect, useState } from "react";
 import Footer from "../components/Footer";
 import SideBar from "../components/SideBar";
 import Header from "../components/Header";
@@ -7,7 +7,7 @@ import { apiCallBack } from "../utils/fetchAPIs";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import moment from "moment";
-import { REQUESTED, SUBMITTED } from "../constants/BGconstants";
+import { SUBMITTED } from "../constants/BGconstants";
 import { checkTypeArr } from "../utils/smallFun";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import DynamicButton from "../Helpers/DynamicButton";
@@ -19,13 +19,13 @@ import { reConfirm } from "../utils/reConfirm";
 import { DEPT_DESIGN, DEPT_RIC, DEPT_STORE, USER_VENDOR } from "../constants/userConstants";
 import { DispatchClearanceBadge, useDispatchClearance } from "../components/DispatchClearance";
 import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES } from "../constants/dispatchConstants";
+import { SHIPPING_DOC_TYPES } from "../constants/docActionTypes";
+
+const MAX_LOT_FILES = 20;
 
 const Shippingdocuments = () => {
-  const inputFileRef = useRef(null);
   const [isPopup, setIsPopup] = useState(false);
-  const [isPopupstore, setIsPopupstore] = useState(false);
   const [data, setData] = useState([]);
-  const [referenceNo, setreferenceNo] = useState("");
   const [groupedIlms, setGroupeIlms] = useState([]);
   const { id } = useParams();
 
@@ -33,51 +33,12 @@ const Shippingdocuments = () => {
   // To-Be 6.7/6.9: vendor uploads dispatch documents only after Design's dispatch clearance.
   // The Dealing Officer only views; Store / RIC take action.
   const { clearance, isCleared } = useDispatchClearance(id, token);
-  const [formData, setFormData] = useState({
-    dataFile: null,
-    remarks: "",
-  });
-  const [selectedFileType, setSelectedFileType] = useState("");
+  // one lot = several documents (type + file) submitted under one reference no
+  const emptyRow = () => ({ key: Math.random().toString(36).slice(2), type: "", file: null });
+  const [lotRows, setLotRows] = useState([emptyRow()]);
+  const [remarks, setRemarks] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-
-  const optionss = [
-    {
-      file_type_name: "Invoice",
-    },
-    {
-      file_type_name: "Packing list",
-    },
-    {
-      file_type_name: "Delivery challan",
-    },
-    {
-      file_type_name: "Lorry Receipt (LR)",
-    },
-    {
-      file_type_name: "Inspection note",
-    },
-    {
-      file_type_name: "Manufacturers test certificates",
-    },
-    {
-      file_type_name: "Guarantee certificate",
-    },
-    {
-      file_type_name: "Certificate of compliance",
-    },
-    {
-      file_type_name: "Preservation certificate",
-    },
-    {
-      file_type_name: "E-way Bill",
-    },
-    {
-      file_type_name: "Undertaking",
-    },
-    {
-      file_type_name: "Remarks",
-    },
-  ];
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const getData = async () => {
     try {
@@ -86,7 +47,7 @@ const Shippingdocuments = () => {
         setData(data?.data);
       }
     } catch (error) {
-      console.error("Error fetching drawing list:", error);
+      console.error("Error fetching shipping documents:", error);
     } finally {
       setIsLoading(false);
     }
@@ -102,76 +63,41 @@ const Shippingdocuments = () => {
   useEffect(() => {
     getData();
   }, [id, token]);
-  const SUBMITTED = "SUBMITTED";
-  const APPROVED = "APPROVED";
-  const REJECTED = "REJECTED";
-  const REQUESTED = "REQUESTED";
 
-  const shippingdocumentsBtn = async (flag) => {
-    const { dataFile, remarks } = formData;
+  const updateRow = (key, change) => setLotRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const closePopup = () => {
+    setIsPopup(false);
+    setLotRows([emptyRow()]);
+    setRemarks("");
+  };
 
-    // Field validation for SUBMITTED status
-    if (flag === SUBMITTED && (!dataFile || selectedFileType.trim() === "" || remarks.trim() === "")) {
-      return toast.warn("Please fill all the required fields!");
-    }
+  const submitLot = async () => {
+    if (lotRows.some((r) => !r.type || !r.file)) return toast.warn("Please choose the document type and file of every row!");
+    if (!remarks.trim()) return toast.warn("Remarks are required!");
 
-    // Field validation for REQUESTED, APPROVED, or REJECTED status
-    if ((flag === REQUESTED || flag === APPROVED || flag === REJECTED) && remarks.trim() === "") {
-      return toast.warn("Remarks are required!");
-    }
+    // purchasing_doc_no goes first: the server names the files with it
+    const formDataToSend = new FormData();
+    formDataToSend.append("purchasing_doc_no", id);
+    formDataToSend.append("remarks", remarks);
+    formDataToSend.append("status", SUBMITTED);
+    formDataToSend.append("file_type_names", JSON.stringify(lotRows.map((r) => r.type)));
+    lotRows.forEach((r) => formDataToSend.append("file", r.file));
 
+    setIsSubmitting(true);
     try {
-      // Prepare form data
-      const formDataToSend = new FormData();
-      formDataToSend.append("purchasing_doc_no", id);
-      formDataToSend.append("file", dataFile || "");
-      formDataToSend.append("remarks", remarks);
-      formDataToSend.append("status", flag);
-      formDataToSend.append("reference_no", referenceNo);
-
-      // Check if groupedIlms and referenceNo are valid
-      const groupData = groupedIlms[referenceNo];
-
-      // Check if groupData is an array before calling .filter()
-      const fileTypeNames = (Array.isArray(groupData) ? groupData : [])
-        .filter((item) => item.updated_by === "VENDOR")
-        .map((item) => item.file_type_name)
-        .filter((name) => name);
-
-      if (fileTypeNames.length > 0) {
-        formDataToSend.append("file_type_name", fileTypeNames.join(", "));
-      } else {
-        formDataToSend.append("file_type_name", selectedFileType);
-      }
-
-      // Log the form data before making the API request
-      console.log("Form Data to send:", formDataToSend);
-
-      // Make the API call
       const response = await apiCallBack("POST", "po/shippingDocuments/sdoc", formDataToSend, token);
-
-      // Handle the response
       if (response?.status) {
-        toast.success(response.message || "Action completed successfully!");
-        setIsPopup(false);
-        setFormData({
-          dataFile: null,
-          remarks: "",
-        });
-        setSelectedFileType("");
-        setIsPopupstore(false);
-
-        if (flag === SUBMITTED || flag === APPROVED || flag === REJECTED) {
-          inputFileRef.current.value = null;
-        }
-
+        toast.success(response.message || "Shipping documents submitted successfully!");
+        closePopup();
         getData();
       } else {
-        toast.error(response.message || "Failed to complete the action!");
+        toast.error(response?.message || "Failed to submit the shipping documents!");
       }
     } catch (error) {
-      console.error("Error processing action:", error);
-      toast.error("An unexpected error occurred while processing the action.");
+      console.error("Error submitting shipping documents:", error);
+      toast.error("An unexpected error occurred while submitting the documents.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -306,70 +232,70 @@ const Shippingdocuments = () => {
               <h3 className="card-title align-items-start flex-column">
                 <span className="card-label fw-bold fs-3 mb-1">Upload Shipping Documents</span>
               </h3>
-              <button className="btn fw-bold btn-danger" onClick={() => setIsPopup(false)}>
+              <button className="btn fw-bold btn-danger" onClick={closePopup}>
                 Close
               </button>
             </div>
             <form onSubmit={(e) => e.preventDefault()}>
               <div className="row">
                 <div className="col-12">
-                  <div className="mb-3">
-                    <select
-                      name=""
-                      id=""
-                      className="form-select"
-                      onChange={(e) => {
-                        setSelectedFileType(e.target.value);
-                      }}
-                      value={selectedFileType}
-                    >
-                      <option value="">Select...</option>
-
-                      {optionss.map((option, i) => (
-                        <option key={i} value={option.file_type_name}>
-                          {option.file_type_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label d-flex align-items-center gap-2">
-                      Shipping Documents File
-                      <span className="mandatorystart">*</span>
-                      <FileUploadInfoIcon allowedTypes={DISPATCH_FILE_TYPES} />
-                    </label>
-                    <input
-                      type="file"
-                      className="form-control"
-                      ref={inputFileRef}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          dataFile: e.target.files[0],
-                        })
-                      }
-                      accept={DISPATCH_FILE_ACCEPT}
-                    />
-                  </div>
+                  <p className="text-muted mb-2">All documents of this lot get one reference number.</p>
+                  {lotRows.map((row, i) => (
+                    <div className="row align-items-end mb-3" key={row.key}>
+                      <div className="col-md-5 col-12">
+                        <label className="form-label" htmlFor={`sd_type_${row.key}`}>
+                          Document Type <span className="mandatorystart">*</span>
+                        </label>
+                        <select id={`sd_type_${row.key}`} className="form-select" value={row.type} onChange={(e) => updateRow(row.key, { type: e.target.value })}>
+                          <option value="">Select...</option>
+                          {SHIPPING_DOC_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="col-md-5 col-12">
+                        <label className="form-label d-flex align-items-center gap-2" htmlFor={`sd_file_${row.key}`}>
+                          Shipping Documents File <span className="mandatorystart">*</span>
+                          <FileUploadInfoIcon allowedTypes={DISPATCH_FILE_TYPES} />
+                        </label>
+                        <input
+                          id={`sd_file_${row.key}`}
+                          type="file"
+                          className="form-control"
+                          accept={DISPATCH_FILE_ACCEPT}
+                          onChange={(e) => updateRow(row.key, { file: e.target.files[0] || null })}
+                        />
+                      </div>
+                      <div className="col-md-2 col-12">
+                        {lotRows.length > 1 && (
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => setLotRows((rows) => rows.filter((r) => r.key !== row.key))} aria-label={`Remove document ${i + 1}`}>
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {lotRows.length < MAX_LOT_FILES && (
+                    <button type="button" className="btn btn-light-primary btn-sm mb-3" onClick={() => setLotRows((rows) => [...rows, emptyRow()])}>
+                      + Add Document
+                    </button>
+                  )}
                 </div>
                 <div className="col-12">
                   <div className="mb-3">
-                    <label className="form-label">Remarks</label>
+                    <label className="form-label" htmlFor="sd_remarks">
+                      Remarks
+                    </label>
                     &nbsp;&nbsp;
                     <span className="mandatorystart">*</span>
-                    <textarea
-                      name=""
-                      id=""
-                      rows="4"
-                      className="form-control"
-                      value={formData?.remarks}
-                      onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
-                    ></textarea>
+                    <textarea id="sd_remarks" rows="4" className="form-control" value={remarks} onChange={(e) => setRemarks(e.target.value)}></textarea>
                   </div>
                 </div>
                 <div className="col-12">
                   <div className="mb-3 d-flex justify-content-between">
-                    <DynamicButton label="SUBMIT" onClick={() => shippingdocumentsBtn("SUBMITTED")} className="btn fw-bold btn-primary" />
+                    <DynamicButton label="SUBMIT" onClick={submitLot} className="btn fw-bold btn-primary" disabled={isSubmitting} />
                   </div>
                 </div>
               </div>

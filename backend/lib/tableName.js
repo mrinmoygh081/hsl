@@ -10,6 +10,7 @@ exports.USTER_TYPE = "user_type";
 exports.DRAWING = "drawing";
 exports.INSPECTIONCALLLETTER = "inspection_call_letter";
 exports.INSPECTIONRELEASENOTE = "inspection_release_note";
+exports.INSPECTIONSTATUS = "inspection_status";
 exports.WDC = "wdc";
 exports.WDC_LINE = "wdc_line";
 exports.SHIPPINGDOCUMENTS = "shipping_documents";

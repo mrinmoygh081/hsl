@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const ilmsController = require("../controllers/poController/ilmsController");
 const { verifyAccessToken } = require("../services/jwt.services");
-const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 
 /* -------------------------------------------------------------
    ILMS ROUTES
@@ -11,7 +11,7 @@ const { dynamicallyUpload } = require("../lib/fileUpload");
 router.post(
   "/submitILMS",
   verifyAccessToken,
-  dynamicallyUpload.single("file"),
+  ...docUpload(["PDF"]).single("file"),
   ilmsController.submitILMS
 );
 

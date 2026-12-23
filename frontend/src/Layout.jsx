@@ -14,6 +14,7 @@ const SDBGSub = lazy(() => import("./pages/SDBGSub"));
 const DrawingSub = lazy(() => import("./pages/DrawingSub"));
 const QAPSub = lazy(() => import("./pages/QAPSub"));
 const InspectionCall = lazy(() => import("./pages/InspectionCall"));
+const InspectionStatus = lazy(() => import("./pages/InspectionStatus"));
 const Shippingdocuments = lazy(() => import("./pages/Shippingdocuments"));
 const DispatchQr = lazy(() => import("./pages/DispatchQr"));
 const JriIntimation = lazy(() => import("./pages/JriIntimation"));
@@ -150,6 +151,7 @@ function Layout() {
           <Route path="/qap/:id" element={<QAPSub />} />
           <Route path="/demand-delivery-lead-time/:id" element={<DemandDeliveryLeadTime />} />
           <Route path="/inspection/:id" element={<InspectionCall />} />
+          <Route path="/inspection-status/:id" element={<InspectionStatus />} />
           <Route path="/demand-management/:id" element={<DemandManagement />} />
           <Route path="/display-store-actions/:id" element={<DisplayStoreActions />} />
           <Route path="/manage-vendor-activities/:id" element={<ManageVendorActivities />} />

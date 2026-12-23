@@ -10,6 +10,7 @@ const qapController = require("../controllers/poController/qapController");
 const generalController = require("../controllers/poController/poGeneralController");
 const shippingDocumentsController = require("../controllers/poController/shippingDocumentsController");
 const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 const { verifyAccessToken } = require("../services/jwt.services");
 const sdbgRoutes = require("./sdbgRoutes");
 const drawingRoutes = require("./drawingRoutes");
@@ -21,6 +22,7 @@ const demandeManagementRoutes = require("./demandeManagementRoutes");
 const dashboardRoutes = require("./dashboardRoutes");
 const downloadRoutes = require("./downloadRoutes");
 const inspectionCallLetterRoutes = require("./inspectionCallLetterRoutes");
+const inspectionStatusRoutes = require("./inspectionStatusRoutes");
 const inspectionReleaseNoteRoutes = require("./inspectionReleaseNoteRoutes");
 
 const hrRoutes = require("./hrRoutes");
@@ -90,6 +92,7 @@ router.use(
 router.use(poPrefix + "/dashboard", dashboardRoutes);
 router.use(poPrefix + "/download", downloadRoutes);
 router.use(poPrefix + "/inspectionCallLetter", inspectionCallLetterRoutes);
+router.use(poPrefix + "/inspectionStatus", inspectionStatusRoutes);
 router.use(poPrefix + "/inspectionReleaseNote", inspectionReleaseNoteRoutes);
 
 // DEMAND MANAGEMENT
@@ -131,7 +134,7 @@ router.get(poPrefix + "/details", browsingLimiter, verifyAccessToken, generalCon
 /**-------------------------------------------------------------------------------
  * SHIPPING DETAILS
  -------------------------------------------------------------------------------*/
-router.post(poPrefix + "/shippingDocuments", verifyAccessToken, [dynamicallyUpload.single("file")], shippingDocumentsController.shippingDocuments);
+router.post(poPrefix + "/shippingDocuments", verifyAccessToken, docUpload(["PDF", "ZIP"]).array("file", 20), shippingDocumentsController.shippingDocuments);
 router.get(poPrefix + "/ListOfShippingDocuments", verifyAccessToken, shippingDocumentsController.List);
 
 /**-------------------------------------------------------------------------------

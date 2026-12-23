@@ -14,6 +14,7 @@ import DynamicButton from "../Helpers/DynamicButton";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { uploadFileStream } from "../utils/uploadFile";
+import { ILMS_ACTIONS } from "../constants/docActionTypes";
 
 const IlmsSub = () => {
   const [isPopup, setIsPopup] = useState(false);
@@ -33,7 +34,8 @@ const IlmsSub = () => {
   const isIlmsOfficer = user?.department_id === 17;
   const showActionCol = isVendor || isIlmsOfficer;
 
-  const optionss = [{ file_type_name: "Upload ILMS" }, { file_type_name: "Remarks" }, { file_type_name: "Others" }];
+  // vendor action types; the Dealing Officer replies with remarks
+  const optionss = (isVendor ? ILMS_ACTIONS : ["Remarks", "Others"]).map((file_type_name) => ({ file_type_name }));
 
   // Fetch ILMS data
   const getData = async () => {

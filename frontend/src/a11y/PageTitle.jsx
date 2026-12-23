@@ -20,6 +20,7 @@ const TITLES = {
   "/qap": "QAP Submission",
   "/ilms": "ILMS Submission",
   "/inspection": "Inspection Call Letter",
+  "/inspection-status": "Inspection Status",
   "/dispatch-clearance": "Dispatch Clearance",
   "/shipping-documents": "Shipping Documents",
   "/dispatch-qr": "QR / Bar Code Release",

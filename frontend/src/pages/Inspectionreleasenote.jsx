@@ -16,13 +16,9 @@ import Select from "react-select";
 import { USER_VENDOR } from "../constants/userConstants";
 import { DISPATCH_FILE_ACCEPT, DISPATCH_FILE_TYPES } from "../constants/dispatchConstants";
 import usePoIsDO from "../hooks/usePoIsDO";
+import { DISPATCH_CLEARANCE_ACTIONS } from "../constants/docActionTypes";
 
-const VENDOR_ACTIONS = [
-  "TEST REPORTS",
-  "CLASS/FATS CERTIFICATE",
-  "REQUEST FOR DISPATCH CLEARANCE",
-  "OTHERS",
-];
+const VENDOR_ACTIONS = DISPATCH_CLEARANCE_ACTIONS;
 
 const Inspectionreleasenote = () => {
   const inputFileRef = useRef(null);

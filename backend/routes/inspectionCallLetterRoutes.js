@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const inspCallLetterController = require("../controllers/poController/inspectionCallLetterController");
 const { verifyAccessToken } = require("../services/jwt.services");
-const { dynamicallyUpload } = require("../lib/fileUpload");
+const { docUpload } = require("../lib/docUpload");
 
 /* -------------------------------------------------------------
    INSPECTION CALL LETTER ROUTES
@@ -11,7 +11,7 @@ const { dynamicallyUpload } = require("../lib/fileUpload");
 router.post(
   "/insp",
   verifyAccessToken,
-  dynamicallyUpload.single("file"),
+  ...docUpload(["PDF", "ZIP"]).single("file"),
   inspCallLetterController.inspectionCallLetter
 );
 

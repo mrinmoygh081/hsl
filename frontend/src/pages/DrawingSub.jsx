@@ -17,6 +17,19 @@ import { ASSIGNER, DEPT_DESIGN, USER_VENDOR } from "../constants/userConstants";
 import usePoIsDO from "../hooks/usePoIsDO";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import { uploadFileStream } from "../utils/uploadFile";
+import {
+  DRAWING_3D_MODEL,
+  DRAWING_ACTIONS,
+  DRAWING_FILE_ACCEPT,
+  DRAWING_FILE_TYPES,
+  DRAWING_REVISED,
+  MODEL_3D_FILE_ACCEPT,
+  MODEL_3D_FILE_TYPES,
+} from "../constants/docActionTypes";
+
+// After ACCEPTED (with observations) or REJECTED the vendor submits the revised drawing under the same reference
+const REVISION_STATUSES = ["ACCEPTED", "REJECTED"];
+const latestOf = (items) => items.reduce((a, b) => (Number(b.created_at) >= Number(a.created_at) ? b : a), items[0]);
 
 const DrawingSub = () => {
   const [isPopup, setIsPopup] = useState(false);
@@ -41,6 +54,7 @@ const DrawingSub = () => {
   const isDO = usePoIsDO(id);
   const [isAssignPopup, setIsAssignPopup] = useState(false);
   const [referenceNo, setreferenceNo] = useState("");
+  const [isRevision, setIsRevision] = useState(false);
   const [hasContractualDate, setHasContractualDate] = useState(false);
   const [isContractualChecking, setIsContractualChecking] = useState(true);
 
@@ -231,7 +245,7 @@ const DrawingSub = () => {
       // Existing reference (row ACTION button): only action type is mandatory.
       const isNewReference = !referenceNo;
       if (actionType.trim() === "") return toast.warn("Please select action type!");
-      if (isNewReference && !drawingFile) return toast.warn("Please upload drawing file!");
+      if ((isNewReference || isRevision) && !drawingFile) return toast.warn("Please upload drawing file!");
       if (isNewReference && assign_to.trim() === "") return toast.warn("Please select an officer to assign!");
     }
 
@@ -292,14 +306,17 @@ const DrawingSub = () => {
   const isVendor = userType === USER_VENDOR;
   const isDesignOfficer = !isVendor && user?.department_id === DEPT_DESIGN;
   const canReply = isDesignOfficer || isDO;
+  const is3DModel = formData.actionType === DRAWING_3D_MODEL;
   const showActionCol = (isVendor && (hasContractualDate || isContractualChecking)) || canReply;
 
   // open the action popup for one reference (vendor re-uploads under the same reference)
   const openActionFor = (refNo, items) => {
-    const latest = items.reduce((a, b) => (Number(b.created_at) >= Number(a.created_at) ? b : a), items[0]);
+    const latest = latestOf(items);
     const assignedOfficer = items.find((x) => x.assign_to)?.assign_to || latest?.assign_to || "";
+    const revision = isVendor && REVISION_STATUSES.includes((latest?.status || "").toUpperCase());
     setreferenceNo(refNo);
-    setFormData({ ...initialData, assign_to: isVendor ? assignedOfficer : "" });
+    setIsRevision(revision);
+    setFormData({ ...initialData, assign_to: isVendor ? assignedOfficer : "", actionType: revision ? DRAWING_REVISED : "" });
     setPendingSupportingFiles([]);
     if (inputFileRef.current) inputFileRef.current.value = null;
     if (supportingDocRef.current) supportingDocRef.current.value = null;
@@ -348,6 +365,7 @@ const DrawingSub = () => {
                             <button
                               onClick={() => {
                                 setreferenceNo("");
+                                setIsRevision(false);
                                 setFormData(initialData);
                                 setPendingSupportingFiles([]);
                                 if (inputFileRef.current) inputFileRef.current.value = null;
@@ -408,16 +426,18 @@ const DrawingSub = () => {
                                     {Object.keys(groupedData).map((it, index) => {
                                       let items = groupedData[it];
                                       const isAssignGroup = it === "DRAWING ASSIGNED";
-                                      const latest = items.reduce((a, b) => (Number(b.created_at) >= Number(a.created_at) ? b : a), items[0]);
+                                      const latest = latestOf(items);
                                       const latestStatus = (latest?.status || "").toUpperCase();
                                       const hasApproved = items.some((x) => {
                                         const s = (x?.status || "").toUpperCase();
                                         return s === "APPROVED" || s === "ACKNOWLEDGED";
                                       });
                                       const isAllowedStatus = !hasApproved && (latestStatus === "SUBMITTED" || latestStatus === "ACCEPTED");
+                                      // the vendor can also submit the revised drawing after a rejection
+                                      const isVendorAllowedStatus = isAllowedStatus || (!hasApproved && latestStatus === "REJECTED");
                                       const assignedOfficer = items.find((x) => x.assign_to)?.assign_to || currentAssign?.assign_to || latest?.assign_to;
                                       const isAssignedOfficer = !assignedOfficer || String(user?.vendor_code).trim() === String(assignedOfficer).trim();
-                                      const canVendorAct = isVendor && hasContractualDate && !isAssignGroup && isAllowedStatus;
+                                      const canVendorAct = isVendor && hasContractualDate && !isAssignGroup && isVendorAllowedStatus;
                                       const canOfficerAct = ((isDesignOfficer && isAssignedOfficer) || isDO) && !isAssignGroup && isAllowedStatus;
                                       return (
                                         <Fragment key={index}>
@@ -563,6 +583,7 @@ const DrawingSub = () => {
                   setIsPopup(false);
                   setFormData(initialData);
                   setreferenceNo("");
+                  setIsRevision(false);
                   setPendingSupportingFiles([]);
                   if (inputFileRef.current) inputFileRef.current.value = null;
                   if (supportingDocRef.current) supportingDocRef.current.value = null;
@@ -579,21 +600,42 @@ const DrawingSub = () => {
                       <label htmlFor="actionType" className="form-label">
                         Action Type <span className="mandatorystart">*</span>
                       </label>
-                      <select name="actionType" id="actionType" className="form-select" value={formData?.actionType} onChange={(e) => inputTypeChange(e, formData, setFormData)}>
+                      <select
+                        name="actionType"
+                        id="actionType"
+                        className="form-select"
+                        value={formData?.actionType}
+                        disabled={isRevision}
+                        onChange={(e) => {
+                          inputTypeChange(e, formData, setFormData);
+                          if (inputFileRef.current) inputFileRef.current.value = null;
+                          setFormData((prev) => ({ ...prev, drawingFile: null }));
+                        }}
+                      >
                         <option value="">Choose Action Type</option>
-                        <option value="Upload Drawing ail Chain">Upload Drawing Covering Letter</option>
-                        <option value="Acknowledgement/Remarks">Acknowledgement / Remarks</option>
-                        <option value="Others">Others</option>
+                        {/* a revised drawing is only submitted against an existing reference */}
+                        {DRAWING_ACTIONS.filter((a) => a !== DRAWING_REVISED || referenceNo).map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
                     <div className="col-12 col-md-6 mb-3">
                       <label className="form-label d-flex align-items-center gap-2">
                         Drawing File
-                        {!referenceNo && <span className="mandatorystart">*</span>}
-                        <FileUploadInfoIcon />
+                        {(!referenceNo || isRevision) && <span className="mandatorystart">*</span>}
+                        <FileUploadInfoIcon allowedTypes={is3DModel ? MODEL_3D_FILE_TYPES : DRAWING_FILE_TYPES} />
                       </label>
-                      <input type="file" className="form-control" ref={inputFileRef} name="drawingFile" onChange={(e) => inputFileChange(e, formData, setFormData)} accept=".pdf" />
+                      <input
+                        type="file"
+                        className="form-control"
+                        ref={inputFileRef}
+                        name="drawingFile"
+                        onChange={(e) => inputFileChange(e, formData, setFormData)}
+                        accept={is3DModel ? MODEL_3D_FILE_ACCEPT : DRAWING_FILE_ACCEPT}
+                      />
                     </div>
 
                     <div className="col-12 col-md-6 mb-3">

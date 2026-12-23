@@ -16,6 +16,16 @@ import HrSearchableSelect from "../components/HrSearchableSelect";
 import FileUploadInfoIcon from "../Helpers/FileUploadInfoIcon";
 import { DEPT_DESIGN, DEPT_QAP, USER_VENDOR, ASSIGNER } from "../constants/userConstants";
 import usePoIsDO from "../hooks/usePoIsDO";
+import { QAP_ACTIONS, QAP_FILE_ACTIONS } from "../constants/docActionTypes";
+
+// HSL officers keep their own action types; the vendor picks from QAP_ACTIONS
+const QAP_OFFICER_UPLOAD = "UPLOAD QAP File";
+const QAP_OFFICER_ACTIONS = [
+  { value: QAP_OFFICER_UPLOAD, label: "Upload QAP File" },
+  { value: "Add Remarks", label: "Add Remarks" },
+  { value: "Others", label: "Others" },
+];
+const qapNeedsFile = (actionType) => QAP_FILE_ACTIONS.includes(actionType) || actionType === QAP_OFFICER_UPLOAD;
 
 const QAPSub = () => {
   const qapFileRef = useRef(null);
@@ -386,7 +396,7 @@ const QAPSub = () => {
       return;
     }
 
-    const isUploadAction = action_type?.toLowerCase() === "upload qap file";
+    const isUploadAction = qapNeedsFile(action_type);
     // New reference (top ACTION button): QAP file and assign officer are both mandatory.
     const isNewReference = !reference_no;
     if ((isUploadAction || isNewReference) && !QapFile) {
@@ -455,7 +465,7 @@ const QAPSub = () => {
       return;
     }
 
-    const isUploadAction = action_type?.toLowerCase() === "upload qap file";
+    const isUploadAction = qapNeedsFile(action_type);
     if (isUploadAction && !QapFile) {
       toast.warn("Please upload QAP file!");
       return;
@@ -561,7 +571,7 @@ const QAPSub = () => {
     if (formData.reference_no) fetchSavedQap();
   }, [formData.reference_no]);
 
-  const isUploadAction = formData.action_type?.toLowerCase() === "upload qap file";
+  const isUploadAction = qapNeedsFile(formData.action_type);
 
   return (
     <div className="d-flex flex-column flex-root">
@@ -758,9 +768,11 @@ const QAPSub = () => {
                     aria-required="true"
                   >
                     <option value="">Choose Action Type</option>
-                    <option value="UPLOAD QAP File">Upload QAP File</option>
-                    <option value="Add Remarks">Add Remarks</option>
-                    <option value="Others">Others</option>
+                    {(userType === USER_VENDOR ? QAP_ACTIONS.map((a) => ({ value: a, label: a })) : QAP_OFFICER_ACTIONS).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

@@ -19,7 +19,7 @@ const { sendMail } = require("../../services/mail.services");
 const { INSP_RELEASE_NOTE_UPLOAD, DISPATCH_DOC_REPLY } = require("../../lib/event");
 const Message = require("../../utils/messages");
 
-const VENDOR_ACTIONS = ["TEST REPORTS", "CLASS/FATS CERTIFICATE", "REQUEST FOR DISPATCH CLEARANCE", "OTHERS"];
+const { DISPATCH_CLEARANCE_ACTIONS: VENDOR_ACTIONS } = require("../../lib/docActionTypes");
 const DESIGN_REPLY = "DESIGN OBSERVATION";
 const DO_REPLY = "DO OBSERVATION";
 
