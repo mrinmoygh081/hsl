@@ -356,7 +356,8 @@ const StatutoryDeductions = ({
           {check(
             gstTdsOn,
             setGstTdsOn,
-            `Applicable (PO value ${defaults?.po_value ?? "--"})`,
+            `Applicable `,
+            // `Applicable (PO value ${defaults?.po_value ?? "--"})`,
           )}
           <Amt type="GST_TDS" />
         </td>
@@ -370,7 +371,8 @@ const StatutoryDeductions = ({
           {check(
             sdContractorsOn,
             setSdContractorsOn,
-            `Applicable (PO value ${defaults?.po_value ?? "--"})`,
+            `Applicable `,
+            // `Applicable (PO value ${defaults?.po_value ?? "--"})`,
           )}
           <Amt type="SECURITY_DEPOSIT_CONTRACTORS" />
         </td>

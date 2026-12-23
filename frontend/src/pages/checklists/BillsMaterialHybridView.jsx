@@ -26,10 +26,18 @@ const BillsMaterialHybridView = () => {
   const [doForm, setDoForm] = useState(initialDOData);
   const [loading, setLoading] = useState(false);
   const [impDates, setImpDates] = useState(null);
+  const [financeDeductions, setFinanceDeductions] = useState([]);
 
   const getBTNDOData = async () => {
     try {
-      const d = await apiCallBack("GET", `po/btn/btn_do?btn_num=${state}`, null, token);
+      const d = await apiCallBack(
+        "GET",
+        `po/btn/btn_do?btn_num=${state}`,
+        null,
+        token,
+      );
+
+      console.log("Finance deductions API response:", d?.data);
       if (d?.status && checkTypeArr(d?.data)) {
         setDoData(d?.data[0]);
       }
@@ -41,7 +49,12 @@ const BillsMaterialHybridView = () => {
   const getDataByBTN = async () => {
     setLoading(true);
     try {
-      const d = await apiCallBack("GET", `po/btn/btn_num?id=${id}&btn_num=${state}`, null, token);
+      const d = await apiCallBack(
+        "GET",
+        `po/btn/btn_num?id=${id}&btn_num=${state}`,
+        null,
+        token,
+      );
       if (d?.status && checkTypeArr(d?.data)) {
         setData(d?.data[0]);
       }
@@ -54,13 +67,44 @@ const BillsMaterialHybridView = () => {
 
   const getBTNData = async () => {
     try {
-      const d = await apiCallBack("GET", `po/btn/getBTNData?id=${id}`, null, token);
+      const d = await apiCallBack(
+        "GET",
+        `po/btn/getBTNData?id=${id}`,
+        null,
+        token,
+      );
       if (d?.status) {
         setImpDates(d?.data);
       }
     } catch (error) {
       console.error("Error fetching WDC list:", error);
     }
+  };
+
+  const getFinanceDeductions = async () => {
+    try {
+      const d = await apiCallBack(
+        "GET",
+        `po/btn/deductions?poNo=${id}&btn_num=${state}`,
+        null,
+        token,
+      );
+
+      if (d?.status && Array.isArray(d?.data)) {
+        setFinanceDeductions(d.data);
+      }
+    } catch (error) {
+      console.error("Error fetching Finance deductions:", error);
+    }
+  };
+
+  const normalizeDeductionType = (value = "") =>
+    value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+  const getFinanceDeduction = (rows, types) => {
+    return rows.find((item) =>
+      types.includes(normalizeDeductionType(item.deduction_type)),
+    );
   };
 
   useEffect(() => {
@@ -86,6 +130,7 @@ const BillsMaterialHybridView = () => {
     getBTNDOData();
     getDataByBTN();
     getBTNData();
+    getFinanceDeductions();
   }, []);
 
   useEffect(() => {
@@ -118,7 +163,13 @@ const BillsMaterialHybridView = () => {
                       <div className="col-12">
                         <div className="card">
                           <h3 className="d-flex align-items-center m-3 styled-header">
-                            <button className="btn_icon me-3" type="button" onClick={() => navigate(`/invoice-and-payment-process/${id}`)}>
+                            <button
+                              className="btn_icon me-3"
+                              type="button"
+                              onClick={() =>
+                                navigate(`/invoice-and-payment-process/${id}`)
+                              }
+                            >
                               <FaCaretLeft className="fs-20" />
                             </button>
                             <span className="header-title">
@@ -156,14 +207,28 @@ const BillsMaterialHybridView = () => {
                                         <td>Liquidated damage</td>
                                         <td className="btn_value">
                                           <div className="me-3">
-                                            <label htmlFor="GED">Gate Entry Date:</label>
+                                            <label htmlFor="GED">
+                                              Gate Entry Date:
+                                            </label>
                                             <br />
-                                            <b>{doData?.ld_ge_date && formatDate(doData?.ld_ge_date * 1000)}</b>
+                                            <b>
+                                              {doData?.ld_ge_date &&
+                                                formatDate(
+                                                  doData?.ld_ge_date * 1000,
+                                                )}
+                                            </b>
                                           </div>
                                           <div className="me-3">
-                                            <label htmlFor="CLD">Contractual Delivery Date:</label>
+                                            <label htmlFor="CLD">
+                                              Contractual Delivery Date:
+                                            </label>
                                             <br />
-                                            <b>{doData?.contractual_ld && formatDate(doData?.contractual_ld)}</b>
+                                            <b>
+                                              {doData?.contractual_ld &&
+                                                formatDate(
+                                                  doData?.contractual_ld,
+                                                )}
+                                            </b>
                                           </div>
                                           <div>
                                             <label>Amount:</label>
@@ -179,13 +244,25 @@ const BillsMaterialHybridView = () => {
                                           <div className="me-3">
                                             <label>Actual Delivery Date:</label>
                                             <p>
-                                              <b>{form?.a_drawing_date && formatDate(form?.a_drawing_date)}</b>
+                                              <b>
+                                                {form?.a_drawing_date &&
+                                                  formatDate(
+                                                    form?.a_drawing_date,
+                                                  )}
+                                              </b>
                                             </p>
                                           </div>
                                           <div className="me-3">
-                                            <label>Contractual Delivery Date:</label>
+                                            <label>
+                                              Contractual Delivery Date:
+                                            </label>
                                             <p>
-                                              <b>{form?.c_drawing_date && formatDate(form?.c_drawing_date)}</b>
+                                              <b>
+                                                {form?.c_drawing_date &&
+                                                  formatDate(
+                                                    form?.c_drawing_date,
+                                                  )}
+                                              </b>
                                             </p>
                                           </div>
                                           <div>
@@ -202,13 +279,21 @@ const BillsMaterialHybridView = () => {
                                           <div className="me-3">
                                             <label>Actual Delivery Date:</label>
                                             <p>
-                                              <b>{form?.a_qap_date && formatDate(form?.a_qap_date)}</b>
+                                              <b>
+                                                {form?.a_qap_date &&
+                                                  formatDate(form?.a_qap_date)}
+                                              </b>
                                             </p>
                                           </div>
                                           <div className="me-3">
-                                            <label>Contractual Delivery Date:</label>
+                                            <label>
+                                              Contractual Delivery Date:
+                                            </label>
                                             <p>
-                                              <b>{form?.c_qap_date && formatDate(form?.c_qap_date)}</b>
+                                              <b>
+                                                {form?.c_qap_date &&
+                                                  formatDate(form?.c_qap_date)}
+                                              </b>
                                             </p>
                                           </div>
                                           <div>
@@ -225,13 +310,21 @@ const BillsMaterialHybridView = () => {
                                           <div className="me-3">
                                             <label>Actual Delivery Date:</label>
                                             <p>
-                                              <b>{form?.a_ilms_date && formatDate(form?.a_ilms_date)}</b>
+                                              <b>
+                                                {form?.a_ilms_date &&
+                                                  formatDate(form?.a_ilms_date)}
+                                              </b>
                                             </p>
                                           </div>
                                           <div className="me-3">
-                                            <label>Contractual Delivery Date:</label>
+                                            <label>
+                                              Contractual Delivery Date:
+                                            </label>
                                             <p>
-                                              <b>{form?.c_ilms_date && formatDate(form?.c_ilms_date)}</b>
+                                              <b>
+                                                {form?.c_ilms_date &&
+                                                  formatDate(form?.c_ilms_date)}
+                                              </b>
                                             </p>
                                           </div>
                                           <div>
@@ -244,13 +337,29 @@ const BillsMaterialHybridView = () => {
                                       {/* Estimated Penalty */}
                                       <tr>
                                         <td>
-                                          Estimated Penalty (Max LD: {doData?.max_ld || 0}%, Max Penalty: {doData?.max_penalty || 0}%)
+                                          Estimated Penalty (Max LD:{" "}
+                                          {doData?.max_ld || 0}%, Max Penalty:{" "}
+                                          {doData?.max_penalty || 0}%)
                                         </td>
                                         <td className="btn_value">
                                           <p>
                                             {Math.min(
-                                              (parseFloat(data?.icgrn_total || 0) * Number(doData?.max_penalty || 0)) / 100,
-                                              parseFloat(doData?.ilms_penalty || 0) + parseFloat(doData?.qap_penalty || 0) + parseFloat(doData?.drg_penalty || 0),
+                                              (parseFloat(
+                                                data?.icgrn_total || 0,
+                                              ) *
+                                                Number(
+                                                  doData?.max_penalty || 0,
+                                                )) /
+                                                100,
+                                              parseFloat(
+                                                doData?.ilms_penalty || 0,
+                                              ) +
+                                                parseFloat(
+                                                  doData?.qap_penalty || 0,
+                                                ) +
+                                                parseFloat(
+                                                  doData?.drg_penalty || 0,
+                                                ),
                                             ).toFixed(2)}
                                           </p>
                                         </td>
@@ -272,22 +381,37 @@ const BillsMaterialHybridView = () => {
                                             <div className="d-flex flex-wrap gap-3 align-items-start">
                                               {/* Amount */}
                                               <div>
-                                                <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                <label
+                                                  className="text-muted"
+                                                  style={{ fontSize: "12px" }}
+                                                >
                                                   Deduction Amount:
                                                 </label>
                                                 <p className="mb-0">
-                                                  <b>{doData?.any_other_deduction_amount}</b>
+                                                  <b>
+                                                    {
+                                                      doData?.any_other_deduction_amount
+                                                    }
+                                                  </b>
                                                 </p>
                                               </div>
 
                                               {/* Rate — sirf percent type mein hoga */}
                                               {doData?.any_other_deduction_rate && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Rate:
                                                   </label>
                                                   <p className="mb-0">
-                                                    <b>{doData?.any_other_deduction_rate}%</b>
+                                                    <b>
+                                                      {
+                                                        doData?.any_other_deduction_rate
+                                                      }
+                                                      %
+                                                    </b>
                                                   </p>
                                                 </div>
                                               )}
@@ -295,11 +419,18 @@ const BillsMaterialHybridView = () => {
                                               {/* Remarks */}
                                               {doData?.any_other_deduction_remarks && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Remarks:
                                                   </label>
                                                   <p className="mb-0">
-                                                    <b>{doData?.any_other_deduction_remarks}</b>
+                                                    <b>
+                                                      {
+                                                        doData?.any_other_deduction_remarks
+                                                      }
+                                                    </b>
                                                   </p>
                                                 </div>
                                               )}
@@ -307,24 +438,33 @@ const BillsMaterialHybridView = () => {
                                               {/* Document */}
                                               {doData?.any_other_deduction_file_path && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Document:
                                                   </label>
                                                   <p className="mb-0">
                                                     <a
-                                                      href={formatFilePath(doData?.any_other_deduction_file_path)}
+                                                      href={formatFilePath(
+                                                        doData?.any_other_deduction_file_path,
+                                                      )}
                                                       target="_blank"
                                                       rel="noreferrer"
                                                       className="btn btn-sm btn-outline-primary"
                                                     >
-                                                      📄 {doData?.any_other_deduction_filename || "View File"}
+                                                      📄{" "}
+                                                      {doData?.any_other_deduction_filename ||
+                                                        "View File"}
                                                     </a>
                                                   </p>
                                                 </div>
                                               )}
                                             </div>
                                           ) : (
-                                            <span className="text-muted">No deduction applied</span>
+                                            <span className="text-muted">
+                                              No deduction applied
+                                            </span>
                                           )}
                                         </td>
                                       </tr>
@@ -337,22 +477,37 @@ const BillsMaterialHybridView = () => {
                                             <div className="d-flex flex-wrap gap-3 align-items-start">
                                               {/* Amount */}
                                               <div>
-                                                <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                <label
+                                                  className="text-muted"
+                                                  style={{ fontSize: "12px" }}
+                                                >
                                                   Retention Amount (BG):
                                                 </label>
                                                 <p className="mb-0">
-                                                  <b>{doData?.any_other_retension_amount}</b>
+                                                  <b>
+                                                    {
+                                                      doData?.any_other_retension_amount
+                                                    }
+                                                  </b>
                                                 </p>
                                               </div>
 
                                               {/* Rate — sirf percent type mein hoga */}
                                               {doData?.any_other_retension_rate && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Rate:
                                                   </label>
                                                   <p className="mb-0">
-                                                    <b>{doData?.any_other_retension_rate}%</b>
+                                                    <b>
+                                                      {
+                                                        doData?.any_other_retension_rate
+                                                      }
+                                                      %
+                                                    </b>
                                                   </p>
                                                 </div>
                                               )}
@@ -360,11 +515,18 @@ const BillsMaterialHybridView = () => {
                                               {/* Remarks */}
                                               {doData?.any_other_retension_remarks && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Remarks:
                                                   </label>
                                                   <p className="mb-0">
-                                                    <b>{doData?.any_other_retension_remarks}</b>
+                                                    <b>
+                                                      {
+                                                        doData?.any_other_retension_remarks
+                                                      }
+                                                    </b>
                                                   </p>
                                                 </div>
                                               )}
@@ -372,29 +534,42 @@ const BillsMaterialHybridView = () => {
                                               {/* Document */}
                                               {doData?.any_other_retension_file_path && (
                                                 <div>
-                                                  <label className="text-muted" style={{ fontSize: "12px" }}>
+                                                  <label
+                                                    className="text-muted"
+                                                    style={{ fontSize: "12px" }}
+                                                  >
                                                     Document:
                                                   </label>
                                                   <p className="mb-0">
                                                     <a
-                                                      href={formatFilePath(doData?.any_other_retension_file_path)}
+                                                      href={formatFilePath(
+                                                        doData?.any_other_retension_file_path,
+                                                      )}
                                                       target="_blank"
                                                       rel="noreferrer"
                                                       className="btn btn-sm btn-outline-primary"
                                                     >
-                                                      📄 {doData?.any_other_retension_filename || "View File"}
+                                                      📄{" "}
+                                                      {doData?.any_other_retension_filename ||
+                                                        "View File"}
                                                     </a>
                                                   </p>
                                                 </div>
                                               )}
                                             </div>
                                           ) : (
-                                            <span className="text-muted">No retention applied</span>
+                                            <span className="text-muted">
+                                              No retention applied
+                                            </span>
                                           )}
                                         </td>
                                       </tr>
 
-                                      <SavedDeductionRows poNo={id} btnNum={state} token={token} />
+                                      <SavedDeductionRows
+                                        poNo={id}
+                                        btnNum={state}
+                                        token={token}
+                                      />
 
                                       {/* Total Deductions */}
                                       <tr>
@@ -438,20 +613,329 @@ const BillsMaterialHybridView = () => {
                                   </table>
                                 </div>
 
-                                <p>Certified that Invoice has been verified w.r.t PO and recommanded for release of payment subject to satutatory deduction.</p>
+                                <p>
+                                  Certified that Invoice has been verified w.r.t
+                                  PO and recommanded for release of payment
+                                  subject to satutatory deduction.
+                                </p>
 
-                                <div className="text-center">
-                                  <button className="btn fw-bold btn-primary" onClick={() => navigate(`/invoice-and-payment-process/${id}`)}>
+                                {/* <div className="text-center">
+                                  <button
+                                    className="btn fw-bold btn-primary"
+                                    onClick={() =>
+                                      navigate(
+                                        `/invoice-and-payment-process/${id}`,
+                                      )
+                                    }
+                                  >
                                     BACK
                                   </button>
-                                </div>
+                                </div> */}
                               </div>
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="col-12">Waiting for the action from HSL.</div>
+                        <div className="col-12">
+                          Waiting for the action from HSL.
+                        </div>
                       )}
+
+                      {doData?.finance_at && doData?.finance_by && (
+                        <div className="col-12">
+                          <div className="card">
+                            <h3 className="m-3">
+                              ENTRY BY FINANCE DEPARTMENT:
+                            </h3>
+
+                            <div className="card-body p-3">
+                              <div className="table-responsive">
+                                <table className="table table-striped table-bordered table_height">
+                                  <tbody>
+                                    {(() => {
+                                      const gstTds = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["GSTTDS"],
+                                      );
+                                      const securityDeposit =
+                                        getFinanceDeduction(financeDeductions, [
+                                          "SECURITYDEPOSITCONTRACTORS",
+                                        ]);
+                                      const itTds = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["ITTDS"],
+                                      );
+                                      const builderCess = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["BUILDERCESS", "CESS"],
+                                      );
+                                      const pfEsi = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["PFESI"],
+                                      );
+                                      const gstRetention = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["GSTRETENTION"],
+                                      );
+                                      const tcs = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["TCS"],
+                                      );
+                                      const advance = getFinanceDeduction(
+                                        financeDeductions,
+                                        ["ADVANCEADJUSTMENT"],
+                                      );
+                                      const recoveries =
+                                        financeDeductions.filter((item) =>
+                                          [
+                                            "OTHERRECOVERY",
+                                            "OTHERRECOVERIES",
+                                          ].includes(
+                                            normalizeDeductionType(
+                                              item.deduction_type,
+                                            ),
+                                          ),
+                                        );
+
+                                      const renderAmount = (item) =>
+                                        Number(item?.amount || 0).toFixed(2);
+
+                                      const renderRate = (item) =>
+                                        item?.rate ? `${item.rate}%` : "None";
+
+                                      const renderApplicable = (item) => (
+                                        <span>
+                                          {item
+                                            ? "Applicable"
+                                            : "Not Applicable"}
+                                        </span>
+                                      );
+
+                                      return (
+                                        <>
+                                          <tr>
+                                            <td>
+                                              GST TDS (
+                                              {parseFloat(renderRate(gstTds))}%
+                                              if PO value &gt; 250000)
+                                            </td>
+                                            <td>
+                                              {renderApplicable(gstTds)}
+
+                                              <b className="ms-4">
+                                                {renderAmount(gstTds)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>
+                                              Security Deposit From Contractors
+                                              (
+                                              {parseFloat(
+                                                renderRate(securityDeposit),
+                                              )}
+                                              %)
+                                            </td>
+                                            <td>
+                                              {renderApplicable(
+                                                securityDeposit,
+                                              )}
+                                              <b className="ms-4">
+                                                {renderAmount(securityDeposit)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>IT TDS</td>
+                                            <td>
+                                              {renderApplicable(itTds)}
+
+                                              <b className="ms-4">
+                                                {renderAmount(itTds)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>Builder CESS (1%)</td>
+                                            <td>
+                                              {renderApplicable(builderCess)}
+                                              <b className="ms-4">
+                                                {renderAmount(builderCess)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>PF / ESI (30%)</td>
+                                            <td>
+                                              {renderApplicable(pfEsi)}
+                                              <b className="ms-4">
+                                                {renderAmount(pfEsi)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>GST Retention</td>
+                                            <td>
+                                              {renderApplicable(gstRetention)}
+                                              <b className="ms-4">
+                                                {renderAmount(gstRetention)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>TCS</td>
+                                            <td>
+                                              {renderApplicable(tcs)}
+
+                                              <b className="ms-4">
+                                                {renderAmount(tcs)}
+                                              </b>
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>
+                                              Advance Adjustment (as per PO
+                                              payment terms)
+                                            </td>
+                                            <td>
+                                              <b>{renderAmount(advance)}</b>
+                                              {advance?.remarks && (
+                                                <p className="mb-0 mt-2">
+                                                  Remarks: {advance.remarks}
+                                                </p>
+                                              )}
+                                            </td>
+                                          </tr>
+
+                                          <tr>
+                                            <td>
+                                              Other Recoveries (water,
+                                              electricity ...)
+                                            </td>
+                                            <td>
+                                              {recoveries.length ? (
+                                                recoveries.map(
+                                                  (item, index) => (
+                                                    <div
+                                                      key={index}
+                                                      className="mb-2"
+                                                    >
+                                                      <b>
+                                                        {renderAmount(item)}
+                                                      </b>
+                                                      {item.remarks && (
+                                                        <span className="ms-3">
+                                                          {item.remarks}
+                                                        </span>
+                                                      )}
+                                                    </div>
+                                                  ),
+                                                )
+                                              ) : (
+                                                <b>0.00</b>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        </>
+                                      );
+                                    })()}
+
+                                    <tr>
+                                      <td>Total Statutory Deductions</td>
+                                      <td>
+                                        <b>
+                                          {Number(
+                                            doData?.statutory_deduction || 0,
+                                          ).toFixed(2)}
+                                        </b>
+                                      </td>
+                                    </tr>
+
+                                    <tr>
+                                      <td>Net Payable After DO Deductions</td>
+                                      <td>
+                                        <b>
+                                          {Number(
+                                            doData?.net_payable_amount || 0,
+                                          ).toFixed(2)}
+                                        </b>
+                                      </td>
+                                    </tr>
+
+                                    <tr>
+                                      <td>Final Net Payable</td>
+                                      <td>
+                                        <b>
+                                          {Number(
+                                            doData?.final_net_payable || 0,
+                                          ).toFixed(2)}
+                                        </b>
+                                      </td>
+                                    </tr>
+
+                                    <tr>
+                                      <td>Remarks / Observations</td>
+                                      <td>
+                                        <div
+                                          style={{
+                                            background: "#f8f9fa",
+                                            border: "1px solid #dee2e6",
+                                            borderRadius: "6px",
+                                            padding: "10px 14px",
+                                            whiteSpace: "pre-wrap",
+                                          }}
+                                        >
+                                          {doData?.finance_remarks ||
+                                            "No remarks provided"}
+                                        </div>
+                                      </td>
+                                    </tr>
+
+                                    <tr>
+                                      <td>Finance Officer</td>
+                                      <td>
+                                        <b>{doData?.finance_by || "-"}</b>
+                                      </td>
+                                    </tr>
+
+                                    <tr>
+                                      <td>Finance Submission Date</td>
+                                      <td>
+                                        <b>
+                                          {doData?.finance_at
+                                            ? formatDate(
+                                                Number(doData.finance_at),
+                                              )
+                                            : "-"}
+                                        </b>
+                                      </td>
+                                    </tr>
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="col-12 text-center mb-5">
+                        <button
+                          type="button"
+                          className="btn fw-bold btn-primary"
+                          onClick={() =>
+                            navigate(`/invoice-and-payment-process/${id}`)
+                          }
+                        >
+                          BACK
+                        </button>
+                      </div>
                     </div>
                   </form>
                 </div>
