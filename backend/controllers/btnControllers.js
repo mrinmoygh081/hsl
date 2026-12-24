@@ -60,6 +60,7 @@ const {
   BTN_STATUS_PAYMENT_DONE_TEXT,
   RETURN_TO_DO,
   APPROVED,
+  BTN_STATUS_REVERSED,
 } = require("../lib/status");
 const { BTN_MATERIAL, BTN_LIST, BTN_MATERIAL_DO, BTN_ASSIGN } = require("../lib/tableName");
 const { getEpochTime, getYyyyMmDd, generateQuery, generateInsertUpdateQuery } = require("../lib/utils");
@@ -2190,10 +2191,15 @@ const financeActionBtn = async (req, res) => {
     await client.query("BEGIN");
     const latest = await getLatestBtnListRow(client, btn_num, purchasing_doc_no);
     const isMine = String(latest?.assign_to) === String(tokenData.vendor_code);
-    const pendingWithMe = isMine && (latest?.status === STATUS_RECEIVED || (latest?.status === SUBMITTED_BY_DO && (await isFinanceNodalOfficer(client, tokenData.vendor_code))));
+    const wasReversed = latest?.status === BTN_STATUS_REVERSED;
+    const pendingWithMe = isMine && (latest?.status === STATUS_RECEIVED || wasReversed || (latest?.status === SUBMITTED_BY_DO && (await isFinanceNodalOfficer(client, tokenData.vendor_code))));
     if (!pendingWithMe) {
       await client.query("ROLLBACK");
       return resSend(res, false, 200, "This bill is not pending with you.", null, null);
+    }
+    if (wasReversed && isReturn) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, "A reversed bill must be reprocessed by Finance and cannot be returned to the Dealing Officer.", null, null);
     }
 
     // A MIRO already posted in SAP (ZFBC failed) fixes the amounts: finish the SAP posting instead of returning the bill
@@ -2319,6 +2325,29 @@ const reverseMaterialBillSapDocument = async (req, res) => {
     if (!result.success) {
       await client.query("ROLLBACK");
       return resSend(res, false, 400, result.message, result.sapResponse || null, null);
+    }
+    if (type === "miro" && !result.alreadyReversed) {
+      const latest = await getLatestBtnListRow(client, btn_num, purchasing_doc_no);
+      await poolQuery({
+        client,
+        query: `UPDATE ${BTN_MATERIAL} SET status = $1 WHERE btn_num = $2 AND purchasing_doc_no = $3`,
+        values: [BTN_STATUS_REVERSED, btn_num, purchasing_doc_no],
+      });
+      const reversalDocNo = result.sapResponse?.mirorevdocno;
+      const reversalYear = result.sapResponse?.mirorevfiscalyear;
+      await addToBTNListClient(
+        client,
+        {
+          ...latest,
+          btn_num,
+          purchasing_doc_no,
+          created_at: getEpochTime(),
+          assign_by: req.tokenData.vendor_code,
+          assign_to: req.tokenData.vendor_code,
+          remarks: `MIRO reversal completed${reversalDocNo ? ` (${reversalDocNo}${reversalYear ? `/${reversalYear}` : ""})` : ""}.`,
+        },
+        BTN_STATUS_REVERSED,
+      );
     }
     await client.query("COMMIT");
     return resSend(res, true, 200, result.message, result.sapResponse || null, null);

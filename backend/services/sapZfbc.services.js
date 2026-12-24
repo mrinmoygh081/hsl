@@ -53,7 +53,7 @@ async function loadBill(client, btn_num, purchasing_doc_no) {
                    btn.net_claim_amount, btn.net_with_gst, btn.cgst, btn.sgst, btn.igst, btn.grn_nos,
                    d.ld_amount, d.total_deduction, d.bg_retention_amt, d.other_deduction,
                    d.any_other_deduction_amount, d.any_other_retension_amount,
-                   d.sap_miro_no, d.sap_miro_fiscal_year,
+                   d.sap_miro_no, d.sap_miro_fiscal_year, d.miro_reversal_status,
                    ekko.lifnr
               FROM btn
               LEFT JOIN btn_do d ON d.btn_num = btn.btn_num AND d.purchasing_doc_no = btn.purchasing_doc_no
@@ -317,7 +317,8 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
   const vendor_no = String(bill.lifnr || bill.vendor_code || "");
 
   // 1. MIRO (skipped when an earlier attempt already created the MIRO document)
-  let miro_no = bill.sap_miro_no || null;
+  // A reversed MIRO must be posted again when Finance reprocesses the bill.
+  let miro_no = bill.miro_reversal_status === "Y" ? null : bill.sap_miro_no || null;
   let fiscal_year = bill.sap_miro_fiscal_year || null;
   if (!miro_no) {
     const po_items = await buildPoItems(client, bill);
@@ -363,7 +364,7 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
     fiscal_year = String(fiscal_year);
     // Outside the approval transaction: kept even if ZFBC fails and the approval rolls back
     await getQuery({
-      query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2,
+      query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2, miro_reversal_status = 'N',
                      sap_f41_doc = COALESCE($3, sap_f41_doc), sap_f41_fiscal_year = COALESCE($4, sap_f41_fiscal_year),
                      sap_miro_response = $5, sap_miro_at = $6
                WHERE btn_num = $7 AND purchasing_doc_no = $8`,
