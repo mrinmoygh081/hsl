@@ -144,34 +144,27 @@ const fetchBTNByNumForDO = async (req, res) => {
 const getBTNData = async (req, res) => {
   try {
     const { id } = req.query;
+    if (!id) return resSend(res, false, 400, "PO number is missing.", null, null);
+
     // GET Contractual Dates from other Table
-    let c_sdbg_date;
-    let c_drawing_date;
-    let c_qap_date;
-    let c_ilms_date;
-    let c_sdbg_date_q = `SELECT mid, plan_date as "PLAN_DATE", mtext as "MTEXT" FROM zpo_milestone WHERE ebeln = $1`;
-    let c_dates = await getQuery({
-      query: c_sdbg_date_q,
+    const c_dates = await getQuery({
+      query: `SELECT MAX(bg_date) AS c_sdbg_date,
+                     MAX(draw_date) AS c_drawing_date,
+                     MAX(qap_date) AS c_qap_date,
+                     MAX(ilms_date) AS c_ilms_date
+                FROM zpo_milestone WHERE ebeln = $1`,
       values: [id],
     });
-    checkTypeArr(c_dates) &&
-      c_dates.forEach((item) => {
-        if (Number(item.mid) === Number(MID_SDBG)) {
-          c_sdbg_date = item.PLAN_DATE;
-        } else if (Number(item.mid) === Number(MID_DRAWING)) {
-          c_drawing_date = item.PLAN_DATE;
-        } else if (Number(item.mid) === Number(MID_QAP)) {
-          c_qap_date = item.PLAN_DATE;
-        } else if (Number(item.mid) === Number(MID_ILMS)) {
-          c_ilms_date = item.PLAN_DATE;
-        }
-      });
+    const c_sdbg_date = c_dates?.[0]?.c_sdbg_date ?? null;
+    const c_drawing_date = c_dates?.[0]?.c_drawing_date ?? null;
+    const c_qap_date = c_dates?.[0]?.c_qap_date ?? null;
+    const c_ilms_date = c_dates?.[0]?.c_ilms_date ?? null;
 
     // GET Actual Dates from other Table
-    let a_sdbg_date;
-    let a_drawing_date;
-    let a_qap_date;
-    let a_ilms_date;
+    let a_sdbg_date = null;
+    let a_drawing_date = null;
+    let a_qap_date = null;
+    let a_ilms_date = null;
     let a_sdbg_date_q = `SELECT milestoneid, actualsubmissiondate AS "PLAN_DATE", milestonetext AS "MTEXT" FROM actualsubmissiondate WHERE purchasing_doc_no = $1`;
     let a_dates = await getQuery({
       query: a_sdbg_date_q,

@@ -50,6 +50,15 @@ const details = async (req, res) => {
         t1.abg_value AS "abg_value",
         t1.zterm AS "zterm",
         t1.text1 AS "text1",
+        po_milestone.bg_date AS "bg_date",
+        po_milestone.abg_date AS "abg_date",
+        po_milestone.draw_date AS "draw_date",
+        po_milestone.qap_date AS "qap_date",
+        po_milestone.ins_date AS "ins_date",
+        po_milestone.ilms_date AS "ilms_date",
+        po_milestone.ship_date AS "ship_date",
+        po_milestone.dispatch_date AS "dispatch_date",
+        po_milestone.jri_date AS "jri_date",
         t3.email AS "USRID_LONG",
         t4.name AS "name",
         t4.vendor_type AS "vendor_type",
@@ -59,6 +68,19 @@ const details = async (req, res) => {
         ON t3.pernr::character varying = t1.ernam
       LEFT JOIN lfa1 AS t4
         ON t1.lifnr = t4.lifnr
+      LEFT JOIN LATERAL (
+        SELECT MAX(zm.bg_date) AS bg_date,
+               MAX(zm.abg_date) AS abg_date,
+               MAX(zm.draw_date) AS draw_date,
+               MAX(zm.qap_date) AS qap_date,
+               MAX(zm.ins_date) AS ins_date,
+               MAX(zm.ilms_date) AS ilms_date,
+               MAX(zm.ship_date) AS ship_date,
+               MAX(zm.dispatch_date) AS dispatch_date,
+               MAX(zm.jri_date) AS jri_date
+          FROM zpo_milestone zm
+         WHERE zm.ebeln = t1.ebeln
+      ) AS po_milestone ON TRUE
       WHERE t1.ebeln = $1
     `;
 
