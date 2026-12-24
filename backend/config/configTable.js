@@ -79,6 +79,7 @@ const lan_to_aws = [
   "dispatch_qr",
   "jri_intimation",
   "btn_deduction",
+  "btn_debit_credit_note",
 ];
 const aws_to_lan = [
   "actualsubmissiondate",
@@ -134,6 +135,7 @@ const aws_to_lan = [
   "dispatch_qr",
   "jri_intimation",
   "btn_deduction",
+  "btn_debit_credit_note",
 ];
 const syncTableNames = process.env.SERVER_ENV == NIC_SERVER ? aws_to_lan : lan_to_aws;
 

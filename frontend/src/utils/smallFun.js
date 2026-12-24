@@ -85,7 +85,7 @@ export const calculateNetPay = (net, netWithGST, ld, sdbg, drg, qap, ilms, other
   };
 };
 
-export const calculateNetPayService = (net, netWIthGST, ld, retension, other) => {
+export const calculateNetPayService = (net, netWIthGST, ld, retension, other, noteGstRetention = 0) => {
   if (!net || net === "") {
     toast.warn("Net claim amount is missing");
     return;
@@ -99,7 +99,7 @@ export const calculateNetPayService = (net, netWIthGST, ld, retension, other) =>
   // Convert retension deduction percentage to actual value
   retension = (retension / 100) * net;
 
-  let deduct = parseFloat(ld) + parseFloat(retension) + parseFloat(other);
+  let deduct = parseFloat(ld) + parseFloat(retension) + parseFloat(other) + (parseFloat(noteGstRetention) || 0);
   let net_pay = parseFloat(netWIthGST) - deduct;
 
   return {

@@ -434,7 +434,6 @@ const BillsMaterialHybridEdit = () => {
   useEffect(() => {
     if (data) setDoGrns(parseStoredGrns(data.grn_nos));
   }, [data?.grn_nos]);
-  console.log("data?.grn_nos", data?.grn_nos);
 
   // LD per GRN line from SAP dates (PO line EINDT vs GRN document date), recalculated by the server
   const ldGrnKey = (needsGrnSelection ? doGrns : storedGrns).map((g) => g.grn_no).join(",");
@@ -466,8 +465,8 @@ const BillsMaterialHybridEdit = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ldGrnKey, canDoEdit]);
   const ldLines = canDoEdit ? ld?.lines || [] : parseLdLines(doSaved?.ld_details);
-  const ldRate = deductionDefaults?.ld_rate_per_week ?? 0.5;
-  const ldGrace = deductionDefaults?.ld_material_grace_days ?? 7;
+  // const ldRate = deductionDefaults?.ld_rate_per_week ?? 0.5;
+  // const ldGrace = deductionDefaults?.ld_material_grace_days ?? 7;
 
   console.log("doForm", doForm);
 
@@ -491,6 +490,19 @@ const BillsMaterialHybridEdit = () => {
   const financeSubmit = async (action) => {
     if (!financeRemarks.trim()) return toast.warn(action === "RETURN" ? "Please enter the observations." : "Please enter the remarks.");
     if (action === "APPROVE" && !(finalNetPayable > 0)) return toast.warn("Net payable after statutory deductions must be more than 0.");
+    if (action === "APPROVE" && num(statutory?.bgInterestLeft) > 0) {
+      const { isConfirmed } = await Swal.fire({
+        title: "BG interest not recovered",
+        text: `BG interest of ${num(statutory.bgInterestLeft).toFixed(2)} is not ticked on this bill. It will be shown for recovery on future bills of this PO and at BG retention release. Submit without it?`,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#2a2d93",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Submit without BG interest",
+        cancelButtonText: "Cancel",
+      });
+      if (!isConfirmed) return;
+    }
     try {
       const res = await apiCallBack(
         "POST",
@@ -521,7 +533,7 @@ const BillsMaterialHybridEdit = () => {
 
   useEffect(() => {
     if (!canDoEdit) return;
-    const { a_sdbg_date, a_drawing_date, a_ilms_date, a_qap_date, c_sdbg_date, c_drawing_date, c_ilms_date, c_qap_date } = form;
+    const { a_drawing_date, a_ilms_date, a_qap_date, c_drawing_date, c_ilms_date, c_qap_date } = form;
     let p_sdbg = 0;
     let p_drg = 0;
     let p_qap = 0;
@@ -1033,14 +1045,14 @@ const BillsMaterialHybridEdit = () => {
                                     {canFinanceEdit ? (
                                       <StatutoryDeductions
                                         poNo={id}
+                                        btnNum={state}
                                         token={token}
                                         netBasic={data?.net_claim_amount}
                                         netWithGst={data?.net_with_gst}
-                                        cSdbgDate={form?.c_sdbg_date}
-                                        aSdbgDate={form?.a_sdbg_date}
                                         onChange={setStatutory}
                                         initialRows={savedDeductions}
-                                        gstNotFiled={gstCheck ? !gstCheck.filed : null}
+                                        gstNotFiled={gstCheck ? !gstCheck.filed || num(gstCheck.note_gst_retention) > 0 : null}
+                                        gstRetentionAmount={gstCheck ? num(gstCheck.retention_amount) : null}
                                       />
                                     ) : (
                                       <>

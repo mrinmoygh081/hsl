@@ -10,6 +10,7 @@ import DynamicButton from "../../Helpers/DynamicButton";
 import HrSearchableSelect from "../../components/HrSearchableSelect";
 import { apiCallBack } from "../../utils/fetchAPIs";
 import { formatFilePath } from "../../utils/getDateTimeNow";
+import BgInterestAlert from "../../components/BgInterestAlert";
 import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../../constants/userConstants";
 
 const STATUS_SUBMITTED = "SUBMITTED_BY_VENDOR";
@@ -55,6 +56,7 @@ const BgRetentionRelease = () => {
   const [fiStaff, setFiStaff] = useState([]);
   const [assignTo, setAssignTo] = useState(null);
   const [decisions, setDecisions] = useState({});
+  const [interestPos, setInterestPos] = useState([]); // POs whose BG interest is recovered from this claim
   const [misc, setMisc] = useState({ applicable: false, amount: "", remarks: "" });
 
   const loadInit = async () => {
@@ -156,6 +158,7 @@ const BgRetentionRelease = () => {
         misc_recovery_applicable: misc.applicable,
         misc_recovery_amount: misc.applicable ? Number(misc.amount || 0) : 0,
         misc_recovery_remarks: misc.remarks,
+        bg_interest_pos: interestPos,
       },
       token,
     );
@@ -164,6 +167,7 @@ const BgRetentionRelease = () => {
   };
 
   const acceptedTotal = (claim?.lines || []).reduce((s, l) => s + (decisions[l.id]?.fi_status === "APPROVED" ? Number(decisions[l.id]?.approved_amount || 0) : 0), 0);
+  const interestTotal = (claim?.bg_interest || []).reduce((s, i) => s + (interestPos.includes(i.purchasing_doc_no) ? Number(i.pending) : 0), 0);
   const canDecide = isFinance && claim?.status === STATUS_ASSIGNED && claim?.fi_officer === user?.vendor_code;
 
   return (
@@ -327,6 +331,7 @@ const BgRetentionRelease = () => {
                             <th>Claimed</th>
                             <th>Finance Decision</th>
                             <th>Accepted Amount</th>
+                            <th>BG Interest Recovered</th>
                             <th>Finance Remarks</th>
                           </tr>
                         </thead>
@@ -364,6 +369,7 @@ const BgRetentionRelease = () => {
                                   l.approved_amount ?? "-"
                                 )}
                               </td>
+                              <td>{Number(l.bg_interest_recovered) > 0 ? l.bg_interest_recovered : "-"}</td>
                               <td>
                                 {canDecide ? (
                                   <input
@@ -419,6 +425,26 @@ const BgRetentionRelease = () => {
                     {/* Finance Officer: accept / reject fully or per line, misc. recoveries */}
                     {canDecide && (
                       <div className="row">
+                        {(claim.bg_interest || []).map((i) => (
+                          <div className="col-12" key={i.purchasing_doc_no}>
+                            <BgInterestAlert interest={i}>
+                              <div className="form-check mt-1">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input"
+                                  id={`bgInterest_${i.purchasing_doc_no}`}
+                                  checked={interestPos.includes(i.purchasing_doc_no)}
+                                  onChange={(e) =>
+                                    setInterestPos((prev) => (e.target.checked ? [...prev, i.purchasing_doc_no] : prev.filter((po) => po !== i.purchasing_doc_no)))
+                                  }
+                                />
+                                <label className="form-check-label" htmlFor={`bgInterest_${i.purchasing_doc_no}`}>
+                                  Recover from this claim
+                                </label>
+                              </div>
+                            </BgInterestAlert>
+                          </div>
+                        ))}
                         <div className="col-12 mb-2">
                           <div className="form-check">
                             <input
@@ -446,7 +472,7 @@ const BgRetentionRelease = () => {
                           </>
                         )}
                         <div className="col-12 mb-2">
-                          <b>Net Payable:</b> {(acceptedTotal - (misc.applicable ? Number(misc.amount || 0) : 0)).toFixed(2)}
+                          <b>Net Payable:</b> {(acceptedTotal - (misc.applicable ? Number(misc.amount || 0) : 0) - interestTotal).toFixed(2)}
                         </div>
                         <div className="col-12 mb-3">
                           <label className="form-label">Remarks</label>

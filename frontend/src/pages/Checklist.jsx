@@ -11,7 +11,6 @@ import { formatDate } from "../utils/getDateTimeNow";
 import { clrLegend } from "../utils/clrLegend";
 import * as XLSX from "xlsx";
 import { groupedByBtnNum } from "../utils/groupedByReq";
-import { activityOptions } from "../data/btnData";
 import SkeletonLoader from "../loader/SkeletonLoader";
 import DynamicButton from "../Helpers/DynamicButton";
 import { BsChatRightText } from "react-icons/bs";
@@ -42,7 +41,6 @@ const Checklist = () => {
     purchasing_doc_no: id,
     assign_to_fi: null,
     btn_num: "",
-    activity: "",
   });
   const navigate = useNavigate();
   const [slug, setSlug] = useState("");
@@ -968,25 +966,6 @@ const Checklist = () => {
                                               })
                                             }
                                             placeholder="Select employee"
-                                            isClearable={true}
-                                          />
-                                        </div>
-                                      </div>
-                                      <div className="col-12">
-                                        <div className="mb-3">
-                                          <label htmlFor="activity">
-                                            Activity
-                                          </label>
-                                          <HrSearchableSelect
-                                            options={activityOptions}
-                                            value={assign.activity}
-                                            onChange={(val) =>
-                                              setAssign({
-                                                ...assign,
-                                                activity: val?.value,
-                                              })
-                                            }
-                                            placeholder="Select activity"
                                             isClearable={true}
                                           />
                                         </div>

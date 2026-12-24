@@ -18,6 +18,8 @@ const {
   getBtnDeductionDefaults,
   getBtnLdCalculation,
   getBtnGstCompliance,
+  checkDebitCreditNotesGst,
+  getDebitCreditNotes,
   getBtnDeductions,
   setBtnPaymentMode,
   financeActionBtn,
@@ -64,6 +66,9 @@ router.get("/grns", verifyAccessToken, getPoGrns);
 router.get("/deductionDefaults", verifyAccessToken, getBtnDeductionDefaults);
 router.get("/ldCalculation", verifyAccessToken, getBtnLdCalculation);
 router.get("/gstCompliance", verifyAccessToken, getBtnGstCompliance);
+// Debit / Credit notes of a bill (material and service)
+router.post("/debitCreditNotesGst", verifyAccessToken, checkDebitCreditNotesGst);
+router.get("/debitCreditNotes", verifyAccessToken, getDebitCreditNotes);
 router.get("/deductions", verifyAccessToken, getBtnDeductions);
 
 // Finance Officer: process the bill or return it to the Dealing Officer with observations

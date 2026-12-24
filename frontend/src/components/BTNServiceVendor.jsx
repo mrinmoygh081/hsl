@@ -1,10 +1,13 @@
 import React from "react";
+import { useSelector } from "react-redux";
 import { checkTypeArr } from "../utils/smallFun";
 import { ESI_COMP, LEAVE_COMP, PF_COMP, WAGE_COMP } from "../constants/constants";
 import { formatDate, formatFilePath } from "../utils/getDateTimeNow";
 import { D_S_INVOICE, E_INVOICE } from "../constants/BTNContants";
+import { SavedDebitCreditNotes } from "./DebitCreditNotes";
 
 const BTNServiceVendor = ({ data, form, invoiceData }) => {
+  const { token } = useSelector((state) => state.auth);
   // Safe data access with fallbacks
   const initialData = data?.initial || {};
   const wdcDetails = data?.wdcDetails || {};
@@ -248,6 +251,7 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                     <b>{form?.credit_note || "0"}</b>
                   </td>
                 </tr>
+                <SavedDebitCreditNotes poNo={form?.purchasing_doc_no} btnNum={form?.btn_num} token={token} />
                 <tr>
                   <td>Net Claim Amount: </td>
                   <td className="btn_value">

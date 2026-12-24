@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Footer from "../../components/Footer";
 import BTNServiceVendor from "../../components/BTNServiceVendor";
+import { useSavedNotes } from "../../components/DebitCreditNotes";
 import { FaCaretLeft } from "react-icons/fa";
 import SideBar from "../../components/SideBar";
 import Header from "../../components/Header";
@@ -243,21 +244,25 @@ const ServiceContractBillsEdit = () => {
     calcEstimatedLD();
   }, [calcEstimatedLD]);
 
+  // GST of the Debit Notes whose GST return is not filed is retained
+  const noteGstRetention = Number(useSavedNotes({ poNo: id, btnNum: state?.btn_num, token })?.note_gst_retention) || 0;
+
   useEffect(() => {
     let net = form?.net_claim_amount;
     let netWIthGST = form?.net_claim_amt_gst;
     console.log("net", net);
     console.log("netWIthGST", netWIthGST);
     if (net && netWIthGST) {
-      let report = calculateNetPayService(net, netWIthGST, empForm?.estimatedLD, empForm?.retension_rate, empForm?.other_deduction);
+      let report = calculateNetPayService(net, netWIthGST, empForm?.estimatedLD, empForm?.retension_rate, empForm?.other_deduction, noteGstRetention);
       setEmpForm({
         ...empForm,
+        note_gst_retention_amt: noteGstRetention,
         total_deduction: report?.deduct,
         net_payable_amount: report?.net_pay,
         retension_amount: report?.retension,
       });
     }
-  }, [form?.net_claim_amount, empForm?.estimatedLD, empForm?.retension_rate, empForm?.other_deduction]);
+  }, [form?.net_claim_amount, empForm?.estimatedLD, empForm?.retension_rate, empForm?.other_deduction, noteGstRetention]);
 
   const checkInvoiceDate = async () => {
     try {
@@ -575,6 +580,14 @@ const ServiceContractBillsEdit = () => {
                                             </td>
                                           </tr>
 
+                                          {noteGstRetention > 0 && (
+                                            <tr>
+                                              <td>GST retained on Debit Notes</td>
+                                              <td>
+                                                <b>{noteGstRetention.toFixed(2)}</b>
+                                              </td>
+                                            </tr>
+                                          )}
                                           <tr>
                                             <td>Total deductions</td>
                                             <td>

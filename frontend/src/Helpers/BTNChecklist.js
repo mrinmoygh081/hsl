@@ -4,6 +4,7 @@ import { convertToEpoch } from "../utils/getDateTimeNow";
 import { initialDataAdvance, initialDataService, initialDODataAdvance } from "../data/btnData";
 import { TYPE_GRN, TYPE_SERVICE } from "../constants/BTNContants";
 import { checkTypeArr } from "../utils/smallFun";
+import { toNotePayload } from "../components/DebitCreditNotes";
 import { parse } from "url";
 
 export const getGrnIcgrnByInvoice = async (po, invoice_no, token) => {
@@ -30,8 +31,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       invoice_supporting_doc,
       invoice_value,
       invoice_date,
-      debit_note,
-      credit_note,
+      debit_credit_notes,
       net_claim_amount,
       cgst,
       sgst,
@@ -80,7 +80,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       return;
     }
 
-    if ((parseFloat(debit_note) > 0 || parseFloat(credit_note) > 0) && (!debit_credit_filename || (typeof debit_credit_filename === "object" && !debit_credit_filename.file_id))) {
+    if (checkTypeArr(debit_credit_notes) && (!debit_credit_filename || (typeof debit_credit_filename === "object" && !debit_credit_filename.file_id))) {
       toast.warning("Debit/Credit Note file is mandatory.");
       return;
     }
@@ -118,12 +118,11 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       invoice_type: invoice_type,
       invoice_value: invoice_value ? String(invoice_value) : "0",
       invoice_date: formatToYYYYMMDD(invoice_date),
-      debit_note: debit_note ? String(debit_note) : "0",
-      credit_note: credit_note ? String(credit_note) : "0",
+      debit_credit_notes: toNotePayload(debit_credit_notes),
       hsn_gstn_icgrn: Boolean(hsn_gstn_icgrn),
-      cgst: parseInt(cgst) || 0,
-      sgst: parseInt(sgst) || 0,
-      igst: parseInt(igst) || 0,
+      cgst: parseFloat(cgst) || 0,
+      sgst: parseFloat(sgst) || 0,
+      igst: parseFloat(igst) || 0,
 
       invoice_filename: "",
       invoice_file_path: "",
@@ -313,8 +312,7 @@ export const actionHandlerServiceBTN = async (flag, token, user, id, form, setFo
       suppoting_invoice_filename,
       invoice_value,
       debit_credit_filename,
-      debit_note,
-      credit_note,
+      debit_credit_notes,
       net_claim_amount,
       net_claim_amt_gst,
       cgst,
@@ -356,7 +354,7 @@ export const actionHandlerServiceBTN = async (flag, token, user, id, form, setFo
     if (!hsn_gstn_icgrn) {
       return toast.warning("Please check the HSN code, GSTIN, Tax rate is as per PO.");
     }
-    if ((parseFloat(debit_note) > 0 || parseFloat(credit_note) > 0) && !debit_credit_filename) {
+    if (checkTypeArr(debit_credit_notes) && !debit_credit_filename) {
       return toast.warning("Debit/Credit Note file is mandatory.");
     }
     if (!data?.wdcDetails) {
@@ -387,8 +385,7 @@ export const actionHandlerServiceBTN = async (flag, token, user, id, form, setFo
     fDToSend.append("invoice_no", invoice_no);
     fDToSend.append("invoice_date", invoice_date);
     fDToSend.append("invoice_value", invoice_value);
-    fDToSend.append("debit_note", debit_note);
-    fDToSend.append("credit_note", credit_note);
+    fDToSend.append("debit_credit_notes", JSON.stringify(toNotePayload(debit_credit_notes)));
     fDToSend.append("net_claim_amount", net_claim_amount);
     fDToSend.append("cgst", cgst);
     fDToSend.append("sgst", sgst);
@@ -466,6 +463,7 @@ export const actionHandlerServiceByEmp = async (empForm, grnsesData, setEmpForm,
       estimatedLD,
       deduction_remarks,
       total_deduction,
+      note_gst_retention_amt,
       net_payable_amount,
       check_wdc_number,
       grn_no,
@@ -503,6 +501,7 @@ export const actionHandlerServiceByEmp = async (empForm, grnsesData, setEmpForm,
       other_deduction,
       deduction_remarks,
       total_deduction,
+      note_gst_retention_amt,
       net_payable_amount,
       remarks: remarksforword,
     };

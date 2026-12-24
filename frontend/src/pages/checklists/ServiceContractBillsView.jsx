@@ -285,6 +285,14 @@ const ServiceContractBillsView = () => {
                                         </td>
                                       </tr>
 
+                                      {Number(form?.note_gst_retention_amt) > 0 && (
+                                        <tr>
+                                          <td>GST retained on Debit Notes</td>
+                                          <td>
+                                            <b>{form.note_gst_retention_amt}</b>
+                                          </td>
+                                        </tr>
+                                      )}
                                       <tr>
                                         <td>Total deductions</td>
                                         <td>

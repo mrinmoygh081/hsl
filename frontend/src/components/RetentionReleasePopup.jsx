@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import { apiCallBack } from "../utils/fetchAPIs";
 import DynamicButton from "../Helpers/DynamicButton";
 import { formatDate } from "../utils/getDateTimeNow";
+import BgInterestAlert from "./BgInterestAlert";
 
 const money = (n) => (Number(n) || 0).toFixed(2);
 
@@ -98,6 +99,11 @@ const RetentionReleasePopup = ({ item, token, onClose }) => {
           <p className="p-3">Loading...</p>
         ) : (
           <div className="p-3" style={{ overflow: "auto", maxHeight: "70vh" }}>
+            {info.items.some((i) => i.deduction_key === "BG_RETENTION" && i.remaining > 0) && (
+              <BgInterestAlert interest={info.bg_interest}>
+                <span>Recover it from a bill of this PO, or keep this amount back from the BG Retention release.</span>
+              </BgInterestAlert>
+            )}
             {info.blocker && <p className="text-danger fw-bold">{info.blocker}</p>}
             {info.items.length > 0 && (
               <table className="table table-bordered table-sm">

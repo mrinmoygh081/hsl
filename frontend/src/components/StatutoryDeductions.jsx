@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { inputOnWheelPrevent } from "../utils/inputOnWheelPrevent";
-import { formatDate } from "../utils/getDateTimeNow";
+import BgInterestAlert, { bgInterestBasis } from "./BgInterestAlert";
 
 /* To-Be 6.15 statutory deductions on material bills, entered by Finance (Nodal / Dealing Finance Officer).
    Renders <tr> rows. `initialRows` = deductions saved earlier (e.g. bill returned to the DO and re-forwarded). */
@@ -28,13 +28,6 @@ const RECOVERY_TYPES = [
 
 const num = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
 const r2 = (v) => Math.round(num(v) * 100) / 100;
-// epoch seconds / ms, or a date string -> ms
-const toMs = (v) => {
-  if (!v || v === "--") return null;
-  if (!isNaN(v)) return Number(v) < 1e11 ? Number(v) * 1000 : Number(v);
-  const t = new Date(v).getTime();
-  return isNaN(t) ? null : t;
-};
 
 /** "% or amount" input used for IT TDS and TCS */
 const PercentOrAmount = ({ value, onChange, base }) => (
@@ -66,21 +59,23 @@ const PercentOrAmount = ({ value, onChange, base }) => (
 );
 
 /* gstNotFiled: result of the live GST return check (true = not filed, false = filed, null = unknown).
-   When known it decides "GST not paid by vendor" automatically and the checkbox is locked. */
+   When known it decides "GST not paid by vendor" automatically and the checkbox is locked.
+   gstRetentionAmount: GST to retain from that check (invoice and / or Debit Notes not filed).
+   BG interest: the server works out the amount still pending on the PO (defaults.bg_interest); Finance only ticks it. */
 const StatutoryDeductions = ({
   poNo,
+  btnNum,
   token,
   netBasic,
   netWithGst,
-  cSdbgDate,
-  aSdbgDate,
   onChange,
   onDefaults,
   initialRows,
   gstNotFiled = null,
+  gstRetentionAmount = null,
 }) => {
   const [defaults, setDefaults] = useState(null);
-  const [bgInterest, setBgInterest] = useState({ on: false, bgAmount: "" });
+  const [bgInterestOn, setBgInterestOn] = useState(false);
   const [gstTdsOn, setGstTdsOn] = useState(false);
   const [sdContractorsOn, setSdContractorsOn] = useState(false);
   const [itTds, setItTds] = useState({ mode: "", value: "" });
@@ -97,7 +92,7 @@ const StatutoryDeductions = ({
       try {
         const res = await apiCallBack(
           "GET",
-          `po/btn/deductionDefaults?poNo=${poNo}`,
+          `po/btn/deductionDefaults?poNo=${poNo}&btn_num=${btnNum || ""}`,
           null,
           token,
         );
@@ -107,11 +102,6 @@ const StatutoryDeductions = ({
           setDefaults(res.data);
           setGstTdsOn(Boolean(res.data?.gst_tds_applicable));
           setSdContractorsOn(Boolean(res.data?.sdc_applicable));
-
-          setBgInterest((prev) => ({
-            ...prev,
-            bgAmount: res.data?.bg_amount ?? "",
-          }));
           if (onDefaults) onDefaults(res.data);
         }
       } catch (error) {
@@ -119,7 +109,7 @@ const StatutoryDeductions = ({
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poNo, token]);
+  }, [poNo, btnNum, token]);
 
   // Re-open with the saved deductions (once, after the PO defaults so they do not override them)
   const hydrated = useRef(false);
@@ -134,11 +124,7 @@ const StatutoryDeductions = ({
           ? { mode: "percent", value: String(num(d.rate)) }
           : { mode: "amount", value: String(num(d.amount)) }
         : { mode: "", value: "" };
-    const bg = one("BG_INTEREST");
-    setBgInterest((prev) => ({
-      on: Boolean(bg),
-      bgAmount: bg?.base_amount != null ? num(bg.base_amount) : prev.bgAmount,
-    }));
+    setBgInterestOn(Boolean(one("BG_INTEREST")));
     setGstTdsOn(Boolean(one("GST_TDS")));
     setSdContractorsOn(Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
     setItTds(pctOrAmt(one("IT_TDS")));
@@ -191,11 +177,12 @@ const StatutoryDeductions = ({
   );
 
   const base = num(netBasic);
-  const gstAmount = Math.max(0, num(netWithGst) - base);
-  const cMs = toMs(cSdbgDate);
-  const aMs = toMs(aSdbgDate);
-  const bgDelayDays =
-    cMs && aMs && aMs > cMs ? Math.ceil((aMs - cMs) / 86400000) : 0;
+  const gstAmount =
+    gstRetentionAmount !== null
+      ? num(gstRetentionAmount)
+      : Math.max(0, num(netWithGst) - base);
+  const interest = defaults?.bg_interest;
+  const interestPending = num(interest?.pending);
 
   const rows = useMemo(() => {
     const list = [];
@@ -210,15 +197,13 @@ const StatutoryDeductions = ({
         amount: r2(amount),
       });
     };
-    if (bgInterest.on && bgDelayDays > 0) {
-      const amount =
-        (num(bgInterest.bgAmount) * rates.BG_INTEREST * bgDelayDays) / 36500;
+    if (bgInterestOn && interestPending > 0) {
       list.push({
         deduction_type: "BG_INTEREST",
-        base_amount: num(bgInterest.bgAmount),
-        rate: rates.BG_INTEREST,
-        amount: r2(amount),
-        remarks: `${bgDelayDays} days BG submission delay`,
+        base_amount: num(interest.bg_amount),
+        rate: num(interest.rate),
+        amount: r2(interestPending),
+        remarks: `${interest.delay_days} days BG submission delay`,
       });
     }
     if (gstTdsOn)
@@ -277,8 +262,9 @@ const StatutoryDeductions = ({
     );
     return list.filter((d) => d.amount > 0);
   }, [
-    bgInterest,
-    bgDelayDays,
+    bgInterestOn,
+    interest,
+    interestPending,
     gstTdsOn,
     sdContractorsOn,
     itTds,
@@ -300,9 +286,10 @@ const StatutoryDeductions = ({
 
   const total = r2(rows.reduce((s, d) => s + d.amount, 0));
   useEffect(() => {
-    onChange({ rows, total });
+    // bgInterestLeft: pending BG interest not being recovered on this bill
+    onChange({ rows, total, bgInterestLeft: bgInterestOn ? 0 : interestPending });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(rows)]);
+  }, [JSON.stringify(rows), bgInterestOn, interestPending]);
 
   const amountOf = (type) =>
     rows
@@ -324,29 +311,35 @@ const StatutoryDeductions = ({
 
   return (
     <>
-      {/* <tr>
+      <tr>
         <td>BG Interest ({rates.BG_INTEREST}% p.a.)</td>
         <td className="btn_value">
-          <div className="d-flex align-items-center gap-3 flex-wrap">
-            {check(bgInterest.on, (v) => setBgInterest((p) => ({ ...p, on: v })), "Applicable")}
-            <span>BG Amount</span>
-            <input
-              type="number"
-              min="0"
-              className="form-control"
-              style={{ maxWidth: "150px" }}
-              value={bgInterest.bgAmount ?? ""}
-              onWheel={inputOnWheelPrevent}
-              onChange={(e) => setBgInterest((p) => ({ ...p, bgAmount: e.target.value }))}
-            />
-            <span>
-              Delay: <b>{bgDelayDays}</b> days ({cSdbgDate ? formatDate(cMs) : "--"} to {aSdbgDate ? formatDate(aMs) : "--"})
-            </span>
-            <Amt type="BG_INTEREST" />
+          <div className="w-100">
+            {interestPending > 0 ? (
+              <>
+                {!bgInterestOn && (
+                  <BgInterestAlert interest={interest}>
+                    <span>If it is not recovered on this bill, this alert comes up on future bills of this PO and at BG retention release.</span>
+                  </BgInterestAlert>
+                )}
+                {check(bgInterestOn, setBgInterestOn, "Applicable")}
+                <Amt type="BG_INTEREST" />
+                {bgInterestOn && <small className="d-block text-muted">{bgInterestBasis(interest)}</small>}
+              </>
+            ) : (
+              <span className="text-muted">
+                {!interest
+                  ? "--"
+                  : !interest.bg_submitted
+                    ? "BG not submitted and approved - no BG interest, BG retention applies"
+                    : num(interest.recovered) > 0
+                      ? `Already recovered: ${interest.recoveries.map((r) => `BTN ${r.btn_num} (${num(r.amount).toFixed(2)})`).join(", ")}`
+                      : "BG submitted on time - no BG interest"}
+              </span>
+            )}
           </div>
-          {bgDelayDays > 0 && !bgInterest.on && <small className="text-warning d-block">BG was submitted late - BG interest may be recovered from future bills or at BG retention release.</small>}
         </td>
-      </tr> */}
+      </tr>
       <tr>
         <td>
           GST TDS ({rates.GST_TDS}% if PO value &gt;{" "}
