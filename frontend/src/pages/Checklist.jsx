@@ -24,7 +24,7 @@ import { reConfirm } from "../utils/reConfirm";
 // processing (statutory deductions, submit to SAP / return to DO) happens on the bill page.
 const MATERIAL_BILL = "hybrid-bill-material";
 const NODAL_STATUSES = ["SUBMITTED_BY_DO", "SUBMITTED_BY_CAUTHORITY"];
-const FINANCE_PROCESS_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED"];
+const FINANCE_PROCESS_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED", "REVERSED"];
 
 const Checklist = () => {
   const { id } = useParams();

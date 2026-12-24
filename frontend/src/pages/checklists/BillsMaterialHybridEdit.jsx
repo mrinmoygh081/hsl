@@ -25,7 +25,7 @@ import { BILL_MODE_SIMPLE } from "../../constants/BTNContants";
 const RETURN_TO_DO = "RETURN_TO_DO";
 // DO fills the bill while it is with him; Finance (Nodal directly, or the Dealing FO he assigned) fills the rest
 const DO_EDIT_STATUSES = ["SUBMITTED_BY_VENDOR", RETURN_TO_DO];
-const FINANCE_EDIT_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED"];
+const FINANCE_EDIT_STATUSES = ["SUBMITTED_BY_DO", "RECEIVED", "REVERSED"];
 const FINANCE_DEPT = 15;
 const num = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
 const r2 = (v) => Math.round(num(v) * 100) / 100;
@@ -1119,9 +1119,11 @@ const BillsMaterialHybridEdit = () => {
                                       BACK
                                     </button>
                                   </div>
-                                  <div className="col-6 text-end">
-                                    <DynamicButton label="Return to DO" onClick={() => financeSubmit("RETURN")} className="btn fw-bold btn-danger" />
-                                  </div>
+                                  {latest?.status !== "REVERSED" && (
+                                    <div className="col-6 text-end">
+                                      <DynamicButton label="Return to DO" onClick={() => financeSubmit("RETURN")} className="btn fw-bold btn-danger" />
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>
