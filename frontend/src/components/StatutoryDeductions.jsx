@@ -78,6 +78,7 @@ const StatutoryDeductions = ({
   onDefaults,
   initialRows,
   gstNotFiled = null,
+  retentionDisabled = false,
 }) => {
   const [defaults, setDefaults] = useState(null);
   const [bgInterest, setBgInterest] = useState({ on: false, bgAmount: "" });
@@ -136,15 +137,15 @@ const StatutoryDeductions = ({
         : { mode: "", value: "" };
     const bg = one("BG_INTEREST");
     setBgInterest((prev) => ({
-      on: Boolean(bg),
+      on: !retentionDisabled && Boolean(bg),
       bgAmount: bg?.base_amount != null ? num(bg.base_amount) : prev.bgAmount,
     }));
     setGstTdsOn(Boolean(one("GST_TDS")));
-    setSdContractorsOn(Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
+    setSdContractorsOn(!retentionDisabled && Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
     setItTds(pctOrAmt(one("IT_TDS")));
     setCessOn(Boolean(one("BUILDER_CESS")));
     setPfEsiOn(Boolean(one("PF_ESI")));
-    setGstNotPaidOn(Boolean(one("GST_NOT_PAID")));
+    setGstNotPaidOn(!retentionDisabled && Boolean(one("GST_NOT_PAID")));
     setTcs(pctOrAmt(one("TCS")));
     const adv = one("ADVANCE_ADJUSTMENT");
     if (adv)
@@ -166,7 +167,15 @@ const StatutoryDeductions = ({
               };
         }),
     );
-  }, [defaults, initialRows]);
+  }, [defaults, initialRows, retentionDisabled]);
+
+  useEffect(() => {
+    if (retentionDisabled) {
+      setBgInterest((prev) => ({ ...prev, on: false }));
+      setSdContractorsOn(false);
+      setGstNotPaidOn(false);
+    }
+  }, [retentionDisabled]);
 
   // const rates = useMemo(
   //   () =>
@@ -373,6 +382,7 @@ const StatutoryDeductions = ({
             setSdContractorsOn,
             `Applicable `,
             // `Applicable (PO value ${defaults?.po_value ?? "--"})`,
+            retentionDisabled,
           )}
           <Amt type="SECURITY_DEPOSIT_CONTRACTORS" />
         </td>
@@ -407,7 +417,12 @@ const StatutoryDeductions = ({
             gstNotPaidOn,
             setGstNotPaidOn,
             `Deduct GST amount ${r2(gstAmount)}`,
-            gstNotFiled !== null,
+            retentionDisabled || gstNotFiled !== null,
+          )}
+          {retentionDisabled && (
+            <small className="d-block text-warning">
+              Retention is disabled until the F-41 retention reversal is completed.
+            </small>
           )}
           {gstNotFiled !== null && (
             <small
