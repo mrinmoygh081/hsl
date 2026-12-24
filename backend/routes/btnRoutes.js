@@ -35,6 +35,7 @@ const {
 
 const jccBtnController = require("../controllers/btnJccController");
 const bgRetentionController = require("../controllers/btnBgRetentionController");
+const retentionReleaseController = require("../controllers/btnRetentionReleaseController");
 const abhController = require("../controllers/btnAdvPaymentAgainstBgController");
 const btnPbgControllers = require("../controllers/btnPbgControllers");
 const { submitIncorrectDuct, getGstnByPo, getIncorrectDeductionData } = require("../controllers/btnIncorrectDuctControllers");
@@ -68,6 +69,8 @@ router.get("/deductions", verifyAccessToken, getBtnDeductions);
 // Finance Officer: process the bill or return it to the Dealing Officer with observations
 router.post("/financeAction", verifyAccessToken, checkServerAccess(LAN_SERVER), financeActionBtn);
 router.post("/sap-reversal", verifyAccessToken, checkServerAccess(LAN_SERVER), reverseMaterialBillSapDocument);
+router.get("/retention-release", verifyAccessToken, checkServerAccess(LAN_SERVER), retentionReleaseController.getBtnRetentionRelease);
+router.post("/retention-release", verifyAccessToken, checkServerAccess(LAN_SERVER), retentionReleaseController.submitBtnRetentionRelease);
 
 // Finance: Regular / TReDS payment flag (To-Be 6.16)
 router.post("/paymentMode", verifyAccessToken, checkServerAccess(LAN_SERVER), setBtnPaymentMode);

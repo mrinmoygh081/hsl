@@ -1330,9 +1330,6 @@ table th {
   margin-left: 9px;
 }
 
-
-
-
 .filter-item {
   width: 130px;
   margin-right: 8px;
@@ -1577,11 +1574,11 @@ table th {
     margin: 10px;
     padding: 20px !important;
   }
-  
+
   .company-logo {
     width: 100px;
   }
-  
+
   .registration-header {
     font-size: 1.25rem;
   }
@@ -1818,15 +1815,15 @@ table th {
     width: 95%;
     margin: 10px;
   }
-  
+
   .changepassword-card .card-body {
     padding: 1.5rem;
   }
-  
+
   .changepassword-card .form-control {
     padding: 0.625rem 0.875rem;
   }
-  
+
   .changepassword-card .btn-primary,
   .changepassword-card .btn-outline-secondary {
     padding: 0.875rem;
@@ -1837,15 +1834,15 @@ table th {
   .changepassword-card .card-header {
     padding: 1.25rem;
   }
-  
+
   .changepassword-card .card-body {
     padding: 1.25rem;
   }
-  
+
   .changepassword-security-alert {
     padding: 1rem;
   }
-  
+
   .changepassword-eye-button {
     width: 36px;
     height: 36px;
@@ -1923,7 +1920,10 @@ table th {
 }
 .popup-overlay {
   position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
@@ -1942,11 +1942,16 @@ table th {
 /* Sidebar collapse/expand toggle on desktop */
 @media (min-width: 992px) {
   #kt_aside.aside {
-    transition: transform 0.3s ease, width 0.3s ease;
+    transition:
+      transform 0.3s ease,
+      width 0.3s ease;
   }
 
   .wrapper {
-    transition: margin-left 0.3s ease, padding-left 0.3s ease, margin-right 0.3s ease;
+    transition:
+      margin-left 0.3s ease,
+      padding-left 0.3s ease,
+      margin-right 0.3s ease;
   }
 
   body.hsl-sidebar-collapsed #kt_aside.aside {
@@ -1967,7 +1972,7 @@ table th {
     position: fixed;
     top: calc(var(--a11y-bar-height, 37px) + 16px);
     left: 250px;
-    z-index: 102;
+    z-index: 9;
     width: 30px;
     height: 30px;
     border-radius: 50%;
@@ -1979,7 +1984,10 @@ table th {
     justify-content: center;
     cursor: pointer;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    transition: left 0.3s ease, background-color 0.2s ease, transform 0.2s ease;
+    transition:
+      left 0.3s ease,
+      background-color 0.2s ease,
+      transform 0.2s ease;
     padding: 0;
   }
 
