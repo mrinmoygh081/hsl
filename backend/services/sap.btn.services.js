@@ -3,6 +3,7 @@
 /* eslint-disable no-undef */
 const { getQuery } = require("../config/pgDbConfig");
 const { makeHttpRequest } = require("../config/sapServerConfig");
+const { getBillGstAmounts } = require("./btnNotes.services");
 const {
   BTN_HYBRID_BILL_MATERIAL,
   BTN_CLAIM_AGAINST_PBG,
@@ -222,6 +223,14 @@ async function btnSubmitToSAPF02(btnPayload, tokenData) {
     }
     if (sgst && basic_ammount) {
       sgst_ammount = parseFloat(basic_ammount * (sgst / 100)).toFixed(3);
+    }
+
+    // Debit / Credit notes carry their own GST amounts, so the bill's GST % does not apply to the net amount
+    const billGst = await getBillGstAmounts(btnPayload.btn_num);
+    if (billGst) {
+      cgst_ammount = billGst.cgst.toFixed(3);
+      igst_ammount = billGst.igst.toFixed(3);
+      sgst_ammount = billGst.sgst.toFixed(3);
     }
 
     const btn_payload = {

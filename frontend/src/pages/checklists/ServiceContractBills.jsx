@@ -6,6 +6,8 @@ import Footer from "../../components/Footer";
 import { useSelector } from "react-redux";
 import { USER_VENDOR } from "../../constants/userConstants";
 import { actionHandlerServiceBTN } from "../../Helpers/BTNChecklist";
+import Swal from "sweetalert2";
+import DebitCreditNotes, { billAmounts, notesError, useNotesGst } from "../../components/DebitCreditNotes";
 import { checkTypeArr, inputFileChange, inputTypeChange } from "../../utils/smallFun";
 import { inputOnWheelPrevent } from "../../utils/inputOnWheelPrevent";
 import { apiCallBack } from "../../utils/fetchAPIs";
@@ -38,46 +40,37 @@ const ServiceContractBills = () => {
   const [wdcNo, setWdcNo] = useState([]);
   const [isUnitsChecked, setIsUnitsChecked] = useState(false);
 
-  const calNetClaimAmount = (invoice_value, debit_note, credit_note) => {
-    invoice_value = Number(invoice_value) || 0;
-    debit_note = Number(debit_note) || 0;
-    credit_note = Number(credit_note) || 0;
-
-    const net_claim_amount = invoice_value + debit_note - credit_note;
-
-    setForm((prevForm) => ({
-      ...prevForm,
-      net_claim_amount: net_claim_amount,
-    }));
-  };
-
+  // Net = Basic + Debit - Credit; GST = the invoice's GST % on its Basic, and each note's own GST amounts
+  const notes = form.debit_credit_notes || [];
+  const { netBasic, netWithGst } = billAmounts(form?.invoice_value, (parseFloat(form?.cgst) || 0) + (parseFloat(form?.sgst) || 0) + (parseFloat(form?.igst) || 0), notes);
+  const notesGst = useNotesGst({ poNo: id, gstNo: data?.initial?.vendor_gstno, token, notes });
   useEffect(() => {
-    const { invoice_value, debit_note, credit_note } = form;
-    if (invoice_value || debit_note || credit_note) {
-      calNetClaimAmount(invoice_value, debit_note, credit_note);
+    setForm((prev) => ({ ...prev, net_claim_amount: netBasic, net_claim_amt_gst: netWithGst }));
+  }, [netBasic, netWithGst]);
+
+  const handleSubmit = async () => {
+    if (notes.length) {
+      const error = notesError(notes);
+      if (error) return toast.warning(error);
+      if (netBasic < 0 || netWithGst < 0) return toast.warning("Credit note value cannot exceed Basic value + Debit note.");
+      const retention = await notesGst.checkNow();
+      if (retention === null) return toast.error("Unable to check the GST return status. Please try again.");
+      if (retention > 0) {
+        const { isConfirmed } = await Swal.fire({
+          title: "GST not filed yet",
+          text: `GST of Debit Notes not filed: ${retention.toFixed(2)}. It will be retained from this bill.`,
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonColor: "#2a2d93",
+          cancelButtonColor: "#6c757d",
+          confirmButtonText: "Proceed with GST retention",
+          cancelButtonText: "Cancel",
+        });
+        if (!isConfirmed) return;
+      }
     }
-  }, [form?.invoice_value, form?.debit_note, form?.credit_note]);
-
-  const calNetClaimAmountwithGST = (net_claim_amount, cgst, sgst, igst) => {
-    cgst = parseFloat(cgst) || 0;
-    sgst = parseFloat(sgst) || 0;
-    igst = parseFloat(igst) || 0;
-
-    const totalGST = (cgst + sgst + igst) / 100;
-    let netWithGST = net_claim_amount * (1 + totalGST);
-    netWithGST = parseFloat(netWithGST.toFixed(2));
-    setForm((prevForm) => ({
-      ...prevForm,
-      net_claim_amt_gst: netWithGST,
-    }));
+    return actionHandlerServiceBTN("ServiceBills", token, user, id, form, setForm, data, navigate);
   };
-
-  useEffect(() => {
-    const { net_claim_amount, cgst, sgst, igst } = form;
-    if (net_claim_amount || cgst || sgst || igst) {
-      calNetClaimAmountwithGST(net_claim_amount, cgst, sgst, igst);
-    }
-  }, [form?.net_claim_amount, form?.cgst, form?.sgst, form?.igst]);
 
   useEffect(() => {
     if (data?.wdcDetails?.total_amount) {
@@ -489,28 +482,12 @@ const ServiceContractBills = () => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Debit Note value:</td>
-                                      <td className="btn_value">
-                                        <input
-                                          type="number"
-                                          className="form-control"
-                                          onWheel={inputOnWheelPrevent}
-                                          name="debit_note"
-                                          value={form?.debit_note}
-                                          onChange={(e) => inputTypeChange(e, form, setForm)}
-                                        />
-                                      </td>
-                                    </tr>
-                                    <tr>
-                                      <td>Credit Note value:</td>
-                                      <td className="btn_value">
-                                        <input
-                                          type="number"
-                                          className="form-control"
-                                          onWheel={inputOnWheelPrevent}
-                                          name="credit_note"
-                                          value={form?.credit_note}
-                                          onChange={(e) => inputTypeChange(e, form, setForm)}
+                                      <td colSpan={2}>
+                                        <DebitCreditNotes
+                                          notes={notes}
+                                          onChange={(debit_credit_notes) => setForm((prev) => ({ ...prev, debit_credit_notes }))}
+                                          invoiceNo={form?.invoice_no}
+                                          filing={notesGst.filing}
                                         />
                                       </td>
                                     </tr>
@@ -568,6 +545,14 @@ const ServiceContractBills = () => {
                                         <b>{form?.net_claim_amt_gst}</b>
                                       </td>
                                     </tr>
+                                    {notesGst.retention > 0 && (
+                                      <tr>
+                                        <td>GST retained on Debit Notes</td>
+                                        <td className="btn_value">
+                                          <b>{notesGst.retention.toFixed(2)}</b>
+                                        </td>
+                                      </tr>
+                                    )}
                                     <tr>
                                       <td>Contractual SDBG Submission Date</td>
                                       <td className="btn_value">
@@ -725,7 +710,7 @@ const ServiceContractBills = () => {
                                   <button
                                     type="button"
                                     className="btn fw-bold btn-primary me-3"
-                                    onClick={() => actionHandlerServiceBTN("ServiceBills", token, user, id, form, setForm, data, navigate)}
+                                    onClick={handleSubmit}
                                   >
                                     SUBMIT
                                   </button>

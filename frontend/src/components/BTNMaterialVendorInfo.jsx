@@ -8,6 +8,7 @@ import { useSelector } from "react-redux";
 // import { getGrnIcgrnByInvoice } from "../Helpers/BTNChecklist";
 // import { toast } from "react-toastify";
 import { TailSpin } from "react-loader-spinner";
+import { SavedDebitCreditNotes } from "./DebitCreditNotes";
 
 const BTNMaterialVendorInfo = ({ navigate, id }) => {
   const { state } = useLocation();
@@ -184,6 +185,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                       <b className="me-3">{data?.credit_note ? data.credit_note : "NA"}</b>
                     </td>
                   </tr>
+                  <SavedDebitCreditNotes poNo={id} btnNum={state} token={token} />
                   {!form?.CAPEX_IND && (
                     <>
                       <tr>

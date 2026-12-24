@@ -227,6 +227,11 @@ async function applyExtensionToOriginalBg(client, ext) {
     validity_date: newValidityEpoch,
   };
   if (ext.claim_date) updatePayload.claim_priod = dateToEpochSec(ext.claim_date);
+  // BG interest runs to the date of the BG first submitted: keep it (and its amount) before they are overwritten
+  if (!Number(original.first_bg_date)) {
+    updatePayload.first_bg_date = original.bg_date;
+    updatePayload.first_bg_amount = original.bg_ammount;
+  }
   if (ext.bg_date) updatePayload.bg_date = dateToEpochSec(ext.bg_date);
   if (ext.bank_gu_no) updatePayload.bg_no = ext.bank_gu_no;
   if (Number(ext.bg_amount) > 0) updatePayload.bg_ammount = Number(ext.bg_amount);

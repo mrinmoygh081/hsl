@@ -4,6 +4,8 @@ const { resSend } = require("../lib/resSend");
 const Message = require("../utils/messages");
 const { getRetentionRelease, releaseBlocker, releaseRetention } = require("../services/btnRetentionRelease.services");
 
+const { getBgInterest } = require("../services/btnBgInterest.services");
+
 const isFinance = (tokenData) => Number(tokenData?.department_id) === Number(USER_TYPE_HSL_FINANCE);
 
 /**
@@ -20,7 +22,8 @@ const getBtnRetentionRelease = async (req, res) => {
     client = await poolClient();
     const info = await getRetentionRelease(client, { btn_num, purchasing_doc_no });
     if (!info) return resSend(res, false, 200, "Bill not found.", null, null);
-    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, { ...info, blocker: releaseBlocker(info) }, null);
+    const bg_interest = await getBgInterest(client, purchasing_doc_no);
+    return resSend(res, true, 200, Message.DATA_FETCH_SUCCESSFULL, { ...info, blocker: releaseBlocker(info), bg_interest }, null);
   } catch (error) {
     console.error("[ERROR] getBtnRetentionRelease", error);
     return resSend(res, false, 500, Message.SOMTHING_WENT_WRONG, null, null);

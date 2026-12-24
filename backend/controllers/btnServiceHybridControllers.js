@@ -35,6 +35,7 @@ const { checkTypeArr } = require("../utils/smallFun");
 const { btnSubmitToSAPF01, btnSubmitToSAPF02 } = require("../services/sap.btn.services");
 const { BTN_REJECT } = require("../lib/event");
 const { filesData, getLatestBTN } = require("../services/btn.services");
+const { gstPercent, validateNotes, computeBillAmounts, checkNotesGst, noteRetention, saveNotes, getNotes, saveNotesGstResult } = require("../services/btnNotes.services");
 const QueryBuilder = require("../utils/QueryBuilder");
 
 const getWdcInfoServiceHybrid = async (req, res) => {
@@ -192,13 +193,16 @@ const submitBtnServiceHybrid = async (req, res) => {
     const btn_num = await create_btn_no(client);
 
     // MATH Calculation
-    const net_claim_amount = parseFloat(payload.invoice_value) + parseFloat(payload.debit_note) - parseFloat(payload.credit_note);
-
-    let totalGST = parseFloat(payload.cgst) + parseFloat(payload.sgst) + parseFloat(payload.igst);
-    let net_with_gst = net_claim_amount;
-    if (totalGST > 0) {
-      net_with_gst = net_claim_amount * (1 + totalGST / 100);
-      net_with_gst = parseFloat(net_with_gst.toFixed(2));
+    // The invoice carries its GST %; each Debit / Credit note carries its own GST amounts
+    const noteCheck = validateNotes(tempPayload.debit_credit_notes);
+    if (!noteCheck.success || (noteCheck.rows.length && !uploadedFiles?.debit_credit_filename)) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, noteCheck.message || "Please upload the Debit/Credit Note file.", null, null);
+    }
+    const { net_claim_amount, net_with_gst, debit_basic, credit_basic } = computeBillAmounts(payload.invoice_value, gstPercent(payload), noteCheck.rows);
+    if (net_claim_amount < 0 || net_with_gst < 0) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, "Credit note value cannot exceed Basic value + Debit note.", null, null);
     }
 
     // FINAL PAYLOAD FOR SERVICE BTN //
@@ -210,6 +214,9 @@ const submitBtnServiceHybrid = async (req, res) => {
       ...uploadedFiles,
       net_claim_amount,
       net_with_gst,
+      net_claim_amt_gst: String(net_with_gst),
+      debit_note: String(debit_basic),
+      credit_note: String(credit_basic),
       created_by_id: tokenData.vendor_code,
       vendor_code: tokenData.vendor_code,
     };
@@ -217,6 +224,9 @@ const submitBtnServiceHybrid = async (req, res) => {
     // SERVICE BTN SAVE
     const { q, val } = generateQuery(INSERT, BTN_SERVICE_HYBRID, payload);
     await poolQuery({ client, query: q, values: val });
+
+    const checkedNotes = await checkNotesGst(client, { purchasing_doc_no: payload.purchasing_doc_no }, noteCheck.rows);
+    await saveNotes(client, { btn_num, purchasing_doc_no: payload.purchasing_doc_no, created_by: tokenData.vendor_code }, checkedNotes);
 
     // SERVICE BTN WDC LINKED SAVE
     await wdcAndBtnLinedSave(client, wdc_numbers, btn_num);
@@ -395,6 +405,17 @@ const actionByCertifyAuthority = async (req, res) => {
     if (!payload.net_payable_amount || !payload.assign_to) {
       return resSend(res, false, 400, Message.MANDATORY_PARAMETR_MISSING, "Entry_no or net_payable_amount, assign_to missing", null);
     }
+
+    // GST of the Debit notes not filed is retained (checked again now; the page shows the same amount)
+    const notes = await getNotes(client, payload.btn_num, payload.purchasing_doc_no);
+    const checkedNotes = await checkNotesGst(client, { purchasing_doc_no: payload.purchasing_doc_no }, notes);
+    const noteGstRetention = noteRetention(checkedNotes);
+    if (Math.abs(Number(payload.note_gst_retention_amt || 0) - noteGstRetention) > 1) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, `GST retained on Debit Notes has changed to ${noteGstRetention}. Please refresh the page.`, null, null);
+    }
+    payload.note_gst_retention_amt = noteGstRetention;
+    await saveNotesGstResult(client, checkedNotes);
 
     //  BTN FINANCE AUTHORITY DATA INSERT
     payload.created_by_id = tokenData.vendor_code;

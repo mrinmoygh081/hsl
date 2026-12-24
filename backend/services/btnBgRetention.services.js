@@ -4,6 +4,7 @@ const { APPROVED } = require("../lib/status");
 const { BTN_BG_RETENTION, BTN_BG_RETENTION_LINE, SDBG_ENTRY, EKKO, BTN_ASSIGN } = require("../lib/tableName");
 const { getEpochTime } = require("../lib/utils");
 const { getPoBgTerms } = require("./poBgTerms.services");
+const { getBgInterest } = require("./btnBgInterest.services");
 
 // Workflow (To-Be 6.22.2): Contractor -> Commercial (DO) -> Finance -> Payment Section
 const BG_RET_SUBMITTED = "SUBMITTED_BY_VENDOR";
@@ -69,7 +70,13 @@ async function getBgRetentionDetails(client, btn_num) {
     line.warranty_expiry_date = termsCache[line.purchasing_doc_no].warranty_expiry_date || null;
     line.po_closed = termsCache[line.purchasing_doc_no].po_closed ?? null;
   }
-  return { ...hdr[0], lines };
+  // BG interest still to be recovered, per PO of the claim
+  const bg_interest = [];
+  for (const po of [...new Set(lines.map((l) => l.purchasing_doc_no))]) {
+    const interest = await getBgInterest(client, po);
+    if (interest.pending > 0) bg_interest.push(interest);
+  }
+  return { ...hdr[0], lines, bg_interest };
 }
 
 const bgRetentionHeaderPayload = (body, files, tokenData, btn_num, net_claim_amount, primaryPo) => ({

@@ -5,6 +5,7 @@
 const { poolQuery } = require("../config/pgDbConfig");
 const { INSERT, BTN_DEDUCTION_TYPES, BTN_DEDUCTION_RATES, GST_TDS_PO_THRESHOLD, LD_RATE_PER_WEEK, LD_MATERIAL_GRACE_DAYS, LD_DEFAULT_MAX_PERCENT } = require("../lib/constant");
 const { getBgRetention } = require("./btnRetention.services");
+const { getBgInterest } = require("./btnBgInterest.services");
 const { BTN_DEDUCTION } = require("../lib/tableName");
 const { generateQuery, getEpochTime } = require("../lib/utils");
 
@@ -22,9 +23,9 @@ async function getPoMaxLd(client, purchasing_doc_no) {
   return Number.isFinite(v) ? v : LD_DEFAULT_MAX_PERCENT;
 }
 
-/** PO figures the DO screen needs to calculate deductions. */
-async function getDeductionDefaults(client, purchasing_doc_no) {
-  const [po, milestone, bg, bgRetention] = await Promise.all([
+/** PO figures the DO / Finance screens need to calculate deductions. btn_num: the bill being processed, if any */
+async function getDeductionDefaults(client, purchasing_doc_no, btn_num = null) {
+  const [po, milestone, bg, bgRetention, bgInterest] = await Promise.all([
     poolQuery({
       client,
       query: `SELECT COALESCE(SUM(NULLIF(netwr, '')::numeric), 0) AS po_value FROM ekpo WHERE ebeln = $1 AND (loekz IS NULL OR loekz <> 'L')`,
@@ -45,6 +46,7 @@ async function getDeductionDefaults(client, purchasing_doc_no) {
       values: [purchasing_doc_no],
     }),
     getBgRetention(client, purchasing_doc_no),
+    getBgInterest(client, purchasing_doc_no, btn_num),
   ]);
   const ldMaxPo = parseFloat(milestone[0]?.ld_max);
   const po_value = round2(po[0]?.po_value);
@@ -60,6 +62,7 @@ async function getDeductionDefaults(client, purchasing_doc_no) {
     ld_material_grace_days: LD_MATERIAL_GRACE_DAYS,
     bg_amount: bg[0]?.bg_amount != null ? round2(bg[0].bg_amount) : null,
     rates: BTN_DEDUCTION_RATES,
+    bg_interest: bgInterest,
     ...bgRetention,
   };
 }

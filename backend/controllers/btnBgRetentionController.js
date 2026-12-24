@@ -20,6 +20,7 @@ const {
   BG_RET_PART_ACCEPTED,
   BG_RET_REJECTED,
 } = require("../services/btnBgRetention.services");
+const { getBgInterest, lockBgInterest } = require("../services/btnBgInterest.services");
 const { checkIsDealingOfficer } = require("./poController/sdbgController");
 const Message = require("../utils/messages");
 
@@ -297,14 +298,33 @@ const bgRetentionActionByFinance = async (req, res) => {
     }
     const acceptedCount = decisions.filter((d) => d.fi_status === APPROVED).length;
     const newStatus = acceptedCount === 0 ? BG_RET_REJECTED : acceptedCount === decisions.length ? BG_RET_ACCEPTED : BG_RET_PART_ACCEPTED;
-    const net_payable_amount = acceptedTotal - miscAmount;
 
     await client.query("BEGIN");
+    // BG interest ticked by Finance, per PO of the claim; the amount is always the pending one worked out here
+    const interestPos = [...new Set(Array.isArray(req.body.bg_interest_pos) ? req.body.bg_interest_pos.map(String) : [])].sort();
+    const interestByLine = {};
+    let interestTotal = 0;
+    for (const po of interestPos) {
+      const line = claim.lines.find((l) => l.purchasing_doc_no === po);
+      await lockBgInterest(client, po);
+      const { pending } = line ? await getBgInterest(client, po) : { pending: 0 };
+      if (!(pending > 0)) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, `No BG interest is pending for PO ${po}. Please refresh the page.`, null, null);
+      }
+      interestByLine[String(line.id)] = pending;
+      interestTotal += pending;
+    }
+    const net_payable_amount = Math.round((acceptedTotal - miscAmount - interestTotal) * 100) / 100;
+    if (net_payable_amount < 0) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 200, "Misc. recovery and BG interest cannot be more than the accepted amount.", null, null);
+    }
     for (const d of decisions) {
       const { q, val } = generateQuery(
         UPDATE,
         BTN_BG_RETENTION_LINE,
-        { fi_status: d.fi_status, approved_amount: d.approved_amount, fi_remarks: d.fi_remarks || null },
+        { fi_status: d.fi_status, approved_amount: d.approved_amount, fi_remarks: d.fi_remarks || null, bg_interest_recovered: interestByLine[String(d.id)] || 0 },
         { id: d.id, btn_num },
       );
       await poolQuery({ client, query: q, values: val });

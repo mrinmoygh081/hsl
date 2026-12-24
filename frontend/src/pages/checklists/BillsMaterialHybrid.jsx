@@ -23,6 +23,8 @@ import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import { BTN_UPLOAD_WARNING } from "../../Helpers/FileUploadInfoIcon";
 import { uploadFileStream } from "../../utils/uploadFile";
 import useDebounce from "../../customhooks/useDebounce";
+import DebitCreditNotes, { billAmounts, notesError, useNotesGst } from "../../components/DebitCreditNotes";
+import { bgInterestBasis } from "../../components/BgInterestAlert";
 import GrnSelect, { grnTotalOf, isGrnValueMatched } from "../../components/GrnSelect";
 
 /* ----------------------------- constants ----------------------------- */
@@ -32,6 +34,7 @@ const STAGE_OPTIONS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 
 /* ------------------------------ helpers ------------------------------ */
 
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (v) => {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : 0;
@@ -131,7 +134,7 @@ const BillsMaterialHybrid = () => {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(() => {
     const base = structuredClone(initialData || {});
-    return { ...base, stage: base.stage || "1", bill_mode: "", invoice_entry_mode: INVOICE_ENTRY_MANUAL, grns: [] };
+    return { ...base, stage: base.stage || "1", bill_mode: "", invoice_entry_mode: INVOICE_ENTRY_MANUAL, grns: [], debit_credit_notes: [] };
   });
   const [fileInputKey, setFileInputKey] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -150,8 +153,14 @@ const BillsMaterialHybrid = () => {
   const isGrnMatched = isGrnValueMatched(form.invoice_value, grnTotal);
   const bgRetentionPct = num(bg?.bg_retention_percent);
   const bgRetention = round2((num(form?.net_claim_amount) * bgRetentionPct) / 100);
-  const gstAmount = round2(Math.max(0, num(form?.net_with_gst) - num(form?.net_claim_amount)));
-  const gstRetention = gstCheck && !gstCheck.filed ? gstAmount : 0;
+  // GST retained = GST of the invoice, if not filed, + GST of the Debit Notes not filed
+  const notes = form.debit_credit_notes;
+  const amounts = billAmounts(form?.invoice_value, num(form?.cgst) + num(form?.sgst) + num(form?.igst), notes);
+  const notesGst = useNotesGst({ poNo: id, gstNo: form?.gst_no, token, notes });
+  const gstAmount = amounts.invoiceGst;
+  const invoiceGstRetention = gstCheck && !gstCheck.filed ? gstAmount : 0;
+  const gstRetention = round2(invoiceGstRetention + notesGst.retention);
+  const bgInterest = bg?.bg_interest;
   const payableAmount = round2(num(form?.net_with_gst) - gstRetention - bgRetention);
 
   /* ------------------------------ data load ------------------------------ */
@@ -218,13 +227,11 @@ const BillsMaterialHybrid = () => {
   }, [data]);
 
   /* ----------------------- net amount calculations ----------------------- */
-  // Net Basic = Basic + Debit - Credit, then GST on top
+  // Net Basic = Basic + Debit - Credit; GST = the invoice's GST % on its Basic, and each note's own GST amounts
+  const { netBasic: net, netWithGst: withGst } = amounts;
   useEffect(() => {
-    const net = round2(num(form?.invoice_value) + num(form?.debit_note) - num(form?.credit_note));
-    const gstPct = num(form?.cgst) + num(form?.sgst) + num(form?.igst);
-    const withGst = round2(net * (1 + gstPct / 100));
     setForm((prev) => (prev.net_claim_amount === net && prev.net_with_gst === withGst ? prev : { ...prev, net_claim_amount: net, net_with_gst: withGst }));
-  }, [form?.invoice_value, form?.debit_note, form?.credit_note, form?.cgst, form?.sgst, form?.igst]);
+  }, [net, withGst]);
 
   /* --------------------------- GST return check --------------------------- */
   // Invoice No. + supplier GSTIN + financial year of the invoice date must be in gst_records with GSTR-1 and GSTR-3B = Y
@@ -234,8 +241,9 @@ const BillsMaterialHybrid = () => {
       invoice_no: String(form?.invoice_no || "").trim(),
       invoice_date: String(form?.invoice_date || ""),
       gst_no: form?.gst_no || "",
-      net_claim_amount: String(num(form?.net_claim_amount)),
-      net_with_gst: String(num(form?.net_with_gst)),
+      invoice_value: String(num(form?.invoice_value)),
+      net_claim_amount: String(num(form?.invoice_value)),
+      net_with_gst: String(round2(num(form?.invoice_value) + gstAmount)),
     });
     const res = await apiCallBack("GET", `po/btn/gstCompliance?${params.toString()}`, null, token);
     return res?.status ? res.data : null;
@@ -325,12 +333,11 @@ const BillsMaterialHybrid = () => {
     if (!toDateObj(form?.invoice_date)) return "Please enter the Invoice Date.";
 
     const basic = num(form?.invoice_value);
-    const debit = num(form?.debit_note);
-    const credit = num(form?.credit_note);
     if (basic <= 0) return "Please enter the invoice Amount (basic value, must be greater than 0).";
-    if (debit < 0 || credit < 0) return "Debit/Credit note value cannot be negative.";
-    if (credit > basic + debit) return "Credit note value cannot exceed Basic value + Debit note.";
-    if ((debit > 0 || credit > 0) && !form?.debit_credit_filename) return "Please upload the Debit/Credit Note file.";
+    const noteError = notesError(notes);
+    if (noteError) return noteError;
+    if (amounts.netBasic < 0 || amounts.netWithGst < 0) return "Credit note value cannot exceed Basic value + Debit note.";
+    if (notes.length && !form?.debit_credit_filename) return "Please upload the Debit/Credit Note file.";
 
     const c = num(form?.cgst);
     const s = num(form?.sgst);
@@ -367,19 +374,25 @@ const BillsMaterialHybrid = () => {
     } catch (error) {
       console.error("Error checking GST return:", error);
     }
-    if (!check) {
+    const noteRetention = await notesGst.checkNow();
+    if (!check || noteRetention === null) {
       toast.error("Unable to check the GST return status. Please try again.");
       return;
     }
-    if (!check.filed && gstAmount > 0) {
+    const invoiceRetention = check.filed ? 0 : gstAmount;
+    const totalGstRetention = round2(invoiceRetention + noteRetention);
+    if (totalGstRetention > 0) {
       const result = await Swal.fire({
         title: "GST not filed yet",
         html:
-          `GST return of Invoice No. <b>${check.invoice_no}</b> (GSTIN ${check.gstin || "--"}, FY ${check.financial_year || "--"}) is not filed ` +
-          `(GSTR-1 and GSTR-3B must be filed).<br/><small>${check.reason || ""}</small><br/><br/>` +
-          `GST amount <b>${gstAmount.toFixed(2)}</b> will be retained from this bill.` +
+          (invoiceRetention > 0
+            ? `GST return of Invoice No. <b>${escapeHtml(check.invoice_no)}</b> (GSTIN ${escapeHtml(check.gstin || "--")}, FY ${check.financial_year || "--"}) is not filed ` +
+              `(GSTR-1 and GSTR-3B must be filed).<br/><small>${escapeHtml(check.reason || "")}</small><br/>GST of the invoice: <b>${invoiceRetention.toFixed(2)}</b><br/><br/>`
+            : "") +
+          (noteRetention > 0 ? `GST of Debit Notes not filed: <b>${noteRetention.toFixed(2)}</b><br/><br/>` : "") +
+          `GST amount <b>${totalGstRetention.toFixed(2)}</b> will be retained from this bill.` +
           (bgRetention > 0 ? `<br/>BG retention <b>${bgRetention.toFixed(2)}</b> (BG not submitted and approved).` : "") +
-          `<br/>Payable amount: <b>${round2(num(form?.net_with_gst) - gstAmount - bgRetention).toFixed(2)}</b>`,
+          `<br/>Payable amount: <b>${round2(num(form?.net_with_gst) - totalGstRetention - bgRetention).toFixed(2)}</b>`,
         icon: "warning",
         showCancelButton: true,
         confirmButtonColor: "#2a2d93",
@@ -591,7 +604,7 @@ const BillsMaterialHybrid = () => {
                                     <tr>
                                       <td>
                                         Debit/Credit Note:{" "}
-                                        {(num(form?.debit_note) > 0 || num(form?.credit_note) > 0) && <span className="mandatorystart">*</span>}
+                                        {notes.length > 0 && <span className="mandatorystart">*</span>}
                                       </td>
                                       <td className="btn_value">
                                         <FileUploadWithProgress
@@ -604,26 +617,16 @@ const BillsMaterialHybrid = () => {
                                         />
                                       </td>
                                     </tr>
-                                    {[
-                                      ["Debit Note value:", "debit_note"],
-                                      ["Credit Note value:", "credit_note"],
-                                    ].map(([label, name]) => (
-                                      <tr key={name}>
-                                        <td>{label}</td>
-                                        <td className="btn_value">
-                                          <input
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            className="form-control"
-                                            onWheel={inputOnWheelPrevent}
-                                            name={name}
-                                            value={form?.[name] ?? ""}
-                                            onChange={(e) => inputTypeChange(e, form, setForm)}
-                                          />
-                                        </td>
-                                      </tr>
-                                    ))}
+                                    <tr>
+                                      <td colSpan={2}>
+                                        <DebitCreditNotes
+                                          notes={notes}
+                                          onChange={(debit_credit_notes) => setForm((prev) => ({ ...prev, debit_credit_notes }))}
+                                          invoiceNo={form?.invoice_no}
+                                          filing={notesGst.filing}
+                                        />
+                                      </td>
+                                    </tr>
                                     <tr>
                                       <td>Net Basic amount:</td>
                                       <td className="btn_value">
@@ -680,6 +683,11 @@ const BillsMaterialHybrid = () => {
                                       <td>GST Retention:</td>
                                       <td className="btn_value">
                                         <b>{gstRetention.toFixed(2)}</b>
+                                        {notesGst.retention > 0 && (
+                                          <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                            {`Invoice ${invoiceGstRetention.toFixed(2)} + Debit Notes ${notesGst.retention.toFixed(2)}`}
+                                          </span>
+                                        )}
                                       </td>
                                     </tr>
                                     <tr>
@@ -692,6 +700,17 @@ const BillsMaterialHybrid = () => {
                                         </span>
                                       </td>
                                     </tr>
+                                    {num(bgInterest?.pending) > 0 && (
+                                      <tr>
+                                        <td>{`BG Interest (${bgInterest.rate}% p.a.):`}</td>
+                                        <td className="btn_value">
+                                          <b>{num(bgInterest.pending).toFixed(2)}</b>
+                                          <span className="ms-2 text-muted" style={{ fontSize: "12px" }}>
+                                            {`BG submitted late: ${bgInterestBasis(bgInterest)}.`} <span>Not deducted here. Finance may recover it from this bill, a future bill or at BG retention release.</span>
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    )}
                                     <tr>
                                       <td>Payable Amount:</td>
                                       <td className="btn_value">

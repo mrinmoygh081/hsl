@@ -87,3 +87,4 @@ exports.BTN_BG_RETENTION_LINE = "btn_bg_retention_line";
 exports.DISPATCH_QR = "dispatch_qr";
 exports.JRI_INTIMATION = "jri_intimation";
 exports.BTN_DEDUCTION = "btn_deduction";
+exports.BTN_DEBIT_CREDIT_NOTE = "btn_debit_credit_note";

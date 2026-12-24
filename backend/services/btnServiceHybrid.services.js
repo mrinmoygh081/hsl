@@ -97,6 +97,7 @@ const forwordToFinacePaylaod = (payload) => {
     retension_amount: payload.retension_amount ? Number(payload.retension_amount).toFixed(3) : "0",
     retension_rate: payload.retension_rate || "0",
     max_ld: payload.max_ld || "0",
+    note_gst_retention_amt: payload.note_gst_retention_amt || 0,
     remarks: payload.remarks || null,
     created_at: getEpochTime(),
     created_by_id: payload.created_by_id,
@@ -566,6 +567,7 @@ async function getServiceBTNDetails(client, data) {
                 btn_authority.retension_amount,
                 btn_authority.retension_rate,
                 btn_authority.max_ld,
+                btn_authority.note_gst_retention_amt,
                 btn_authority.retension_remarks,
                 users.cname AS bill_certifing_authority_name
             FROM 

@@ -3,8 +3,8 @@
  *
  *   Contractual delivery date = ekpo.eindt of the PO line (not editable by the Dealing Officer)
  *   Actual delivery date      = GRN document date mseg.cpudt_mkpf (fallback mkpf.cpudt, mkpf.budat, mseg.budat_mkpf)
- *   Delay                     = actual - contractual (days); the first LD_MATERIAL_GRACE_DAYS days are grace
- *   LD weeks                  = every started week of delay after the grace period
+ *   Delay                     = actual - contractual (days); no LD while delay <= LD_MATERIAL_GRACE_DAYS
+ *   LD weeks                  = once past the grace period it is ignored: every started week from the contractual date (8 days = 2 weeks)
  *   LD %                      = LD weeks x LD_RATE_PER_WEEK, capped at Max LD %
  *   LD amount                 = line value (accepted quantity x PO net price) x LD % ; bill LD = sum of the lines
  * Lines without a contractual date carry no LD (flagged with no_contractual_date).
@@ -86,7 +86,7 @@ async function calculateMaterialLd(client, purchasing_doc_no, grnNos, maxLd) {
       const contractual = toYmd(r.contractual_date);
       const grnDate = toYmd(r.grn_date);
       const delay = contractual && grnDate ? Math.round((ymdToUtc(grnDate) - ymdToUtc(contractual)) / DAY_MS) : 0;
-      const ldWeeks = delay > grace ? Math.ceil((delay - grace) / 7) : 0;
+      const ldWeeks = delay > grace ? Math.ceil(delay / 7) : 0;
       let ldPct = ldWeeks * rate;
       if (capPct !== null && Number.isFinite(capPct)) ldPct = Math.min(ldPct, capPct);
       return {
