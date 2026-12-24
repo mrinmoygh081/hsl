@@ -18,13 +18,7 @@ export const DEDUCTION_LABELS = {
   ADVANCE_ADJUSTMENT: "Advance Adjustment",
   OTHER_RECOVERY: "Other Recovery",
 };
-const RECOVERY_TYPES = [
-  "Water",
-  "Electricity",
-  "Rent",
-  "Buy-back / Scrap",
-  "Other",
-];
+const RECOVERY_TYPES = ["Water", "Electricity", "Rent", "Buy-back / Scrap", "Other"];
 
 const num = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
 const r2 = (v) => Math.round(num(v) * 100) / 100;
@@ -32,12 +26,7 @@ const r2 = (v) => Math.round(num(v) * 100) / 100;
 /** "% or amount" input used for IT TDS and TCS */
 const PercentOrAmount = ({ value, onChange, base }) => (
   <div className="d-flex align-items-center gap-2 flex-wrap">
-    <select
-      className="form-select"
-      style={{ maxWidth: "110px" }}
-      value={value.mode}
-      onChange={(e) => onChange({ mode: e.target.value, value: "" })}
-    >
+    <select className="form-select" style={{ maxWidth: "110px" }} value={value.mode} onChange={(e) => onChange({ mode: e.target.value, value: "" })}>
       <option value="">None</option>
       <option value="percent">%</option>
       <option value="amount">Amount</option>
@@ -73,6 +62,7 @@ const StatutoryDeductions = ({
   initialRows,
   gstNotFiled = null,
   gstRetentionAmount = null,
+  retentionDisabled = false,
 }) => {
   const [defaults, setDefaults] = useState(null);
   const [bgInterestOn, setBgInterestOn] = useState(false);
@@ -90,12 +80,7 @@ const StatutoryDeductions = ({
     if (!poNo || !token) return;
     (async () => {
       try {
-        const res = await apiCallBack(
-          "GET",
-          `po/btn/deductionDefaults?poNo=${poNo}&btn_num=${btnNum || ""}`,
-          null,
-          token,
-        );
+        const res = await apiCallBack("GET", `po/btn/deductionDefaults?poNo=${poNo}&btn_num=${btnNum || ""}`, null, token);
         // console.log(500, res.data.bg_percent);
         console.log(500, res);
         if (res?.status) {
@@ -118,19 +103,14 @@ const StatutoryDeductions = ({
     hydrated.current = true;
     if (!initialRows.length) return;
     const one = (t) => initialRows.find((d) => d.deduction_type === t);
-    const pctOrAmt = (d) =>
-      d
-        ? d.rate != null
-          ? { mode: "percent", value: String(num(d.rate)) }
-          : { mode: "amount", value: String(num(d.amount)) }
-        : { mode: "", value: "" };
+    const pctOrAmt = (d) => (d ? (d.rate != null ? { mode: "percent", value: String(num(d.rate)) } : { mode: "amount", value: String(num(d.amount)) }) : { mode: "", value: "" });
     setBgInterestOn(Boolean(one("BG_INTEREST")));
     setGstTdsOn(Boolean(one("GST_TDS")));
-    setSdContractorsOn(Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
+    setSdContractorsOn(!retentionDisabled && Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
     setItTds(pctOrAmt(one("IT_TDS")));
     setCessOn(Boolean(one("BUILDER_CESS")));
     setPfEsiOn(Boolean(one("PF_ESI")));
-    setGstNotPaidOn(Boolean(one("GST_NOT_PAID")));
+    setGstNotPaidOn(!retentionDisabled && Boolean(one("GST_NOT_PAID")));
     setTcs(pctOrAmt(one("TCS")));
     const adv = one("ADVANCE_ADJUSTMENT");
     if (adv)
@@ -152,7 +132,14 @@ const StatutoryDeductions = ({
               };
         }),
     );
-  }, [defaults, initialRows]);
+  }, [defaults, initialRows, retentionDisabled]);
+
+  useEffect(() => {
+    if (retentionDisabled) {
+      setSdContractorsOn(false);
+      setGstNotPaidOn(false);
+    }
+  }, [retentionDisabled]);
 
   // const rates = useMemo(
   //   () =>
@@ -177,10 +164,7 @@ const StatutoryDeductions = ({
   );
 
   const base = num(netBasic);
-  const gstAmount =
-    gstRetentionAmount !== null
-      ? num(gstRetentionAmount)
-      : Math.max(0, num(netWithGst) - base);
+  const gstAmount = gstRetentionAmount !== null ? num(gstRetentionAmount) : Math.max(0, num(netWithGst) - base);
   const interest = defaults?.bg_interest;
   const interestPending = num(interest?.pending);
 
@@ -188,8 +172,7 @@ const StatutoryDeductions = ({
     const list = [];
     const pctOrAmt = (type, v) => {
       if (!v.mode || v.value === "") return;
-      const amount =
-        v.mode === "percent" ? (base * num(v.value)) / 100 : num(v.value);
+      const amount = v.mode === "percent" ? (base * num(v.value)) / 100 : num(v.value);
       list.push({
         deduction_type: type,
         base_amount: v.mode === "percent" ? base : null,
@@ -261,23 +244,7 @@ const StatutoryDeductions = ({
         }),
     );
     return list.filter((d) => d.amount > 0);
-  }, [
-    bgInterestOn,
-    interest,
-    interestPending,
-    gstTdsOn,
-    sdContractorsOn,
-    itTds,
-    cessOn,
-    pfEsiOn,
-    gstNotPaidOn,
-    tcs,
-    advance,
-    recoveries,
-    base,
-    gstAmount,
-    rates,
-  ]);
+  }, [bgInterestOn, interest, interestPending, gstTdsOn, sdContractorsOn, itTds, cessOn, pfEsiOn, gstNotPaidOn, tcs, advance, recoveries, base, gstAmount, rates]);
 
   // GST compliance (gst_records: GSTR-1 and GSTR-3B = Y) applies the GST retention automatically
   useEffect(() => {
@@ -291,20 +258,11 @@ const StatutoryDeductions = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(rows), bgInterestOn, interestPending]);
 
-  const amountOf = (type) =>
-    rows
-      .filter((d) => d.deduction_type === type)
-      .reduce((s, d) => s + d.amount, 0);
+  const amountOf = (type) => rows.filter((d) => d.deduction_type === type).reduce((s, d) => s + d.amount, 0);
   const Amt = ({ type }) => <b className="ms-3">{r2(amountOf(type))}</b>;
   const check = (checked, set, label, disabled = false) => (
     <div className="form-check form-check-inline mb-0">
-      <input
-        className="form-check-input"
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => set(e.target.checked)}
-      />
+      <input className="form-check-input" type="checkbox" checked={checked} disabled={disabled} onChange={(e) => set(e.target.checked)} />
       <label className="form-check-label">{label}</label>
     </div>
   );
@@ -342,8 +300,7 @@ const StatutoryDeductions = ({
       </tr>
       <tr>
         <td>
-          GST TDS ({rates.GST_TDS}% if PO value &gt;{" "}
-          {defaults?.gst_tds_threshold ?? 250000})
+          GST TDS ({rates.GST_TDS}% if PO value &gt; {defaults?.gst_tds_threshold ?? 250000})
         </td>
         <td className="btn_value">
           {check(
@@ -366,6 +323,7 @@ const StatutoryDeductions = ({
             setSdContractorsOn,
             `Applicable `,
             // `Applicable (PO value ${defaults?.po_value ?? "--"})`,
+            retentionDisabled,
           )}
           <Amt type="SECURITY_DEPOSIT_CONTRACTORS" />
         </td>
@@ -396,19 +354,11 @@ const StatutoryDeductions = ({
       <tr>
         <td>GST Retension</td>
         <td className="btn_value">
-          {check(
-            gstNotPaidOn,
-            setGstNotPaidOn,
-            `Deduct GST amount ${r2(gstAmount)}`,
-            gstNotFiled !== null,
-          )}
+          {check(gstNotPaidOn, setGstNotPaidOn, `Deduct GST amount ${r2(gstAmount)}`, retentionDisabled || gstNotFiled !== null)}
+          {retentionDisabled && <small className="d-block text-warning">Retention is disabled until the F-41 retention reversal is completed.</small>}
           {gstNotFiled !== null && (
-            <small
-              className={`d-block ${gstNotFiled ? "text-danger" : "text-success"}`}
-            >
-              {gstNotFiled
-                ? "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically"
-                : "GST filed (GSTR-1 and GSTR-3B) - no retention"}
+            <small className={`d-block ${gstNotFiled ? "text-danger" : "text-success"}`}>
+              {gstNotFiled ? "GST not filed yet (GSTR-1 / GSTR-3B) - GST amount retained automatically" : "GST filed (GSTR-1 and GSTR-3B) - no retention"}
             </small>
           )}
           <Amt type="GST_NOT_PAID" />
@@ -435,9 +385,7 @@ const StatutoryDeductions = ({
               placeholder="Amount"
               value={advance.amount}
               onWheel={inputOnWheelPrevent}
-              onChange={(e) =>
-                setAdvance((p) => ({ ...p, amount: e.target.value }))
-              }
+              onChange={(e) => setAdvance((p) => ({ ...p, amount: e.target.value }))}
             />
             <input
               type="text"
@@ -445,9 +393,7 @@ const StatutoryDeductions = ({
               style={{ maxWidth: "280px" }}
               placeholder="Remarks"
               value={advance.remarks}
-              onChange={(e) =>
-                setAdvance((p) => ({ ...p, remarks: e.target.value }))
-              }
+              onChange={(e) => setAdvance((p) => ({ ...p, remarks: e.target.value }))}
             />
           </div>
         </td>
@@ -456,21 +402,12 @@ const StatutoryDeductions = ({
         <td>Other Recoveries (water, electricity ...)</td>
         <td className="btn_value">
           {recoveries.map((rc, i) => (
-            <div
-              className="d-flex align-items-center gap-2 mb-2 flex-wrap"
-              key={i}
-            >
+            <div className="d-flex align-items-center gap-2 mb-2 flex-wrap" key={i}>
               <select
                 className="form-select"
                 style={{ maxWidth: "170px" }}
                 value={rc.type}
-                onChange={(e) =>
-                  setRecoveries((l) =>
-                    l.map((x, j) =>
-                      j === i ? { ...x, type: e.target.value } : x,
-                    ),
-                  )
-                }
+                onChange={(e) => setRecoveries((l) => l.map((x, j) => (j === i ? { ...x, type: e.target.value } : x)))}
               >
                 {RECOVERY_TYPES.map((t) => (
                   <option key={t}>{t}</option>
@@ -484,13 +421,7 @@ const StatutoryDeductions = ({
                 placeholder="Amount"
                 value={rc.amount}
                 onWheel={inputOnWheelPrevent}
-                onChange={(e) =>
-                  setRecoveries((l) =>
-                    l.map((x, j) =>
-                      j === i ? { ...x, amount: e.target.value } : x,
-                    ),
-                  )
-                }
+                onChange={(e) => setRecoveries((l) => l.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
               />
               <input
                 type="text"
@@ -498,35 +429,14 @@ const StatutoryDeductions = ({
                 style={{ maxWidth: "240px" }}
                 placeholder="Remarks"
                 value={rc.remarks}
-                onChange={(e) =>
-                  setRecoveries((l) =>
-                    l.map((x, j) =>
-                      j === i ? { ...x, remarks: e.target.value } : x,
-                    ),
-                  )
-                }
+                onChange={(e) => setRecoveries((l) => l.map((x, j) => (j === i ? { ...x, remarks: e.target.value } : x)))}
               />
-              <button
-                type="button"
-                className="btn btn-sm btn-light-danger"
-                onClick={() =>
-                  setRecoveries((l) => l.filter((_, j) => j !== i))
-                }
-              >
+              <button type="button" className="btn btn-sm btn-light-danger" onClick={() => setRecoveries((l) => l.filter((_, j) => j !== i))}>
                 Remove
               </button>
             </div>
           ))}
-          <button
-            type="button"
-            className="btn btn-sm btn-light-primary"
-            onClick={() =>
-              setRecoveries((l) => [
-                ...l,
-                { type: RECOVERY_TYPES[0], amount: "", remarks: "" },
-              ])
-            }
-          >
+          <button type="button" className="btn btn-sm btn-light-primary" onClick={() => setRecoveries((l) => [...l, { type: RECOVERY_TYPES[0], amount: "", remarks: "" }])}>
             + Add Recovery
           </button>
         </td>

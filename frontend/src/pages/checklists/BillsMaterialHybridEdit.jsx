@@ -264,6 +264,7 @@ const BillsMaterialHybridEdit = () => {
   const isFinanceUser = Number(user?.department_id) === FINANCE_DEPT;
   const canDoEdit = Boolean(isDO) && DO_EDIT_STATUSES.includes(latest?.status);
   const canFinanceEdit = isFinanceUser && isAssignedToMe && FINANCE_EDIT_STATUSES.includes(latest?.status);
+  const retentionDisabled = latest?.status === "REVERSED" && doSaved?.f41_reversal_status !== "Y";
   const showDoSection = canDoEdit || (Boolean(doSaved) && (Boolean(isDO) || isFinanceUser));
   const doNetPayable = num(doSaved?.net_payable_amount);
   // BG retention = ekko.bg_value % of the bill's Net Basic while the BG is not submitted and approved (not entered by the DO)
@@ -1053,6 +1054,7 @@ const BillsMaterialHybridEdit = () => {
                                         initialRows={savedDeductions}
                                         gstNotFiled={gstCheck ? !gstCheck.filed || num(gstCheck.note_gst_retention) > 0 : null}
                                         gstRetentionAmount={gstCheck ? num(gstCheck.retention_amount) : null}
+                                        retentionDisabled={retentionDisabled}
                                       />
                                     ) : (
                                       <>
