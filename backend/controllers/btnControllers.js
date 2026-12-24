@@ -2226,13 +2226,18 @@ const financeActionBtn = async (req, res) => {
       const doRow = (
         await poolQuery({
           client,
-          query: `SELECT net_payable_amount FROM ${BTN_MATERIAL_DO} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+          query: `SELECT net_payable_amount, f41_reversal_status FROM ${BTN_MATERIAL_DO} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
           values: [btn_num, purchasing_doc_no],
         })
       )[0];
       if (!doRow) {
         await client.query("ROLLBACK");
         return resSend(res, false, 200, "Dealing Officer entries not found for this bill.", null, null);
+      }
+      const retentionTypes = new Set(["BG_INTEREST", "BG_RETENTION", "ANY_OTHER_RETENTION", "GST_NOT_PAID", "SECURITY_DEPOSIT_CONTRACTORS"]);
+      if (wasReversed && doRow.f41_reversal_status !== "Y" && deductionCheck.rows.some((row) => retentionTypes.has(row.deduction_type))) {
+        await client.query("ROLLBACK");
+        return resSend(res, false, 200, "Retention deductions cannot be selected until the F-41 retention reversal is completed.", null, null);
       }
       const finalNet = Math.round((Number(doRow.net_payable_amount) - deductionCheck.total) * 100) / 100;
       if (!(finalNet > 0)) {

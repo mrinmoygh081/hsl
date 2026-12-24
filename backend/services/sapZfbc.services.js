@@ -53,7 +53,7 @@ async function loadBill(client, btn_num, purchasing_doc_no) {
                    btn.net_claim_amount, btn.net_with_gst, btn.cgst, btn.sgst, btn.igst, btn.grn_nos,
                    d.ld_amount, d.total_deduction, d.bg_retention_amt, d.other_deduction,
                    d.any_other_deduction_amount, d.any_other_retension_amount,
-                   d.sap_miro_no, d.sap_miro_fiscal_year, d.miro_reversal_status,
+                   d.sap_miro_no, d.sap_miro_fiscal_year, d.miro_reversal_status, d.f41_reversal_status,
                    ekko.lifnr
               FROM btn
               LEFT JOIN btn_do d ON d.btn_num = btn.btn_num AND d.purchasing_doc_no = btn.purchasing_doc_no
@@ -95,7 +95,12 @@ async function buildPoItems(client, bill) {
 /** Deductions of the bill as [{key, amount}] (DO entries from btn_do + Finance statutory deductions) */
 function collectDeductions(bill, statutoryRows) {
   const list = [];
-  const add = (key, amount) => round2(amount) > 0 && list.push({ key, amount: round2(amount) });
+  const retentionKeys = new Set(["BG_INTEREST", "BG_RETENTION", "ANY_OTHER_RETENTION", "GST_NOT_PAID", "SECURITY_DEPOSIT_CONTRACTORS"]);
+  const retentionBlocked = bill.miro_reversal_status === "Y" && bill.f41_reversal_status !== "Y";
+  const add = (key, amount) => {
+    if (retentionBlocked && retentionKeys.has(key)) return;
+    if (round2(amount) > 0) list.push({ key, amount: round2(amount) });
+  };
 
   const ld = Number(bill.ld_amount) || 0;
   const bg = Number(bill.bg_retention_amt ?? bill.other_deduction) || 0;
