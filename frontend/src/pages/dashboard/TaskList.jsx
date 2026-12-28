@@ -96,10 +96,9 @@ const TaskList = () => {
       return;
     }
 
-    // ✅ Baaki doc types (wdc, jcc, sdbg, drawing, qap, ilms, jri) ke liye purana behavior same rahega
+    // ✅ Baaki doc types (wcc, sdbg, drawing, qap, ilms, jri) ke liye purana behavior same rahega
     const pathMap = {
-      wdc: "wdc",
-      jcc: "wdc", // JCC bhi WDC route pe jayega
+      wcc: "wcc",
       sdbg: "sdbg",
       drawing: "drawing",
       qap: "qap",
@@ -128,7 +127,7 @@ const TaskList = () => {
   // Color palette for group headers
   const groupColors = {
     BTN: "#e3f2fd", // Light blue
-    WDC: "#e8f5e9", // Light green (WDC + JCC dono ke liye)
+    WCC: "#e8f5e9", // Light green
     SDBG: "#f3e5f5", // Light purple
     DRAWING: "#ffebee", // Light red
     QAP: "#e8eaf6", // Light indigo
@@ -154,19 +153,11 @@ const TaskList = () => {
     })
     .sort((a, b) => new Date(Number(b.created_at)) - new Date(Number(a.created_at)));
 
-  // JCC ko WDC mein merge karna (grouping ke liye) - UPPERCASE mein normalize karo
+  // Grouping ke liye doc_type ko UPPERCASE mein normalize karo
   const normalizedData = filteredData.map((file) => {
     const docTypeLower = (file.doc_type || "").toLowerCase().trim();
 
-    // JCC ko WDC ke saath merge karo, baaki sab uppercase mein
-    let groupKey;
-    if (docTypeLower === "jcc" || docTypeLower === "wdc") {
-      groupKey = "WDC";
-    } else if (docTypeLower) {
-      groupKey = file.doc_type.toUpperCase().trim();
-    } else {
-      groupKey = "Unknown";
-    }
+    const groupKey = docTypeLower ? docTypeLower.toUpperCase() : "Unknown";
 
     return {
       ...file,

@@ -137,8 +137,9 @@ exports.JRI_RIC_ACTIONS = [exports.JRI_DOC_REQUEST, exports.JRI_SCHEDULED, expor
 // To-Be 6.15 statutory deductions on material bills (rates from the To-Be document)
 exports.BTN_DEDUCTION_TYPES = {
   BG_INTEREST: "BG_INTEREST", // 8.75% p.a. on BG amount for the BG submission delay (checkbox)
-  GST_TDS: "GST_TDS", // 2% of invoice value excl. taxes when PO value > 2.5 lakh
-  IT_TDS: "IT_TDS", // % or amount entered by DO
+  TDS: "TDS", // one row per tax chosen by Finance from tds_tax_code (GST TDS and income tax TDS)
+  GST_TDS: "GST_TDS", // bills approved before the TDS list only
+  IT_TDS: "IT_TDS", // bills approved before the TDS list only
   BUILDER_CESS: "BUILDER_CESS", // 1% of invoice value excl. taxes (checkbox)
   PF_ESI: "PF_ESI", // 30% of invoice value excl. taxes (checkbox)
   GST_NOT_PAID: "GST_NOT_PAID", // GST amount withheld when vendor has not paid GST (checkbox)
@@ -147,9 +148,8 @@ exports.BTN_DEDUCTION_TYPES = {
   OTHER_RECOVERY: "OTHER_RECOVERY", // water, electricity, rent ... with remarks
   SECURITY_DEPOSIT_CONTRACTORS: "SECURITY_DEPOSIT_CONTRACTORS",
 };
-exports.BTN_DEDUCTION_RATES = { BG_INTEREST: 8.75, GST_TDS: 2, BUILDER_CESS: 1, PF_ESI: 30 };
+exports.BTN_DEDUCTION_RATES = { BG_INTEREST: 8.75, BUILDER_CESS: 1, PF_ESI: 30 };
 exports.BG_SUBMISSION_DAYS = 15; // BG is due this many days after the PO date
-exports.GST_TDS_PO_THRESHOLD = 250000;
 exports.LD_RATE_PER_WEEK = 0.5;
 exports.LD_MATERIAL_GRACE_DAYS = 7;
 exports.LD_DEFAULT_MAX_PERCENT = 5; // Max LD % when the PO (zpo_milestone.ld_max) has none
@@ -161,6 +161,10 @@ exports.PAYMENT_MODE_TREDS = "TREDS";
 // Material bill type: SIMPLE = vendor uploads invoice only, DO selects GRNs; ADVANCE = vendor selects GRNs (values must match)
 exports.BILL_MODE_SIMPLE = "SIMPLE";
 exports.BILL_MODE_ADVANCE = "ADVANCE";
+
+// btn.bill_category: a service PO bill runs on the material bill flow (vendor always selects the GRNs)
+exports.BILL_CATEGORY_MATERIAL = "MATERIAL";
+exports.BILL_CATEGORY_SERVICE = "SERVICE";
 
 // Finance Officer action on a material bill
 exports.FINANCE_ACTION_APPROVE = "APPROVE";

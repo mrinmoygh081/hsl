@@ -27,7 +27,6 @@ const {
 } = require("../controllers/btnControllers");
 
 const {
-  submitBtnServiceHybrid,
   getWdcInfoServiceHybrid,
   initServiceHybrid,
   getBtnData,
@@ -41,9 +40,9 @@ const retentionReleaseController = require("../controllers/btnRetentionReleaseCo
 const abhController = require("../controllers/btnAdvPaymentAgainstBgController");
 const btnPbgControllers = require("../controllers/btnPbgControllers");
 const { submitIncorrectDuct, getGstnByPo, getIncorrectDeductionData } = require("../controllers/btnIncorrectDuctControllers");
-const { btnmw, btnAdvanceBillHybridUploadFile, serviceBtnFilesUpload, btnJccUploadFile, btnBgRetentionUploadFile } = require("../services/btnmw");
+const { btnmw, btnAdvanceBillHybridUploadFile, btnBgRetentionUploadFile } = require("../services/btnmw");
 const { verifyAccessToken } = require("../services/jwt.services");
-const { checkVendorLogin, checkServerAccess, checkServerAccessByUserType } = require("../middleware/gatekeeper");
+const { checkVendorLogin, checkServerAccess, checkServerAccessByUserType, retiredWdcProcess } = require("../middleware/gatekeeper");
 const { NIC_SERVER, LAN_SERVER } = require("../lib/constant");
 const { uploadSinglePdf } = require("../lib/fileUpload");
 
@@ -93,7 +92,8 @@ router.post("/process-with-penalty", verifyAccessToken, processInvoiceWithPenalt
 router.post("/getGrnIcgrnByInvoice", verifyAccessToken, getGrnIcgrnByInvoice);
 
 /* -------------------- SERVICE BTN -------------------- */
-router.post("/submitServiceHybrid", verifyAccessToken, checkServerAccess(NIC_SERVER), serviceBtnFilesUpload(), submitBtnServiceHybrid);
+// Old service bill based on WDC: no new ones. A service bill is now a BillsMaterialHybrid bill with bill_category SERVICE.
+router.post("/submitServiceHybrid", verifyAccessToken, retiredWdcProcess);
 
 router.get("/initServiceHybrid", verifyAccessToken, initServiceHybrid);
 router.post("/submitSBtnByCAuthorty", verifyAccessToken, checkServerAccess(LAN_SERVER), actionByCertifyAuthority);
@@ -124,7 +124,7 @@ router.get("/getGstnByPo", verifyAccessToken, getGstnByPo);
 router.get("/incorrect-dect", verifyAccessToken, getIncorrectDeductionData);
 
 /* -------------------- BTN JCC -------------------- */
-router.post("/submit-jcc", verifyAccessToken, checkServerAccess(NIC_SERVER), btnJccUploadFile(), jccBtnController.submitJccBtn);
+router.post("/submit-jcc", verifyAccessToken, retiredWdcProcess);
 
 router.get("/jcc", verifyAccessToken, jccBtnController.getJccBtnData);
 router.post("/submit-jcc-ca", verifyAccessToken, checkServerAccess(LAN_SERVER), jccBtnController.jccBtnforwordToFinace);

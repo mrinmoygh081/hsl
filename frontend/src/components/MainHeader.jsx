@@ -21,7 +21,6 @@ import {
   FaPaintBrush,
   FaCheckCircle,
   FaTasks,
-  FaFileContract,
   FaSignOutAlt,
   FaChevronDown,
   FaHeadset,
@@ -319,14 +318,6 @@ const MainHeader = ({ title }) => {
               <Link to="/dashboard/btn" className="mh-nav-item mh-nav-item--btn" title="BTN">
                 <FaChartLine className="mh-nav-icon" />
                 <span>BTN</span>
-              </Link>
-            )}
-
-            {/* WDC */}
-            {showBGBTN && (
-              <Link to="/dashboard/wdc" className="mh-nav-item mh-nav-item--wdc" title="WDC">
-                <FaFileContract className="mh-nav-icon" />
-                <span>WDC</span>
               </Link>
             )}
 

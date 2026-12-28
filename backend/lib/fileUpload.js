@@ -326,6 +326,8 @@ const fileNameType = {
   submit: "DRAWING",
   qrSubmit: "QR",
   jriSubmit: "JRI",
+  submitDraftWcc: "WCC",
+  submitApprovedWcc: "WCC",
 };
 
 module.exports = {

@@ -19,6 +19,8 @@ const {
   PAYMENT_MODE_TREDS,
   BILL_MODE_SIMPLE,
   BILL_MODE_ADVANCE,
+  BILL_CATEGORY_MATERIAL,
+  BILL_CATEGORY_SERVICE,
   ASSIGNER,
   FINANCE_ACTION_APPROVE,
   FINANCE_ACTION_RETURN,
@@ -37,7 +39,7 @@ const {
 const { resolveSubmitter, notifyOnBehalf, isDealingOfficer } = require("../services/onBehalf.services");
 const { notifyPoUsers } = require("../services/poMail.services");
 const { getSelectedGrns, listPoGrns, toStoredGrns, isGrnValueMatched, parseGrnNos } = require("../services/grnSelection.services");
-const { getDeductionDefaults, validateDeductions, saveDeductions, getDeductions, getPoMaxLd } = require("../services/btnDeduction.services");
+const { getDeductionDefaults, getTdsCodes, validateDeductions, applyTdsCodes, saveDeductions, getDeductions, getPoMaxLd } = require("../services/btnDeduction.services");
 const { getBgRetention } = require("../services/btnRetention.services");
 const { getBgInterest, lockBgInterest, bgInterestRow } = require("../services/btnBgInterest.services");
 const {
@@ -54,6 +56,7 @@ const {
 } = require("../services/btnNotes.services");
 const { postBillToSap, reverseSapDocument, SAP_ZFBC_PENDING } = require("../services/sapZfbc.services");
 const { calculateMaterialLd } = require("../services/ldCalculation.services");
+const { hasServiceItems } = require("../services/serviceWcc.services");
 const { resSend } = require("../lib/resSend");
 const {
   SUBMITTED,
@@ -316,6 +319,7 @@ const fetchBTNList = async (req, res) => {
         LIST.NET_PAYABLE_AMOUNT,
         LIST.VENDOR_CODE,
         LIST.BTN_TYPE,
+        BTN.BILL_CATEGORY,
         LIST.STATUS,
         LIST.REMARKS,
         LIST.CREATED_AT,
@@ -426,11 +430,14 @@ const submitBTN = async (req, res) => {
       grn_nos,
       invoice_entry_mode,
       bill_mode,
+      bill_category,
     } = req.body;
 
     const tokenData = req.tokenData;
     // SIMPLE: vendor uploads the invoice only, the DO selects GRNs. ADVANCE: vendor selects GRNs, values must match.
-    const isAdvance = bill_mode === BILL_MODE_ADVANCE;
+    // Service bill: the vendor always selects the GRNs (made from the SES), so it is ADVANCE.
+    const isService = bill_category === BILL_CATEGORY_SERVICE;
+    const isAdvance = isService || bill_mode === BILL_MODE_ADVANCE;
     const declaration1 = "I hereby declare that all the entries are correct";
     const declaration2 = "Whether HSN code, GSTIN, Tax rate is as per PO";
 
@@ -441,6 +448,15 @@ const submitBTN = async (req, res) => {
     const submitter = await resolveSubmitter(client, tokenData, purchasing_doc_no);
     if (!submitter.success) {
       return resSend(res, false, 200, submitter.message, null, null);
+    }
+    if (isService) {
+      const po = (await poolQuery({ client, query: `SELECT lifnr FROM ekko WHERE ebeln = $1`, values: [purchasing_doc_no] }))[0];
+      if (!po || po.lifnr !== submitter.vendorCode) {
+        return resSend(res, false, 200, "This PO does not belong to you.", null, null);
+      }
+      if (!(await hasServiceItems(client, purchasing_doc_no))) {
+        return resSend(res, false, 200, "This PO has no service items. Please use the material bill.", null, null);
+      }
     }
     // BTN rows are always owned by the PO vendor; created_by_id keeps the actual user
     const ownerTokenData = { ...tokenData, vendor_code: submitter.vendorCode };
@@ -540,6 +556,7 @@ const submitBTN = async (req, res) => {
       vendor_code: submitter.vendorCode,
       invoice_entry_mode: invoice_entry_mode === INVOICE_ENTRY_EXTRACT ? INVOICE_ENTRY_EXTRACT : INVOICE_ENTRY_MANUAL,
       bill_mode: isAdvance ? BILL_MODE_ADVANCE : BILL_MODE_SIMPLE,
+      bill_category: isService ? BILL_CATEGORY_SERVICE : BILL_CATEGORY_MATERIAL,
       invoice_type,
       invoice_date: inv_date,
       gate_entry_no: resICGRN?.gate_entry_no || "",
@@ -1443,7 +1460,7 @@ async function isFinanceNodalOfficer(client, userCode) {
  *             bill posted to SAP: MIRO then ZFBC (prod LAN only; elsewhere marked SAP pending). Any SAP failure
  *             rolls the approval back with "SAP is not connected"; a MIRO already created is reused on retry.
  *   RETURN  - returned to the Dealing Officer with observations (remarks mandatory)
- * POST /po/btn/financeAction { btn_num, purchasing_doc_no, action, remarks, deductions: [{deduction_type, base_amount, rate, amount, remarks}] }
+ * POST /po/btn/financeAction { btn_num, purchasing_doc_no, action, remarks, deductions: [{deduction_type, base_amount, rate, amount, remarks, tds_id}] }
  */
 const financeActionBtn = async (req, res) => {
   let client;
@@ -1507,6 +1524,21 @@ const financeActionBtn = async (req, res) => {
       if (!doRow) {
         await client.query("ROLLBACK");
         return resSend(res, false, 200, "Dealing Officer entries not found for this bill.", null, null);
+      }
+      // TDS: tax type / code, rate and amount come from the tax list, on the bill's Net Basic
+      if (deductionCheck.rows.some((d) => d.deduction_type === BTN_DEDUCTION_TYPES.TDS)) {
+        const [basic] = await poolQuery({
+          client,
+          query: `SELECT net_claim_amount FROM ${BTN_MATERIAL} WHERE btn_num = $1 AND purchasing_doc_no = $2`,
+          values: [btn_num, purchasing_doc_no],
+        });
+        const tds = applyTdsCodes(deductionCheck.rows, await getTdsCodes(client), basic?.net_claim_amount);
+        if (!tds.success) {
+          await client.query("ROLLBACK");
+          return resSend(res, false, 200, tds.message, null, null);
+        }
+        deductionCheck.rows = tds.rows;
+        deductionCheck.total = tds.total;
       }
       // BG interest: Finance only ticks it; the amount is the one still pending on the PO
       const interestIndex = deductionCheck.rows.findIndex((d) => d.deduction_type === BTN_DEDUCTION_TYPES.BG_INTEREST);
@@ -2079,11 +2111,6 @@ async function btnReject(data, tokenData, client) {
   await updateBtnListTable(client, obj);
   await updateMaterialBtn(client, data.btn_num, { status: REJECTED });
   // const sendSap = await btnSubmitByDo({ ...data, assign_to: null }, tokenData);
-
-  if (!sendSap || sendSap == false) {
-    console.log("sendSap", sendSap);
-    throw new Error("Sap Not connented");
-  }
   return { btn_num: data.btn_num };
 }
 

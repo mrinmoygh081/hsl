@@ -57,4 +57,5 @@ exports.STATUS_DRAFT= "DRAFT";
 exports.STATUS_PENDING_APPROVAL= "PENDING_APPROVAL";
 exports.STATUS_VERIFIED= "VERIFIED";
 exports.BTN_STATUS_REVERSED = "REVERSED";
+exports.WCC_UPLOADED = "WCC_UPLOADED"; // approved WCC uploaded by the Certifying Authority
 

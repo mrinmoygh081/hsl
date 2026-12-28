@@ -18,7 +18,7 @@ import { convertToEpoch, formatDate, formatFilePath } from "../../utils/getDateT
 import { toast } from "react-toastify";
 import { initialData } from "../../data/btnData";
 import DynamicButton from "../../Helpers/DynamicButton";
-import { BILL_MODE_ADVANCE, BILL_MODE_SIMPLE, D_S_INVOICE, E_INVOICE, INVOICE_ENTRY_EXTRACT, INVOICE_ENTRY_MANUAL } from "../../constants/BTNContants";
+import { BILL_CATEGORY_MATERIAL, BILL_CATEGORY_SERVICE, BILL_MODE_ADVANCE, BILL_MODE_SIMPLE, D_S_INVOICE, E_INVOICE, INVOICE_ENTRY_EXTRACT, INVOICE_ENTRY_MANUAL } from "../../constants/BTNContants";
 import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import { BTN_UPLOAD_WARNING } from "../../Helpers/FileUploadInfoIcon";
 import { uploadFileStream } from "../../utils/uploadFile";
@@ -120,11 +120,12 @@ const Badge = ({ ok, children }) => (
 /* ----------------------------- component ----------------------------- */
 
 /**
- * Material bill submission (vendor, or DO on the vendor's behalf).
+ * Material or service (isService) bill submission (vendor, or DO on the vendor's behalf).
  *  - Bill type: SIMPLE (invoice only, the DO selects GRNs later) or ADVANCE (vendor selects GRNs; GRN total must equal the invoice value).
+ *    A service bill is always ADVANCE.
  *  - Invoice entry: Manual (type Invoice No., Date, Amount) or Extraction (read from the invoice by the external extraction API).
  */
-const BillsMaterialHybrid = () => {
+const BillsMaterialHybrid = ({ isService = false }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { user, token } = useSelector((state) => state.auth);
@@ -134,7 +135,7 @@ const BillsMaterialHybrid = () => {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(() => {
     const base = structuredClone(initialData || {});
-    return { ...base, stage: base.stage || "1", bill_mode: "", invoice_entry_mode: INVOICE_ENTRY_MANUAL, grns: [], debit_credit_notes: [] };
+    return { ...base, stage: base.stage || "1", bill_mode: isService ? BILL_MODE_ADVANCE : "", bill_category: isService ? BILL_CATEGORY_SERVICE : BILL_CATEGORY_MATERIAL, invoice_entry_mode: INVOICE_ENTRY_MANUAL, grns: [], debit_credit_notes: [] };
   });
   const [fileInputKey, setFileInputKey] = useState(0);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -423,7 +424,7 @@ const BillsMaterialHybrid = () => {
         <div className="page d-flex flex-row flex-column-fluid">
           <SideBar />
           <div className="wrapper d-flex flex-column flex-row-fluid">
-            <Header title={"Bills for Material PO"} id={id} />
+            <Header title={isService ? "Bills for Service PO" : "Bills for Material PO"} id={id} />
             <div className="content d-flex flex-column flex-column-fluid">
               <div className="post d-flex flex-column-fluid">
                 <div className="container">
@@ -443,13 +444,15 @@ const BillsMaterialHybrid = () => {
                               <div className="table-responsive">
                                 <table className="table table-striped table-bordered table_height">
                                   <tbody style={{ maxHeight: "100%" }}>
-                                    <tr>
-                                      <td>Bill Type <span className="mandatorystart">*</span></td>
-                                      <td className="btn_value">
-                                        {radio("bill_mode", form.bill_mode, BILL_MODE_SIMPLE, "Simple (upload invoice only)", handleBillModeChange)}
-                                        {radio("bill_mode", form.bill_mode, BILL_MODE_ADVANCE, "Advance (select GRNs)", handleBillModeChange)}
-                                      </td>
-                                    </tr>
+                                    {!isService && (
+                                      <tr>
+                                        <td>Bill Type <span className="mandatorystart">*</span></td>
+                                        <td className="btn_value">
+                                          {radio("bill_mode", form.bill_mode, BILL_MODE_SIMPLE, "Simple (upload invoice only)", handleBillModeChange)}
+                                          {radio("bill_mode", form.bill_mode, BILL_MODE_ADVANCE, "Advance (select GRNs)", handleBillModeChange)}
+                                        </td>
+                                      </tr>
+                                    )}
                                     <tr>
                                       <td>Yard No:</td>
                                       <td className="btn_value">

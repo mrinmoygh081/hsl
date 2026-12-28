@@ -20,7 +20,7 @@ import FileUploadWithProgress from "../../utils/FileUploadWithProgress";
 import FileUploadInfoPopup from "../../Helpers/FileUploadInfoPopup";
 import StatutoryDeductions, { SavedDeductionRows } from "../../components/StatutoryDeductions";
 import GrnSelect, { grnTotalOf, isGrnValueMatched } from "../../components/GrnSelect";
-import { BILL_MODE_SIMPLE } from "../../constants/BTNContants";
+import { BILL_CATEGORY_SERVICE, BILL_MODE_SIMPLE } from "../../constants/BTNContants";
 
 const RETURN_TO_DO = "RETURN_TO_DO";
 // DO fills the bill while it is with him; Finance (Nodal directly, or the Dealing FO he assigned) fills the rest
@@ -466,6 +466,8 @@ const BillsMaterialHybridEdit = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ldGrnKey, canDoEdit]);
   const ldLines = canDoEdit ? ld?.lines || [] : parseLdLines(doSaved?.ld_details);
+  // Service lines: LD is on the work completion date of the WCC, not on the GRN date
+  const hasServiceLd = ldLines.some((l) => l.is_service);
   // const ldRate = deductionDefaults?.ld_rate_per_week ?? 0.5;
   // const ldGrace = deductionDefaults?.ld_material_grace_days ?? 7;
 
@@ -490,6 +492,7 @@ const BillsMaterialHybridEdit = () => {
   // Finance: submit to SAP (ZFBC) with the statutory deductions, or return to the DO with observations
   const financeSubmit = async (action) => {
     if (!financeRemarks.trim()) return toast.warn(action === "RETURN" ? "Please enter the observations." : "Please enter the remarks.");
+    if (action === "APPROVE" && statutory?.tdsRateMissing) return toast.warn("Please enter the rate of the selected TDS (more than 0 and up to 100).");
     if (action === "APPROVE" && !(finalNetPayable > 0)) return toast.warn("Net payable after statutory deductions must be more than 0.");
     if (action === "APPROVE" && num(statutory?.bgInterestLeft) > 0) {
       const { isConfirmed } = await Swal.fire({
@@ -615,7 +618,7 @@ const BillsMaterialHybridEdit = () => {
         <div className="page d-flex flex-row flex-column-fluid">
           <SideBar />
           <div className="wrapper d-flex flex-column flex-row-fluid">
-            <Header title={"Bills for Material PO"} id={id} />
+            <Header title={data?.bill_category === BILL_CATEGORY_SERVICE ? "Bills for Service PO" : "Bills for Material PO"} id={id} />
             <div className="content d-flex flex-column flex-column-fluid">
               <div className="post d-flex flex-column-fluid">
                 <div className="container">
@@ -729,6 +732,7 @@ const BillsMaterialHybridEdit = () => {
                                                     <th>Material</th>
                                                     <th>Contractual Date</th>
                                                     <th>GRN Date</th>
+                                                    {hasServiceLd && <th>Completion Date (WCC)</th>}
                                                     <th>Delay (days)</th>
                                                     <th>LD Weeks</th>
                                                     <th>Line Value</th>
@@ -744,6 +748,17 @@ const BillsMaterialHybridEdit = () => {
                                                       <td>{[l.mat_no, l.mat_desc].filter(Boolean).join(" - ") || "--"}</td>
                                                       <td>{l.contractual_date ? formatDate(l.contractual_date) : <span className="text-danger">Not in PO</span>}</td>
                                                       <td>{l.grn_date ? formatDate(l.grn_date) : "--"}</td>
+                                                      {hasServiceLd && (
+                                                        <td>
+                                                          {!l.is_service ? (
+                                                            "--"
+                                                          ) : l.completion_date ? (
+                                                            `${formatDate(l.completion_date)} (${l.wcc_no})`
+                                                          ) : (
+                                                            <span className="text-danger">No WCC found - LD not calculated</span>
+                                                          )}
+                                                        </td>
+                                                      )}
                                                       <td>{l.delay_days}</td>
                                                       <td>{l.ld_weeks}</td>
                                                       <td>{l.value}</td>

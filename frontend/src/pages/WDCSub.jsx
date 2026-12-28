@@ -8,6 +8,7 @@ import Footer from "../components/Footer";
 import SideBar from "../components/SideBar";
 import Header from "../components/Header";
 import SkeletonLoader from "../loader/SkeletonLoader";
+import WorkCompletionDocuments from "../components/WorkCompletionDocuments";
 import { apiCallBack } from "../utils/fetchAPIs";
 
 const INITIAL_FILTERS = {
@@ -346,6 +347,7 @@ const WDCSub = () => {
           <div className="content d-flex flex-column flex-column-fluid">
             <div className="post d-flex flex-column-fluid">
               <div className="container-fluid px-3 px-md-4">
+                <WorkCompletionDocuments poNo={id} />
                 <div className="card shadow-sm border-0">
                   <div className="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div className="d-flex align-items-center gap-2">

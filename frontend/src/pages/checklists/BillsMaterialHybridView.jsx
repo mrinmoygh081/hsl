@@ -12,6 +12,7 @@ import { initialDOData, initialData } from "../../data/btnData";
 import BTNMaterialVendorInfo from "../../components/BTNMaterialVendorInfo";
 import { FaCaretLeft } from "react-icons/fa";
 import { SavedDeductionRows } from "../../components/StatutoryDeductions";
+import { BILL_CATEGORY_SERVICE } from "../../constants/BTNContants";
 
 const BillsMaterialHybridView = () => {
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ const BillsMaterialHybridView = () => {
   const { state } = useLocation();
   const [doData, setDoData] = useState(null);
   const [data, setData] = useState(null);
+  const isService = data?.bill_category === BILL_CATEGORY_SERVICE;
   const [form, setForm] = useState(initialData);
   initialDOData.btn_num = state;
   const [doForm, setDoForm] = useState(initialDOData);
@@ -154,7 +156,7 @@ const BillsMaterialHybridView = () => {
         <div className="page d-flex flex-row flex-column-fluid">
           <SideBar />
           <div className="wrapper d-flex flex-column flex-row-fluid">
-            <Header title={"Bills for Material PO"} id={id} />
+            <Header title={isService ? "Bills for Service PO" : "Bills for Material PO"} id={id} />
             <div className="content d-flex flex-column flex-column-fluid">
               <div className="post d-flex flex-column-fluid">
                 <div className="container">
@@ -208,7 +210,7 @@ const BillsMaterialHybridView = () => {
                                         <td className="btn_value">
                                           <div className="me-3">
                                             <label htmlFor="GED">
-                                              Gate Entry Date:
+                                              {isService ? "Work Completion Date:" : "Gate Entry Date:"}
                                             </label>
                                             <br />
                                             <b>
@@ -653,6 +655,10 @@ const BillsMaterialHybridView = () => {
                                 <table className="table table-striped table-bordered table_height">
                                   <tbody>
                                     {(() => {
+                                      const tdsRows = financeDeductions.filter(
+                                        (item) => item.deduction_type === "TDS",
+                                      );
+                                      // Bills approved before the TDS list
                                       const gstTds = getFinanceDeduction(
                                         financeDeductions,
                                         ["GSTTDS"],
@@ -713,20 +719,41 @@ const BillsMaterialHybridView = () => {
 
                                       return (
                                         <>
-                                          <tr>
-                                            <td>
-                                              GST TDS (
-                                              {parseFloat(renderRate(gstTds))}%
-                                              if PO value &gt; 250000)
-                                            </td>
-                                            <td>
-                                              {renderApplicable(gstTds)}
+                                          {(tdsRows.length > 0 ||
+                                            (!gstTds && !itTds)) && (
+                                            <tr>
+                                              <td>TDS</td>
+                                              <td>
+                                                {tdsRows.length
+                                                  ? tdsRows.map((item) => (
+                                                      <div key={item.tds_id}>
+                                                        {item.tax_type} /{" "}
+                                                        {item.tax_code} -{" "}
+                                                        {item.tax_desc} (
+                                                        {Number(item.rate)}%)
+                                                        <b className="ms-4">
+                                                          {renderAmount(item)}
+                                                        </b>
+                                                      </div>
+                                                    ))
+                                                  : renderApplicable(null)}
+                                              </td>
+                                            </tr>
+                                          )}
 
-                                              <b className="ms-4">
-                                                {renderAmount(gstTds)}
-                                              </b>
-                                            </td>
-                                          </tr>
+                                          {gstTds && (
+                                            <tr>
+                                              <td>
+                                                GST TDS ({Number(gstTds.rate)}%)
+                                              </td>
+                                              <td>
+                                                {renderApplicable(gstTds)}
+                                                <b className="ms-4">
+                                                  {renderAmount(gstTds)}
+                                                </b>
+                                              </td>
+                                            </tr>
+                                          )}
 
                                           <tr>
                                             <td>
@@ -747,16 +774,17 @@ const BillsMaterialHybridView = () => {
                                             </td>
                                           </tr>
 
-                                          <tr>
-                                            <td>IT TDS</td>
-                                            <td>
-                                              {renderApplicable(itTds)}
-
-                                              <b className="ms-4">
-                                                {renderAmount(itTds)}
-                                              </b>
-                                            </td>
-                                          </tr>
+                                          {itTds && (
+                                            <tr>
+                                              <td>IT TDS</td>
+                                              <td>
+                                                {renderApplicable(itTds)}
+                                                <b className="ms-4">
+                                                  {renderAmount(itTds)}
+                                                </b>
+                                              </td>
+                                            </tr>
+                                          )}
 
                                           <tr>
                                             <td>Builder CESS (1%)</td>

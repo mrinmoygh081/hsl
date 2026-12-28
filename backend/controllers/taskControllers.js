@@ -28,13 +28,11 @@ const {
   SUBMITTED_BY_DO,
   SUBMITTED_BY_CAUTHORITY,
   SUBMITTED_BY_VENDOR,
-  STATUS_CANCEL_REQUESTED,
-  STATUS_CANCELED,
 } = require("../lib/status");
 const Message = require("../utils/messages");
 const { DRAWING, FINANCE, QAP, RIC, DO, PURCHASE } = require("../lib/depertmentMaster");
 const { attachVendorType } = require("../utils/msmeUtils");
-const { JRI_INTIMATION } = require("../lib/tableName");
+const { JRI_INTIMATION, SERVICE_WCC } = require("../lib/tableName");
 
 const taskController = async (req, res) => {
   let client;
@@ -48,7 +46,7 @@ const taskController = async (req, res) => {
     const drawingTaskList = await getDrawingTaskData(client, tokenData);
     const ilmsTaskList = await getIlmsTaskData(client, tokenData);
     const sdbgTaskList = await getSdbgTaskData(client, tokenData);
-    const wdcTaskList = await getWdcTaskData(client, tokenData);
+    const wccTaskList = await getServiceWccTaskData(client, tokenData);
     const qapTaskList = await getQAPTaskData(client, tokenData);
     const nonPoBillTaskList = await getNonPoBillTaskData(client, tokenData);
     const dispatchTaskList = await getDispatchTaskData(client, tokenData);
@@ -58,7 +56,7 @@ const taskController = async (req, res) => {
     result = result.concat(drawingTaskList);
     result = result.concat(ilmsTaskList);
     result = result.concat(sdbgTaskList);
-    result = result.concat(wdcTaskList);
+    result = result.concat(wccTaskList);
     result = result.concat(qapTaskList);
     result = result.concat(nonPoBillTaskList);
     result = result.concat(dispatchTaskList);
@@ -268,49 +266,24 @@ const getIlmsTaskData = async (client, tokenData) => {
   }
 };
 
-const getWdcTaskData = async (client, tokenData) => {
-  try {
-    let values = [];
-    let paramIndex = 1;
-    let conditionQuery = " WHERE 1 = 1 ";
-
-    const statusList = [SUBMITTED, STATUS_DELEGATED, NOT_RECOMMEND, STATUS_RECOMMEND, REJECTED, STATUS_CANCEL_REQUESTED, STATUS_CANCELED];
-
-    let baseQuery = `
-      WITH LastRows AS (
-        SELECT DISTINCT ON (reference_no)
-          reference_no AS doc_no,
-          reference_no,
-          status,
-          created_at,
-          action_on,
-          action_by,
-          purchasing_doc_no,
-          action_type AS doc_type
-        FROM wdc
-        ORDER BY reference_no, created_at DESC
-      )
-      SELECT * FROM LastRows as LastRows`;
-
-    conditionQuery += ` AND status IN (${statusList.map(() => `$${paramIndex++}`).join(", ")})`;
-    values = [...values, ...statusList];
-    conditionQuery += ` AND action_on = $${paramIndex++}`;
-    values.push(tokenData.vendor_code);
-
-    baseQuery += conditionQuery;
-
-    let result = await poolQuery({ client, query: baseQuery, values });
-    if (result.length) {
-      result = result.map((items) => ({
-        ...items,
-        doc_type: items.doc_type ? items.doc_type.toLowerCase() : items.doc_type,
-      }));
-    }
-    return result;
-  } catch (error) {
-    console.error("Error in getWdcTaskData:", error);
-    throw error;
-  }
+/**
+ * Service PO work completion documents (service_wcc), by the latest action of each reference:
+ *   SUBMITTED / ACCEPTED -> their Certifying Authority; REJECTED -> the vendor, to submit again
+ */
+const getServiceWccTaskData = async (client, tokenData) => {
+  const isVendor = tokenData.user_type === USER_TYPE_VENDOR;
+  return poolQuery({
+    client,
+    query: `WITH latest AS (
+              SELECT DISTINCT ON (reference_no) * FROM ${SERVICE_WCC}
+               ORDER BY reference_no, seq_no DESC, created_at DESC
+            )
+            SELECT l.reference_no AS doc_no, l.reference_no, l.purchasing_doc_no, l.created_at, l.status,
+                   l.created_by_id AS action_by, 'wcc' AS doc_type, ekko.ernam = $1 AS "isDO"
+              FROM latest l LEFT JOIN ekko ON ekko.ebeln = l.purchasing_doc_no
+             WHERE l.${isVendor ? "vendor_code" : "certifying_authority"} = $1 AND l.status = ANY($2)`,
+    values: [tokenData.vendor_code, isVendor ? [REJECTED] : [SUBMITTED, ACCEPTED]],
+  });
 };
 
 const getBtnTaskData = async (client, tokenData) => {

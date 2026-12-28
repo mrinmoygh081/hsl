@@ -67,6 +67,7 @@ module.exports = {
   ENTER_VALID_CAPTHA: "Enter a valid captcha to continue",
   CAPTHA_GEN_ERROR: "Captcha error",
   TOO_MANY_REQUEST_FROM_IP: "Too many requests from this IP",
+  WDC_PROCESS_RETIRED: "WDC and JCC are no longer used. Please submit the draft WCC documents and raise a service bill against the GRN.",
   FILE_UPLOAD_SECURITY_FAIL_MSG:
     "Security validation failed. File not uploaded. Please upload fresh/proper PDF file.",
 };

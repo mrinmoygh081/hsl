@@ -1,16 +1,23 @@
 /**
- * Liquidated damages (LD) on material bills, worked out per GRN line from SAP dates.
+ * Liquidated damages (LD) on material and service bills, worked out per GRN line from SAP dates.
  *
+ * Material line:
  *   Contractual delivery date = ekpo.eindt of the PO line (not editable by the Dealing Officer)
  *   Actual delivery date      = GRN document date mseg.cpudt_mkpf (fallback mkpf.cpudt, mkpf.budat, mseg.budat_mkpf)
+ * Service line (the GRN is posted only after the WCC and SES, so its date says nothing about the vendor's delay):
+ *   Contractual date          = extension date, else scheduled completion date of the SAP WCC; else ekpo.eindt
+ *   Actual date               = work completion date of the WCC (see getCompletionFinder)
+ * Both:
  *   Delay                     = actual - contractual (days); no LD while delay <= LD_MATERIAL_GRACE_DAYS
  *   LD weeks                  = once past the grace period it is ignored: every started week from the contractual date (8 days = 2 weeks)
  *   LD %                      = LD weeks x LD_RATE_PER_WEEK, capped at Max LD %
  *   LD amount                 = line value (accepted quantity x PO net price) x LD % ; bill LD = sum of the lines
- * Lines without a contractual date carry no LD (flagged with no_contractual_date).
+ * Lines without a contractual date carry no LD (flagged with no_contractual_date), nor do service lines without a
+ * WCC (flagged with no_completion_date).
  */
 const { poolQuery } = require("../config/pgDbConfig");
 const { LD_RATE_PER_WEEK, LD_MATERIAL_GRACE_DAYS } = require("../lib/constant");
+const { isServiceLine, getCompletionFinder } = require("./serviceWcc.services");
 
 const DAY_MS = 86400000;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -46,7 +53,7 @@ async function calculateMaterialLd(client, purchasing_doc_no, grnNos, maxLd) {
   const [received, returned] = await Promise.all([
     poolQuery({
       client,
-      query: `SELECT m.mblnr AS grn_no, m.ebelp AS po_lineitem, m.matnr AS mat_no, ekpo.txz01 AS mat_desc,
+      query: `SELECT m.mblnr AS grn_no, m.ebelp AS po_lineitem, m.matnr AS mat_no, ekpo.txz01 AS mat_desc, ekpo.matnr AS po_matnr,
                      ekpo.eindt AS contractual_date, NULLIF(ekpo.netpr, '')::numeric AS unit_price,
                      COALESCE(NULLIF(m.menge, 0), m.erfmg, 0) AS quantity,
                      COALESCE(m.cpudt_mkpf, mk.cpudt, mk.budat, m.budat_mkpf) AS grn_date
@@ -79,13 +86,18 @@ async function calculateMaterialLd(client, purchasing_doc_no, grnNos, maxLd) {
     byLine.set(k, line);
   });
 
+  const findCompletion = [...byLine.values()].some((r) => isServiceLine(r.po_matnr)) ? await getCompletionFinder(client, purchasing_doc_no) : null;
+
   const lines = [...byLine.values()]
     .map((r) => {
       const quantity = Math.max(0, r.quantity - (returnedQty.get(key(r)) || 0));
       const value = round2(quantity * (Number(r.unit_price) || 0));
-      const contractual = toYmd(r.contractual_date);
       const grnDate = toYmd(r.grn_date);
-      const delay = contractual && grnDate ? Math.round((ymdToUtc(grnDate) - ymdToUtc(contractual)) / DAY_MS) : 0;
+      const isService = isServiceLine(r.po_matnr);
+      const completion = isService ? findCompletion(r.po_lineitem, grnDate) : null;
+      const contractual = completion?.due_date || toYmd(r.contractual_date);
+      const actual = isService ? completion?.completion_date || null : grnDate;
+      const delay = contractual && actual ? Math.round((ymdToUtc(actual) - ymdToUtc(contractual)) / DAY_MS) : 0;
       const ldWeeks = delay > grace ? Math.ceil(delay / 7) : 0;
       let ldPct = ldWeeks * rate;
       if (capPct !== null && Number.isFinite(capPct)) ldPct = Math.min(ldPct, capPct);
@@ -96,6 +108,7 @@ async function calculateMaterialLd(client, purchasing_doc_no, grnNos, maxLd) {
         mat_desc: r.mat_desc,
         contractual_date: contractual,
         grn_date: grnDate,
+        ...(isService ? { is_service: true, completion_date: actual, wcc_no: completion?.wcc_no || null, no_completion_date: !actual } : {}),
         delay_days: Math.max(0, delay),
         ld_weeks: ldWeeks,
         quantity: round2(quantity),
@@ -108,13 +121,13 @@ async function calculateMaterialLd(client, purchasing_doc_no, grnNos, maxLd) {
     .sort((a, b) => String(a.grn_no).localeCompare(String(b.grn_no)) || Number(a.po_lineitem) - Number(b.po_lineitem));
 
   const contractualDates = lines.map((l) => l.contractual_date).filter(Boolean).sort();
-  const grnDates = lines.map((l) => l.grn_date).filter(Boolean).sort();
+  const actualDates = lines.map((l) => (l.is_service ? l.completion_date : l.grn_date)).filter(Boolean).sort();
   return {
     ...empty,
     lines,
     total: round2(lines.reduce((s, l) => s + l.ld_amount, 0)),
     contractual_ld: contractualDates[0] || null, // earliest contractual date (summary only)
-    ld_ge_date: grnDates[grnDates.length - 1] || null, // latest GRN document date (summary only)
+    ld_ge_date: actualDates[actualDates.length - 1] || null, // latest GRN document / work completion date (summary only)
   };
 }
 

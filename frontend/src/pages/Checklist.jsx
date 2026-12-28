@@ -15,7 +15,7 @@ import SkeletonLoader from "../loader/SkeletonLoader";
 import DynamicButton from "../Helpers/DynamicButton";
 import { BsChatRightText } from "react-icons/bs";
 import { ASSIGNER, DEPT_FI, USER_VENDOR } from "../constants/userConstants";
-import { PAYMENT_STATUS } from "../constants/BTNContants";
+import { BILL_CATEGORY_SERVICE, PAYMENT_STATUS } from "../constants/BTNContants";
 import HrSearchableSelect from "../components/HrSearchableSelect";
 import { reConfirm } from "../utils/reConfirm";
 import RetentionReleasePopup from "../components/RetentionReleasePopup";
@@ -473,9 +473,11 @@ const Checklist = () => {
                                 <option value="hybrid-bill-material">
                                   Checklist for Material Bill
                                 </option>
-                                {/* <option value="contract-bill-service">Checklist for Service Bill</option>
+                                <option value="service-bill">
+                                  Checklist for Service Bill
+                                </option>
+                                {/*
                               <option value="claim-against-pbg">Checklist for Claim Against PBG</option>
-                              <option value="claim-against-jcc">Checklist for Claim Against JCC</option>
                               <option value="bg-retention-release">Checklist for BG Retention Release</option>
                               <option value="any-other">Checklist for Any Other Claims</option>
                               <option value="advance-bill">Checklist for Advance Bill Payment(Adv BG)</option> */}
@@ -602,7 +604,9 @@ const Checklist = () => {
                                                   "NA"}
                                                 &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
                                                 <b>BTN Type:</b>{" "}
-                                                {groupedBG[it][0]?.btn_type ||
+                                                {(groupedBG[it][0]?.bill_category === BILL_CATEGORY_SERVICE
+                                                  ? "service-bill"
+                                                  : groupedBG[it][0]?.btn_type) ||
                                                   "NA"}
                                                 &nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;
                                                 <b>Net Claim Amount:</b>{" "}

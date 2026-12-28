@@ -12,3 +12,7 @@ export const INVOICE_ENTRY_EXTRACT = "EXTRACT";
 // Material bill type: SIMPLE = invoice only, DO selects GRNs; ADVANCE = vendor selects GRNs (values must match)
 export const BILL_MODE_SIMPLE = "SIMPLE";
 export const BILL_MODE_ADVANCE = "ADVANCE";
+
+// btn.bill_category: a service bill runs on the material bill flow, always with vendor selected GRNs
+export const BILL_CATEGORY_MATERIAL = "MATERIAL";
+export const BILL_CATEGORY_SERVICE = "SERVICE";

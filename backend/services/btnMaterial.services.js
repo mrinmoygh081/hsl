@@ -205,6 +205,7 @@ const materialBtnFinalPayload = (payload, tokenData) => {
       payable_amt: payload.payable_amt,
       invoice_entry_mode: payload.invoice_entry_mode,
       bill_mode: payload.bill_mode,
+      bill_category: payload.bill_category,
     };
 
     return pl;

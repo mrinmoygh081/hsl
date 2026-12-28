@@ -3,6 +3,7 @@ const router = express.Router();
 
 const { wdcmw } = require("../services/wdcmw");
 const { verifyAccessToken } = require("../services/jwt.services");
+const { retiredWdcProcess } = require("../middleware/gatekeeper");
 
 const WdcController = require("../controllers/poController/WdcController");
 const wdcControllerV2 = require("../controllers/poController/wdcControllerV2");
@@ -15,12 +16,7 @@ const upload = wdcmw();
 
 /* -------------------- WDC V1 -------------------- */
 
-router.post(
-  "/submitWdc",
-  verifyAccessToken,
-  upload,
-  WdcController.wdc
-);
+router.post("/submitWdc", verifyAccessToken, retiredWdcProcess);
 
 router.get(
   "/wdcList",
@@ -41,12 +37,7 @@ router.get(
   wdcControllerV2.getOpenQty
 );
 
-router.post(
-  "/v2/submitWdc",
-  verifyAccessToken,
-  upload,
-  wdcControllerV2.submitByVendor
-);
+router.post("/v2/submitWdc", verifyAccessToken, retiredWdcProcess);
 
 router.post(
   "/v2/cancel-request",

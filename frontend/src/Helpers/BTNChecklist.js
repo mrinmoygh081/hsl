@@ -47,6 +47,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       gst_no,
       company_name,
       bill_mode,
+      bill_category,
     } = form;
 
     // ===================== VALIDATIONS =====================
@@ -144,6 +145,7 @@ export const actionHandlerBTN = async (flag, token, id, form, setForm, initialDa
       grn_nos: checkTypeArr(grn_nos) ? grn_nos.map((g) => (typeof g === "object" ? g?.grn_no : g)).filter(Boolean) : [],
       invoice_entry_mode: invoice_entry_mode || "",
       bill_mode: bill_mode || "",
+      bill_category: bill_category || "",
       gst_no: gst_no || "",
       company_name: company_name || "",
     };

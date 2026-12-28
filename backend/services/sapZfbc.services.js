@@ -4,7 +4,8 @@
  *
  *   1. MIRO  - SAP_MIRO_API_URL (default http://10.100.2.45:50100/sap/bc/zovms_miro?sap-client=200)
  *              header (invoice date, invoice no, GST status, Finance remarks), the bill's GRN lines (po_items)
- *              and one GL line per deduction (gl_items; account from btn_deduction_gl -> gl_records).
+ *              and one GL line per deduction (gl_items; account from btn_deduction_gl -> gl_records),
+ *              TDS included, plus the tax type / code of each TDS (withholding_tax).
  *   2. ZFBC  - SAP_ZFBC_API_URL (default http://10.100.2.45:50100/sap/bc/zovms_zfbc?sap-client=200)
  *              with the MIRO no. / fiscal year returned by MIRO.
  *
@@ -117,7 +118,9 @@ function collectDeductions(bill, statutoryRows) {
   const interState = (Number(bill.igst) || 0) > 0;
   (statutoryRows || []).forEach((d) => {
     const amount = round2(d.amount);
-    if (d.deduction_type === "GST_TDS") {
+    if (d.deduction_type === "TDS") {
+      add(d.gl_key, amount);
+    } else if (d.deduction_type === "GST_TDS") {
       if (interState) add("GST_TDS_IGST", amount);
       else {
         const cgst = round2(amount / 2);
@@ -136,6 +139,10 @@ function collectDeductions(bill, statutoryRows) {
   });
   return list;
 }
+
+/** withholding_tax: SAP tax type / code of each TDS chosen by Finance */
+const buildWithholdingTax = (statutoryRows) =>
+  (statutoryRows || []).filter((d) => d.deduction_type === "TDS").map((d) => ({ wi_tax_type: d.tax_type, wi_tax_code: d.tax_code }));
 
 /** gl_items: GL account and text from btn_deduction_gl -> gl_records */
 async function buildGlItems(client, deductions) {
@@ -336,6 +343,7 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       header: { inv_date: invoiceYmd, ref_doc_no: bill.invoice_no, gst_status, header_txt: remarks || "", bline_date: invoiceYmd },
       po_items,
       gl_items: gl.items,
+      withholding_tax: buildWithholdingTax(deductions),
     };
     let miro;
     console.log("miroPayload", miroPayload);
@@ -398,6 +406,7 @@ module.exports = {
   postBillToSap,
   reverseSapDocument,
   collectDeductions,
+  buildWithholdingTax,
   buildPoItems,
   isSapLive,
   callSap,
