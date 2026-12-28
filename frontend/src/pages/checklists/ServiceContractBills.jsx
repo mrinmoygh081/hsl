@@ -554,13 +554,13 @@ const ServiceContractBills = () => {
                                       </tr>
                                     )}
                                     <tr>
-                                      <td>Contractual SDBG Submission Date</td>
+                                      <td>Contractual BG Submission Date</td>
                                       <td className="btn_value">
                                         <b className="me-3">{data?.initial?.c_sdbg_date && formatDate(data?.initial?.c_sdbg_date)}</b>
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Actual SDBG Submission Date</td>
+                                      <td>Actual BG Submission Date</td>
                                       <td className="btn_value">
                                         <b className="me-3">{data?.initial?.a_sdbg_date && formatDate(data?.initial?.a_sdbg_date)}</b>
                                       </td>

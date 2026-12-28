@@ -293,13 +293,13 @@ const BTNServiceVendor = ({ data, form, invoiceData }) => {
                 </tr>
 
                 <tr>
-                  <td>Contractual SDBG Submission Date</td>
+                  <td>Contractual BG Submission Date</td>
                   <td className="btn_value">
                     <b className="me-3">{initialData.c_sdbg_date && formatDate(initialData.c_sdbg_date)}</b>
                   </td>
                 </tr>
                 <tr>
-                  <td>Actual SDBG Submission Date</td>
+                  <td>Actual BG Submission Date</td>
                   <td className="btn_value">
                     <b className="me-3">{initialData.a_sdbg_date && formatDate(initialData.a_sdbg_date)}</b>
                   </td>

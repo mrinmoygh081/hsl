@@ -222,7 +222,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                     </td>
                   </tr>
                   <tr>
-                    <td>Contractual SDBG Submission Date</td>
+                    <td>Contractual BG Submission Date</td>
                     <td className="btn_value">
                       <b className="me-3">
                         {impDates?.c_sdbg_date && formatDate(impDates?.c_sdbg_date)}
@@ -236,7 +236,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                     </td>
                   </tr>
                   <tr>
-                    <td>Actual SDBG Submission Date</td>
+                    <td>Actual BG Submission Date</td>
                     <td className="btn_value">
                       <b className="me-3">{impDates?.a_sdbg_date ? formatDate(impDates.a_sdbg_date) : "NA"}</b>
                     </td>
