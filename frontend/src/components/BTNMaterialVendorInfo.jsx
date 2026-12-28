@@ -347,27 +347,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                       <b>{impDates?.a_ilms_date ? formatDate(impDates.a_ilms_date) : "NA"}</b>
                     </td>
                   </tr>
-                  <tr>
-                    <td>PBG</td>
-                    <td className="btn_value">
-                      {checkTypeArr(impDates?.pbg_filename)
-                        ? impDates?.pbg_filename.map((item, i) => {
-                            return (
-                              <a
-                                href={formatFilePath(item.file_path)}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{
-                                  marginRight: "10px",
-                                }}
-                              >
-                                View File
-                              </a>
-                            );
-                          })
-                        : "PBG NOT SUBMITTED"}
-                    </td>
-                  </tr>
+                  
                   <tr>
                     <td colSpan="2">
                       <div className="form-check">

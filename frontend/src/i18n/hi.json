@@ -388,7 +388,7 @@
     "Contractual End": "अनुबंधित समाप्ति",
     "Contractual ILMS submission date": "ILMS प्रस्तुति की अनुबंधित तिथि",
     "Contractual QAP submission date": "QAP प्रस्तुति की अनुबंधित तिथि",
-    "Contractual SDBG Submission Date": "SDBG प्रस्तुति की अनुबंधित तिथि",
+    "Contractual BG Submission Date": "BG प्रस्तुति की अनुबंधित तिथि",
     "Contractual Start": "अनुबंधित आरंभ",
     "Contractual Submission of Drawing": "ड्राइंग की अनुबंधित प्रस्तुति",
     "Copy all required folders (named according to the date of the dump) stored on the other server in a specific path (/var/www/html/obps/obps_backend/sync/unsyncedFiles/\"DD-MM-YYYY\").": "दूसरे सर्वर के निर्धारित पथ (/var/www/html/obps/obps_backend/sync/unsyncedFiles/\"DD-MM-YYYY\") में रखे सभी आवश्यक फ़ोल्डर (डंप की तिथि के अनुसार नामित) कॉपी करें।",
