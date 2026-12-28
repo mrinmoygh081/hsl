@@ -219,6 +219,7 @@ const BillsMaterialHybrid = () => {
       c_drawing_date: data?.c_drawing_date || prev.c_drawing_date || "",
       c_qap_date: data?.c_qap_date || prev.c_qap_date || "",
       c_ilms_date: data?.c_ilms_date || prev.c_ilms_date || "",
+      a_sdbg_date: data?.a_sdbg_date || "",
       a_drawing_date: data?.a_drawing_date || "",
       a_qap_date: data?.a_qap_date || "",
       a_ilms_date: data?.a_ilms_date || "",
@@ -728,6 +729,12 @@ const BillsMaterialHybrid = () => {
                                       </td>
                                     </tr>
                                     <tr>
+                                      <td>Actual SDBG Submission Date</td>
+                                      <td className="btn_value">
+                                        <b className="me-3">{naOrDate(form?.a_sdbg_date)}</b>
+                                      </td>
+                                    </tr>
+                                    <tr>
                                       <td>Demand Draft</td>
                                       <td>
                                         <b>
@@ -771,12 +778,6 @@ const BillsMaterialHybrid = () => {
                                         </td>
                                       </tr>
                                     ))}
-                                    <tr>
-                                      <td>PBG</td>
-                                      <td className="btn_value">
-                                        <FileLinks files={data?.pbg_filename} fallback="PBG NOT SUBMITTED" />
-                                      </td>
-                                    </tr>
                                     <tr>
                                       <td colSpan="2">
                                         <div className="form-check">
