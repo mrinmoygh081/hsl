@@ -13,7 +13,6 @@ const {
   STAFF,
   FINANCE_NODAL,
   USER_TYPE_HSL_FINANCE,
-  ACTION_SDBG,
   MID_SDBG,
   USER_TYPE_HSL,
 } = require("../../lib/constant");
@@ -138,20 +137,18 @@ const submitSDBG = async (req, res) => {
       values: qb1.val,
     });
 
-    // Record the BG milestone date when the BG is submitted, matching the
-    // submission-time behavior expected for actual milestone dates.
-    if (payload.action_type === ACTION_SDBG) {
-      const actualSubmissionInserted = await setActualSubmissionDate(
-        payload,
-        MID_SDBG,
-        tokenData,
-        payload.status,
-        client,
-      );
-      if (!actualSubmissionInserted) {
-        await client.query("ROLLBACK");
-        return resSend(res, false, 400, `Could not save BG actual submission date.`, null, null);
-      }
+    // This endpoint receives BG submissions whose action_type is the selected
+    // BG category (for example, "SECURITY DEPOSIT"), not ACTION_SDBG.
+    const actualSubmissionInserted = await setActualSubmissionDate(
+      payload,
+      MID_SDBG,
+      tokenData,
+      payload.status,
+      client,
+    );
+    if (!actualSubmissionInserted) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 400, "Could not save BG actual submission date.", null, null);
     }
 
     // Insert SDBG entry (re-submission replaces the rejected entry of the same reference no)
