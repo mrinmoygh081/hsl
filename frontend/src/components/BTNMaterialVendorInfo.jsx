@@ -222,7 +222,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                     </td>
                   </tr>
                   <tr>
-                    <td>Contractual SDBG Submission Date</td>
+                    <td>Contractual BG Submission Date</td>
                     <td className="btn_value">
                       <b className="me-3">
                         {impDates?.c_sdbg_date && formatDate(impDates?.c_sdbg_date)}
@@ -236,7 +236,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                     </td>
                   </tr>
                   <tr>
-                    <td>Actual SDBG Submission Date</td>
+                    <td>Actual BG Submission Date</td>
                     <td className="btn_value">
                       <b className="me-3">{impDates?.a_sdbg_date ? formatDate(impDates.a_sdbg_date) : "NA"}</b>
                     </td>
@@ -347,27 +347,7 @@ const BTNMaterialVendorInfo = ({ navigate, id }) => {
                       <b>{impDates?.a_ilms_date ? formatDate(impDates.a_ilms_date) : "NA"}</b>
                     </td>
                   </tr>
-                  <tr>
-                    <td>PBG</td>
-                    <td className="btn_value">
-                      {checkTypeArr(impDates?.pbg_filename)
-                        ? impDates?.pbg_filename.map((item, i) => {
-                            return (
-                              <a
-                                href={formatFilePath(item.file_path)}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{
-                                  marginRight: "10px",
-                                }}
-                              >
-                                View File
-                              </a>
-                            );
-                          })
-                        : "PBG NOT SUBMITTED"}
-                    </td>
-                  </tr>
+                  
                   <tr>
                     <td colSpan="2">
                       <div className="form-check">

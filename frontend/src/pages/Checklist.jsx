@@ -715,6 +715,14 @@ const Checklist = () => {
                                                             Retention Release
                                                           </button>
                                                         )}
+                                                        <small className="d-block text-muted ms-1">
+                                                          MIRO document: {firstItem.sap_miro_no}/{firstItem.sap_miro_fiscal_year}
+                                                        </small>
+                                                        {firstItem?.sap_f41_doc && firstItem?.sap_f41_fiscal_year && (
+                                                          <small className="d-block text-muted ms-1">
+                                                            Retention (F-41) document: {firstItem.sap_f41_doc}/{firstItem.sap_f41_fiscal_year}
+                                                          </small>
+                                                        )}
                                                         {firstItem?.sap_miro_reversal_doc_no && (
                                                           <small className="d-block text-muted ms-1">
                                                             MIRO reversal document: {firstItem.sap_miro_reversal_doc_no}

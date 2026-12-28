@@ -722,7 +722,7 @@ const BillsMaterialHybrid = ({ isService = false }) => {
                                     </tr>
 
                                     <tr>
-                                      <td>Contractual SDBG Submission Date</td>
+                                      <td>Contractual BG Submission Date</td>
                                       <td className="btn_value">
                                         <b className="me-3">
                                           {form?.c_sdbg_date && formatDate(form?.c_sdbg_date)}
@@ -732,7 +732,7 @@ const BillsMaterialHybrid = ({ isService = false }) => {
                                       </td>
                                     </tr>
                                     <tr>
-                                      <td>Actual SDBG Submission Date</td>
+                                      <td>Actual BG Submission Date</td>
                                       <td className="btn_value">
                                         <b className="me-3">{naOrDate(form?.a_sdbg_date)}</b>
                                       </td>
@@ -781,12 +781,6 @@ const BillsMaterialHybrid = ({ isService = false }) => {
                                         </td>
                                       </tr>
                                     ))}
-                                    <tr>
-                                      <td>PBG</td>
-                                      <td className="btn_value">
-                                        <FileLinks files={data?.pbg_filename} fallback="PBG NOT SUBMITTED" />
-                                      </td>
-                                    </tr>
                                     <tr>
                                       <td colSpan="2">
                                         <div className="form-check">

@@ -366,7 +366,7 @@ async function setActualSubmissionDate(payload, mid, tokenData, status, client =
     }
 
     const mtext = {
-      [MID_SDBG]: "ACTUAL SDBG SUBMISSION DATE",
+      [MID_SDBG]: "ACTUAL BG SUBMISSION DATE",
       [MID_DRAWING]: "ACTUAL DRAWING SUBMISSION DATE",
       [MID_QAP]: "ACTUAL QAP SUBMISSION DATE",
       [MID_ILMS]: "ACTUAL ILMS SUBMISSION DATE",
@@ -420,7 +420,7 @@ const setActualSubmissionDateSdbg = async (payload, tokenData) => {
     const payloadObj = {
       purchasing_doc_no: payload.purchasing_doc_no,
       milestoneId: 1,
-      milestoneText: `ACTUAL SDBG SUBMISSION DATE`,
+      milestoneText: `ACTUAL BG SUBMISSION DATE`,
       actualSubmissionDate: select_bg_date[0].created_at, //parseInt(select_bg_date[0].bg_date)*1000,
       created_at: getEpochTime(),
       created_by_id: tokenData.vendor_code,

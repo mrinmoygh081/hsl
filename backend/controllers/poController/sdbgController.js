@@ -13,13 +13,10 @@ const {
   STAFF,
   FINANCE_NODAL,
   USER_TYPE_HSL_FINANCE,
-  ACTION_SDBG,
-  ACTION_DD,
-  ACTION_IB,
   MID_SDBG,
   USER_TYPE_HSL,
 } = require("../../lib/constant");
-const { EKKO, SDBG_ENTRY, SDBG, ACTUAL_SUBMISSION_DB, SDBG_SAVE, SDBG_RECOMMENDATION, EMPLAYEE_MASTER_PA0002 } = require("../../lib/tableName");
+const { EKKO, SDBG_ENTRY, SDBG, SDBG_SAVE, SDBG_RECOMMENDATION, EMPLAYEE_MASTER_PA0002 } = require("../../lib/tableName");
 const { FINANCE } = require("../../lib/depertmentMaster");
 const { ASSIGNED, RE_SUBMITTED, REJECTED, FORWARD_TO_FINANCE, RETURN_TO_DO, APPROVED, SUBMITTED, SAVED, HOLD } = require("../../lib/status");
 const { sendMail } = require("../../services/mail.services");
@@ -139,6 +136,20 @@ const submitSDBG = async (req, res) => {
       query: qb1.q,
       values: qb1.val,
     });
+
+    // This endpoint receives BG submissions whose action_type is the selected
+    // BG category (for example, "SECURITY DEPOSIT"), not ACTION_SDBG.
+    const actualSubmissionInserted = await setActualSubmissionDate(
+      payload,
+      MID_SDBG,
+      tokenData,
+      payload.status,
+      client,
+    );
+    if (!actualSubmissionInserted) {
+      await client.query("ROLLBACK");
+      return resSend(res, false, 400, "Could not save BG actual submission date.", null, null);
+    }
 
     // Insert SDBG entry (re-submission replaces the rejected entry of the same reference no)
     const qb2 = resubmitRef
@@ -629,18 +640,6 @@ const sdbgUpdateByFinance = async (req, res) => {
     if (obj.status === RETURN_TO_DO) {
       await client.query("COMMIT");
       return resSend(res, true, 200, "this is return to do.", null, null);
-    }
-
-    if (
-      insertPayloadForSdbg.status == APPROVED &&
-      (action_type_with_vendor_code[0]?.action_type == ACTION_SDBG ||
-        action_type_with_vendor_code[0]?.action_type == ACTION_IB ||
-        action_type_with_vendor_code[0]?.action_type == ACTION_DD)
-    ) {
-      const actual_subminission = await setActualSubmissionDate(insertPayloadForSdbg, MID_SDBG, tokenData, SUBMITTED);
-      if (actual_subminission === false) {
-        return resSend(res, false, 200, `error into data insertion taable ${ACTUAL_SUBMISSION_DB} `, null, null);
-      }
     }
 
     if (insertPayloadForSdbg.status == APPROVED || insertPayloadForSdbg.status == "HOLD") {
