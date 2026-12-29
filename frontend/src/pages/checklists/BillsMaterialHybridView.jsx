@@ -675,7 +675,7 @@ const BillsMaterialHybridView = () => {
                                       );
                                       const gstRetention = getFinanceDeduction(
                                         financeDeductions,
-                                        ["GSTRETENTION"],
+                                        ["GSTRETENTION", "GSTNOTPAID"],
                                       );
                                       const tcs = getFinanceDeduction(
                                         financeDeductions,
