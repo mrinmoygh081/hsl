@@ -95,4 +95,10 @@ const checkServerAccessByUserType = (req, res, next) => {
     return checkServerAccess(portal)(req, res, next);
 };
 
-module.exports = { checkVendorLogin, checkAuthorizeUserLogin, checkServerAccess, checkServerAccessByUserType }
+/**
+ * WDC, JCC and the bills based on them were replaced by the WCC process (service_wcc, SAP WCC) and service bills
+ * made against GRNs. New ones are refused.
+ */
+const retiredWdcProcess = (req, res) => resSend(res, false, 410, Message.WDC_PROCESS_RETIRED, null, null);
+
+module.exports = { checkVendorLogin, checkAuthorizeUserLogin, checkServerAccess, checkServerAccessByUserType, retiredWdcProcess }

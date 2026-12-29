@@ -36,7 +36,6 @@ const WDCattach = lazy(() => import("./pages/WDCattach"));
 const ReportComponent = lazy(() => import("./pages/ReportComponent"));
 const RaiseDemand = lazy(() => import("./pages/RaiseDemand"));
 const WBS = lazy(() => import("./pages/WBS"));
-const ServiceContractBills = lazy(() => import("./pages/checklists/ServiceContractBills"));
 const AdvanceBillHybrid = lazy(() => import("./pages/checklists/AdvanceBillHybrid"));
 const BillsMaterialHybrid = lazy(() => import("./pages/checklists/BillsMaterialHybrid"));
 const ClaimAgainstPBGSubmission = lazy(() => import("./pages/checklists/ClaimAgainstPBGSubmission"));
@@ -70,7 +69,6 @@ const AdvanceBillPayment = lazy(() => import("./pages/checklists/AdvanceBillPaym
 const BGfinance = lazy(() => import("./pages/BGfinance"));
 const BTNfinance = lazy(() => import("./pages/BTNfinance"));
 const QapDashboard = lazy(() => import("./pages/dashboard/QapDashboard"));
-const WDCDashboard = lazy(() => import("./pages/dashboard/WDCDashboard"));
 const TaskList = lazy(() => import("./pages/dashboard/TaskList"));
 
 const SyncComponent = lazy(() => import("./pages/SyncComponent"));
@@ -88,7 +86,6 @@ const NotFound = lazy(() => import("./components/NotFound"));
 const ServiceContractBillsView = lazy(() => import("./pages/checklists/ServiceContractBillsView"));
 const ServiceContractBillsEdit = lazy(() => import("./pages/checklists/ServiceContractBillsEdit"));
 const QapDrawing = lazy(() => import("./pages/dashboard/QapDrawing"));
-const ClaimAgainstJCCubmission = lazy(() => import("./pages/checklists/ClaimAgainstJCCubmission"));
 
 const ClaimAgainstJCCubmissionView = lazy(() => import("./pages/checklists/ClaimAgainstJCCubmissionView"));
 const ClaimAgainstJCCubmissionEdit = lazy(() => import("./pages/checklists/ClaimAgainstJCCubmissionEdit"));
@@ -166,8 +163,9 @@ function Layout() {
           <Route path="/checklist/hybrid-bill-material/:id" element={<BillsMaterialHybrid />} />
           <Route path="/checklist/hybrid-bill-material/edit/:id" element={<BillsMaterialHybridEdit />} />
           <Route path="/checklist/hybrid-bill-material/view/:id" element={<BillsMaterialHybridView />} />
-          {/* Service Checklist  */}
-          <Route path="/checklist/contract-bill-service/:id" element={<ServiceContractBills />} />
+          {/* Service bill: material bill flow with GRNs of the SES */}
+          <Route path="/checklist/service-bill/:id" element={<BillsMaterialHybrid key="service" isService />} />
+          {/* Old service bills based on WDC: view / edit only, no new ones */}
           <Route path="/checklist/bill-service/view/:id" element={<ServiceContractBillsView />} />
 
           <Route path="/checklist/bill-service/edit/:id" element={<ServiceContractBillsEdit />} />
@@ -184,8 +182,7 @@ function Layout() {
           <Route path="/checklist/claim-against-pbg/view/:id" element={<ClaimAgainstPBGSubmissionView />} />
           <Route path="/checklist/claim-against-pbg/edit/:id" element={<ClaimAgainstPBGSubmissionEdit />} />
 
-          {/* JCC Checklist */}
-          <Route path="/checklist/claim-against-jcc/:id" element={<ClaimAgainstJCCubmission />} />
+          {/* Old JCC claims: view / edit only, no new ones */}
           <Route path="/checklist/claim-against-jcc/view/:id" element={<ClaimAgainstJCCubmissionView />} />
           <Route path="/checklist/claim-against-jcc/edit/:id" element={<ClaimAgainstJCCubmissionEdit />} />
 
@@ -237,11 +234,6 @@ function Layout() {
 
           {/* BTN Dashboard */}
           {user?.user_type !== USER_VENDOR && <Route path="/dashboard/btn" element={<BTNfinance />} />}
-
-          {/* WDC Dashboard */}
-          {(user?.department_id === DEPT_FI || user?.department_id === DEPT_IT || user?.vendor_code === "600233" || user?.vendor_code === "601824") && (
-            <Route path="/dashboard/wdc" element={<WDCDashboard />} />
-          )}
 
           <>
             <Route path="/dashboard/task-list" element={<TaskList />} />

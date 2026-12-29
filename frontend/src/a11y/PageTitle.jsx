@@ -48,7 +48,6 @@ const TITLES = {
   "/dashboard/qa": "QA Dashboard",
   "/dashboard/bg": "BG Dashboard",
   "/dashboard/btn": "BTN Dashboard",
-  "/dashboard/wdc": "WDC Dashboard",
   "/dashboard/drawing": "Drawings",
   "/dashboard/dispatch": "Dispatch Documents",
   "/dashboard/ilms": "ILMS",

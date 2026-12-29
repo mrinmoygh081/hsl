@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiCallBack } from "../utils/fetchAPIs";
 import { inputOnWheelPrevent } from "../utils/inputOnWheelPrevent";
+import TdsSelect, { isCaseToCase, tdsAmount } from "./TdsSelect";
 import BgInterestAlert, { bgInterestBasis } from "./BgInterestAlert";
 
 /* To-Be 6.15 statutory deductions on material bills, entered by Finance (Nodal / Dealing Finance Officer).
@@ -8,6 +9,7 @@ import BgInterestAlert, { bgInterestBasis } from "./BgInterestAlert";
 
 export const DEDUCTION_LABELS = {
   BG_INTEREST: "BG Interest",
+  TDS: "TDS",
   GST_TDS: "GST TDS",
   SECURITY_DEPOSIT_CONTRACTORS: "Security Deposit From Contractors",
   IT_TDS: "IT TDS",
@@ -23,7 +25,7 @@ const RECOVERY_TYPES = ["Water", "Electricity", "Rent", "Buy-back / Scrap", "Oth
 const num = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
 const r2 = (v) => Math.round(num(v) * 100) / 100;
 
-/** "% or amount" input used for IT TDS and TCS */
+/** "% or amount" input used for TCS */
 const PercentOrAmount = ({ value, onChange, base }) => (
   <div className="d-flex align-items-center gap-2 flex-wrap">
     <select className="form-select" style={{ maxWidth: "110px" }} value={value.mode} onChange={(e) => onChange({ mode: e.target.value, value: "" })}>
@@ -66,9 +68,8 @@ const StatutoryDeductions = ({
 }) => {
   const [defaults, setDefaults] = useState(null);
   const [bgInterestOn, setBgInterestOn] = useState(false);
-  const [gstTdsOn, setGstTdsOn] = useState(false);
+  const [tds, setTds] = useState([]); // [{ tax: row of defaults.tds_codes, rate }]
   const [sdContractorsOn, setSdContractorsOn] = useState(false);
-  const [itTds, setItTds] = useState({ mode: "", value: "" });
   const [cessOn, setCessOn] = useState(false);
   const [pfEsiOn, setPfEsiOn] = useState(false);
   const [gstNotPaidOn, setGstNotPaidOn] = useState(false);
@@ -85,7 +86,6 @@ const StatutoryDeductions = ({
         console.log(500, res);
         if (res?.status) {
           setDefaults(res.data);
-          setGstTdsOn(Boolean(res.data?.gst_tds_applicable));
           setSdContractorsOn(Boolean(res.data?.sdc_applicable));
           if (onDefaults) onDefaults(res.data);
         }
@@ -105,9 +105,13 @@ const StatutoryDeductions = ({
     const one = (t) => initialRows.find((d) => d.deduction_type === t);
     const pctOrAmt = (d) => (d ? (d.rate != null ? { mode: "percent", value: String(num(d.rate)) } : { mode: "amount", value: String(num(d.amount)) }) : { mode: "", value: "" });
     setBgInterestOn(Boolean(one("BG_INTEREST")));
-    setGstTdsOn(Boolean(one("GST_TDS")));
+    setTds(
+      initialRows
+        .filter((d) => d.deduction_type === "TDS")
+        .map((d) => ({ tax: (defaults.tds_codes || []).find((t) => t.id === d.tds_id), rate: String(num(d.rate)) }))
+        .filter((t) => t.tax),
+    );
     setSdContractorsOn(!retentionDisabled && Boolean(one("SECURITY_DEPOSIT_CONTRACTORS")));
-    setItTds(pctOrAmt(one("IT_TDS")));
     setCessOn(Boolean(one("BUILDER_CESS")));
     setPfEsiOn(Boolean(one("PF_ESI")));
     setGstNotPaidOn(!retentionDisabled && Boolean(one("GST_NOT_PAID")));
@@ -145,7 +149,6 @@ const StatutoryDeductions = ({
   //   () =>
   //     defaults?.rates || {
   //       BG_INTEREST: 8.75,
-  //       GST_TDS: 2,
   //       BUILDER_CESS: 1,
   //       PF_ESI: 30,
   //     },
@@ -155,7 +158,6 @@ const StatutoryDeductions = ({
   const rates = useMemo(
     () => ({
       BG_INTEREST: defaults?.rates?.BG_INTEREST ?? 8.75,
-      GST_TDS: defaults?.rates?.GST_TDS ?? 2,
       SECURITY_DEPOSIT_CONTRACTORS: Number(defaults?.bg_percent ?? 0),
       BUILDER_CESS: defaults?.rates?.BUILDER_CESS ?? 1,
       PF_ESI: defaults?.rates?.PF_ESI ?? 30,
@@ -189,13 +191,15 @@ const StatutoryDeductions = ({
         remarks: `${interest.delay_days} days BG submission delay`,
       });
     }
-    if (gstTdsOn)
+    tds.forEach((t) =>
       list.push({
-        deduction_type: "GST_TDS",
+        deduction_type: "TDS",
+        tds_id: t.tax.id,
         base_amount: base,
-        rate: rates.GST_TDS,
-        amount: r2((base * rates.GST_TDS) / 100),
-      });
+        rate: isCaseToCase(t.tax) ? num(t.rate) : t.tax.rate,
+        amount: tdsAmount(t, base),
+      }),
+    );
 
     // console.log(base, rates.SECURITY_DEPOSIT_CONTRACTORS);
     if (sdContractorsOn)
@@ -206,7 +210,6 @@ const StatutoryDeductions = ({
         amount: r2((base * rates.SECURITY_DEPOSIT_CONTRACTORS) / 100),
       });
 
-    pctOrAmt("IT_TDS", itTds);
     if (cessOn)
       list.push({
         deduction_type: "BUILDER_CESS",
@@ -244,20 +247,24 @@ const StatutoryDeductions = ({
         }),
     );
     return list.filter((d) => d.amount > 0);
-  }, [bgInterestOn, interest, interestPending, gstTdsOn, sdContractorsOn, itTds, cessOn, pfEsiOn, gstNotPaidOn, tcs, advance, recoveries, base, gstAmount, rates]);
+  }, [bgInterestOn, interest, interestPending, tds, sdContractorsOn, cessOn, pfEsiOn, gstNotPaidOn, tcs, advance, recoveries, base, gstAmount, rates]);
 
   // GST compliance (gst_records: GSTR-1 and GSTR-3B = Y) applies the GST retention automatically
   useEffect(() => {
     if (gstNotFiled !== null && defaults) setGstNotPaidOn(gstNotFiled);
   }, [gstNotFiled, defaults, initialRows]);
 
+  const tdsRateMissing = tds.some((t) => isCaseToCase(t.tax) && !(num(t.rate) > 0 && num(t.rate) <= 100));
   const total = r2(rows.reduce((s, d) => s + d.amount, 0));
   useEffect(() => {
     // bgInterestLeft: pending BG interest not being recovered on this bill
-    onChange({ rows, total, bgInterestLeft: bgInterestOn ? 0 : interestPending });
+    // tdsRateMissing: a case to case TDS is selected without a valid rate
+    onChange({ rows, total, bgInterestLeft: bgInterestOn ? 0 : interestPending, tdsRateMissing });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(rows), bgInterestOn, interestPending]);
+  }, [JSON.stringify(rows), bgInterestOn, interestPending, tdsRateMissing]);
 
+  // Reversed bills approved before the TDS list
+  const oldTds = (initialRows || []).filter((d) => ["GST_TDS", "IT_TDS"].includes(d.deduction_type));
   const amountOf = (type) => rows.filter((d) => d.deduction_type === type).reduce((s, d) => s + d.amount, 0);
   const Amt = ({ type }) => <b className="ms-3">{r2(amountOf(type))}</b>;
   const check = (checked, set, label, disabled = false) => (
@@ -299,17 +306,14 @@ const StatutoryDeductions = ({
         </td>
       </tr>
       <tr>
-        <td>
-          GST TDS ({rates.GST_TDS}% if PO value &gt; {defaults?.gst_tds_threshold ?? 250000})
-        </td>
+        <td>TDS</td>
         <td className="btn_value">
-          {check(
-            gstTdsOn,
-            setGstTdsOn,
-            `Applicable `,
-            // `Applicable (PO value ${defaults?.po_value ?? "--"})`,
+          <TdsSelect codes={defaults?.tds_codes} value={tds} onChange={setTds} base={base} isLoading={!defaults} />
+          {oldTds.length > 0 && (
+            <small className="d-block text-warning">
+              <span>TDS entered earlier on this bill, please select it again from the list</span>: {oldTds.map((d) => `${DEDUCTION_LABELS[d.deduction_type]} ${num(d.amount)}`).join(", ")}
+            </small>
           )}
-          <Amt type="GST_TDS" />
         </td>
       </tr>
       <tr>
@@ -326,15 +330,6 @@ const StatutoryDeductions = ({
             retentionDisabled,
           )}
           <Amt type="SECURITY_DEPOSIT_CONTRACTORS" />
-        </td>
-      </tr>
-      <tr>
-        <td>IT TDS</td>
-        <td className="btn_value">
-          <div className="d-flex align-items-center gap-2">
-            <PercentOrAmount value={itTds} onChange={setItTds} base={base} />
-            <Amt type="IT_TDS" />
-          </div>
         </td>
       </tr>
       <tr>
@@ -472,6 +467,7 @@ export const SavedDeductionRows = ({ poNo, btnNum, token }) => {
         <tr key={i}>
           <td>
             {DEDUCTION_LABELS[d.deduction_type] || d.deduction_type}
+            {d.tax_type ? ` ${d.tax_type} / ${d.tax_code} - ${d.tax_desc}` : ""}
             {d.rate ? ` (${num(d.rate)}%)` : ""}
           </td>
           <td className="btn_value">

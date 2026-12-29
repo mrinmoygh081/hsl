@@ -40,7 +40,7 @@ const captchaHandler = async (req, res) => {
     size: 5,
     noise: 2,
     color: true,
-    background: "#f0f0f0",
+    background: "#bfb5b5",
     ignoreChars: "0o1il",
   });
 

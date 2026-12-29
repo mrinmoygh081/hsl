@@ -83,7 +83,7 @@ const removeFiles = (files) => files.forEach((f) => f?.path && fs.existsSync(f.p
 
 /**
  * @param {string[]} groups keys of FILE_GROUPS allowed on the screen
- * @returns {{ single: Function, array: Function }} multer-like helpers that also verify the saved files
+ * @returns {{ single: Function, array: Function, fields: Function }} multer-like helpers that also verify the saved files
  */
 const docUpload = (groups) => {
   const allowed = groups.flatMap((g) => FILE_GROUPS[g]);
@@ -121,6 +121,8 @@ const docUpload = (groups) => {
   return {
     single: (field) => wrap(uploader.single(field)),
     array: (field, max) => wrap(uploader.array(field, max)),
+    // one file per named field
+    fields: (names) => wrap(uploader.fields(names.map((name) => ({ name, maxCount: 1 })))),
   };
 };
 
