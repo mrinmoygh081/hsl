@@ -327,6 +327,15 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
   const gst_status = gst.filed ? "Filed" : "Not Filed";
   const invoiceYmd = toInvoiceYmd(bill.invoice_date);
   const vendor_no = String(bill.lifnr || bill.vendor_code || "");
+  const miroWasReversed = bill.miro_reversal_status === "Y";
+  const f41WasReversed = bill.f41_reversal_status === "Y";
+  let mirorev_sts = 1;
+  let f41_rev_sts = 1;
+  if (miroWasReversed && !f41WasReversed) {
+    f41_rev_sts = 0;
+  } else if (!miroWasReversed && f41WasReversed) {
+    mirorev_sts = 0;
+  }
 
   // 1. MIRO (skipped when an earlier attempt already created the MIRO document)
   // A reversed MIRO must be posted again when Finance reprocesses the bill.
@@ -340,7 +349,15 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       return { live: true, success: false, status: null, message: `No GL account mapped for ${gl.missing.join(", ")} (btn_deduction_gl). Please contact IT.` };
     }
     const miroPayload = {
-      header: { inv_date: invoiceYmd, ref_doc_no: bill.invoice_no, gst_status, header_txt: remarks || "", bline_date: invoiceYmd },
+      header: {
+        inv_date: invoiceYmd,
+        ref_doc_no: bill.invoice_no,
+        gst_status,
+        header_txt: remarks || "",
+        bline_date: invoiceYmd,
+        mirorev_sts,
+        f41_rev_sts,
+      },
       po_items,
       gl_items: gl.items,
       withholding_tax: buildWithholdingTax(deductions),
@@ -366,7 +383,7 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
       // returned identifiers outside the approval transaction so Finance can reverse them.
       if (f41_doc && f41_fiscal_year) {
         await getQuery({
-          query: `UPDATE btn_do SET sap_f41_doc = $1, sap_f41_fiscal_year = $2, sap_miro_response = $3, sap_miro_at = $4
+          query: `UPDATE btn_do SET sap_f41_doc = $1, sap_f41_fiscal_year = $2, f41_reversal_status = 'N', sap_miro_response = $3, sap_miro_at = $4
                    WHERE btn_num = $5 AND purchasing_doc_no = $6`,
           values: [String(f41_doc), String(f41_fiscal_year), miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
         });
@@ -378,6 +395,7 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
     // Outside the approval transaction: kept even if ZFBC fails and the approval rolls back
     await getQuery({
       query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2, miro_reversal_status = 'N',
+                     f41_reversal_status = CASE WHEN $3 IS NOT NULL THEN 'N' ELSE f41_reversal_status END,
                      sap_f41_doc = COALESCE($3, sap_f41_doc), sap_f41_fiscal_year = COALESCE($4, sap_f41_fiscal_year),
                      sap_miro_response = $5, sap_miro_at = $6
                WHERE btn_num = $7 AND purchasing_doc_no = $8`,
