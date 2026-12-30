@@ -1553,10 +1553,7 @@ const financeActionBtn = async (req, res) => {
         deductionCheck.total = Math.round(deductionCheck.rows.reduce((s, d) => s + d.amount, 0) * 100) / 100;
       }
       const retentionTypes = new Set(["BG_INTEREST", "BG_RETENTION", "ANY_OTHER_RETENTION", "GST_NOT_PAID", "SECURITY_DEPOSIT_CONTRACTORS"]);
-      if (wasReversed && doRow.f41_reversal_status !== "Y" && deductionCheck.rows.some((row) => retentionTypes.has(row.deduction_type))) {
-        await client.query("ROLLBACK");
-        return resSend(res, false, 200, "Retention deductions cannot be selected until the F-41 retention reversal is completed.", null, null);
-      }
+      
       const finalNet = Math.round((Number(doRow.net_payable_amount) - deductionCheck.total) * 100) / 100;
       if (!(finalNet > 0)) {
         await client.query("ROLLBACK");
