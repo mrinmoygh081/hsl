@@ -395,8 +395,8 @@ async function postBillToSap(client, { btn_num, purchasing_doc_no, deductions, r
     // Outside the approval transaction: kept even if ZFBC fails and the approval rolls back
     await getQuery({
       query: `UPDATE btn_do SET sap_miro_no = $1, sap_miro_fiscal_year = $2, miro_reversal_status = 'N',
-                     f41_reversal_status = CASE WHEN $3 IS NOT NULL THEN 'N' ELSE f41_reversal_status END,
-                     sap_f41_doc = COALESCE($3, sap_f41_doc), sap_f41_fiscal_year = COALESCE($4, sap_f41_fiscal_year),
+                     f41_reversal_status = CASE WHEN $3::text IS NOT NULL THEN 'N' ELSE f41_reversal_status END,
+                     sap_f41_doc = COALESCE($3::text, sap_f41_doc), sap_f41_fiscal_year = COALESCE($4::text, sap_f41_fiscal_year),
                      sap_miro_response = $5, sap_miro_at = $6
                WHERE btn_num = $7 AND purchasing_doc_no = $8`,
       values: [miro_no, fiscal_year, f41_doc ? String(f41_doc) : null, f41_fiscal_year ? String(f41_fiscal_year) : null, miro.raw, getEpochTime(), btn_num, purchasing_doc_no],
